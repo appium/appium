@@ -142,7 +142,8 @@ function typedPackage(name: string): string | null {
 
 /**
  * Whether the types of an import that `@types/*` declares come from that package. A subpath is not
- * covered by the root's `@types`: a hoisted copy of the package could be what resolved it.
+ * covered by the root's `@types`: a hoisted copy of the package could be what resolved it. Every import
+ * of the specifier in the file must resolve there.
  */
 async function typesResolve(
   resolveTypes: TypesResolver,
@@ -150,10 +151,11 @@ async function typesResolve(
   specifier: string,
   pkg: string,
 ): Promise<boolean> {
-  return (
-    specifier === pkg ||
-    ((await resolveTypes(specifier, from)) ?? '').includes(`node_modules/${typesPackageName(pkg)}/`)
-  );
+  if (specifier === pkg) {
+    return true;
+  }
+  const marker = `node_modules/${typesPackageName(pkg)}/`;
+  return (await resolveTypes(specifier, from)).every((resolved) => resolved?.includes(marker));
 }
 
 function typesPackageName(pkg: string): string {

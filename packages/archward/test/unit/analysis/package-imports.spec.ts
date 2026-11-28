@@ -94,7 +94,7 @@ describe('findPackageImports', () => {
     undeclaredDependencies: 'error',
     declared: {name: 'me', runtime: new Set(['dep']), dev: new Set(['dev-only']), typed: new Set(['typed'])},
     runtimeModules: [],
-    resolveTypes: async () => undefined,
+    resolveTypes: async () => [undefined],
     ...overrides,
   });
   const keys = async (modules: ReturnType<typeof mod>[], ctx = context()) =>
@@ -172,7 +172,8 @@ describe('findPackageImports', () => {
         '{"compilerOptions": {"moduleResolution": "nodenext", "module": "nodenext"}}',
       );
       await write('ws/lib/a.mts', '');
-      await write('ws/lib/a.cts', '');
+      await write('ws/lib/a.cts', "import type {T} from 'typed/esm' with {'resolution-mode': 'import'};");
+      await write('ws/lib/b.cts', "import type {T} from 'typed/esm';");
       await write('node_modules/@types/typed/esm.d.ts', '');
       await write(
         'node_modules/@types/typed/package.json',
@@ -205,7 +206,9 @@ describe('findPackageImports', () => {
     it('picks the import or require condition of @types exports from the importing file', async () => {
       const ctx = {...typedContext(), resolveTypes: createTypesResolver(workspace, 'tsconfig.nodenext.json')};
       assert.deepEqual(await keys([mod('lib/a.mts', ['typed/esm'])], ctx), []);
-      assert.deepEqual(await keys([mod('lib/a.cts', ['typed/esm'])], ctx), ['lib/a.cts -> typed']);
+      assert.deepEqual(await keys([mod('lib/b.cts', ['typed/esm'])], ctx), ['lib/b.cts -> typed']);
+      // an explicit `resolution-mode` overrides the file's format
+      assert.deepEqual(await keys([mod('lib/a.cts', ['typed/esm'])], ctx), []);
     });
 
     it('does not accept @types for runtime imports', async () => {

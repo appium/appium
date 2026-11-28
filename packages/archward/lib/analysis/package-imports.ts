@@ -7,7 +7,6 @@ import type {IModule} from 'dependency-cruiser';
 import type {ArchwardConfig} from '../types.js';
 import {byString} from '../util.js';
 import {isExportedSubpath, readInstalledExports} from './exports.js';
-import type {TypesResolver} from './type-resolution.js';
 
 const BUILTINS = new Set(builtinModules);
 
@@ -16,7 +15,7 @@ export interface DeclaredDependencies {
   /** `dependencies`, `peerDependencies` and `optionalDependencies`. */
   runtime: ReadonlySet<string>;
   dev: ReadonlySet<string>;
-  /** Packages whose types are declared by an `@types/*` dependency. */
+  /** Packages whose types an `@types/*` dependency declares; enough for type-only imports of the package root. */
   typed: ReadonlySet<string>;
 }
 
@@ -29,8 +28,6 @@ export interface PackageImportContext {
   declared: DeclaredDependencies;
   /** The graph without type-only imports; an import missing from it is erased at runtime. */
   runtimeModules: readonly IModule[];
-  /** Resolves imports like TypeScript, to tell where the types of a subpath come from. */
-  resolveTypes: TypesResolver;
 }
 
 export interface PackageImportFinding {
@@ -61,7 +58,7 @@ export async function findPackageImports(
   modules: readonly IModule[],
   context: PackageImportContext,
 ): Promise<PackageImportFinding[]> {
-  const {prefix, entryPointScopes, undeclaredDependencies, declared, runtimeModules, resolveTypes} = context;
+  const {prefix, entryPointScopes, undeclaredDependencies, declared, runtimeModules} = context;
   const runtimeImports = new Set(runtimeModules.flatMap((m) => m.dependencies.map((d) => `${m.source}\0${d.module}`)));
   const exportsOf = createExportsLookup(context.packageDir);
   const findings = new Map<string, string>();
@@ -86,15 +83,11 @@ export async function findPackageImports(
         external &&
         external !== declared.name &&
         !declared.runtime.has(external) &&
-        !(
-          isTypeOnly &&
-          (declared.dev.has(external) ||
-            (declared.typed.has(external) && (await typesResolve(resolveTypes, mod.source, dep.module, external))))
-        )
+        !(isTypeOnly && (declared.dev.has(external) || (declared.typed.has(external) && dep.module === external)))
       ) {
         findings.set(
           `${mod.source} -> ${external}`,
-          `${mod.source} imports '${external}', which is not declared in package.json (devDependencies are enough for type-only imports).`,
+          `${mod.source} imports '${external}', which is not declared in package.json (devDependencies are enough for type-only imports; @types/x covers only x itself, not its subpaths).`,
         );
       }
     }
@@ -138,28 +131,6 @@ export function externalPackageName(specifier: string): string | null {
 function typedPackage(name: string): string | null {
   const match = /^@types\/(.+)$/.exec(name);
   return match ? match[1].replace(/^(.+?)__(.+)$/, '@$1/$2') : null;
-}
-
-/**
- * Whether the types of an import that `@types/*` declares come from that package. A subpath is not
- * covered by the root's `@types`: a hoisted copy of the package could be what resolved it. Every import
- * of the specifier in the file must resolve there.
- */
-async function typesResolve(
-  resolveTypes: TypesResolver,
-  from: string,
-  specifier: string,
-  pkg: string,
-): Promise<boolean> {
-  if (specifier === pkg) {
-    return true;
-  }
-  const marker = `node_modules/${typesPackageName(pkg)}/`;
-  return (await resolveTypes(specifier, from)).every((resolved) => resolved?.includes(marker));
-}
-
-function typesPackageName(pkg: string): string {
-  return `@types/${pkg.replace(/^@(.+?)\/(.+)$/, '$1__$2')}`;
 }
 
 /**

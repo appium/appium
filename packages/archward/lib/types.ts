@@ -21,6 +21,16 @@ export interface ArchwardConfig {
    * default only packages in `entryPointScopes` are checked.
    */
   undeclaredDependencies?: 'error' | 'ignore';
+  /**
+   * What to do about an edge that the model declares but the code never uses. `error` keeps the
+   * model from collecting dependencies that nothing needs. Default: `warn`.
+   */
+  unusedEdges?: 'warn' | 'error';
+  /**
+   * What to do about a relative import that cannot be resolved, which cannot be checked.
+   * Default: `warn`.
+   */
+  unresolvedImports?: 'warn' | 'error';
 }
 
 export interface ResolvedConfig {
@@ -30,9 +40,16 @@ export interface ResolvedConfig {
   entryPointScopes: string[];
   typeOnlyCycles: 'error' | 'ignore';
   undeclaredDependencies: 'error' | 'ignore';
+  /** Default: `warn`. */
+  unusedEdges?: 'warn' | 'error';
+  /** Default: `warn`. */
+  unresolvedImports?: 'warn' | 'error';
   modelDir: string;
   baselineFile: string;
 }
+
+/** A `ResolvedConfig` whose defaults have all been applied, as returned by `loadConfig()`. */
+export type LoadedConfig = ResolvedConfig & Required<Pick<ResolvedConfig, 'unusedEdges' | 'unresolvedImports'>>;
 
 /** The subset of the exported LikeC4 model this tool reads. */
 export interface ArchitectureModel {
@@ -69,7 +86,14 @@ export interface Baseline {
   cycles: {runtime: CycleEntry[]; typeOnly: CycleEntry[]};
 }
 
-export type Rule = 'unowned-file' | 'boundary' | 'runtime-cycle' | 'type-cycle' | 'package-import';
+export type Rule =
+  | 'unowned-file'
+  | 'boundary'
+  | 'runtime-cycle'
+  | 'type-cycle'
+  | 'package-import'
+  | 'unused-edge'
+  | 'unresolved-import';
 
 export interface Finding {
   rule: Rule;

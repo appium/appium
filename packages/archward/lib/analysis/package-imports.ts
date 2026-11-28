@@ -15,6 +15,8 @@ export interface DeclaredDependencies {
   /** `dependencies`, `peerDependencies` and `optionalDependencies`. */
   runtime: ReadonlySet<string>;
   dev: ReadonlySet<string>;
+  /** Packages whose types an `@types/*` dependency declares; enough for type-only imports of the package root. */
+  typed: ReadonlySet<string>;
 }
 
 export interface PackageImportContext {
@@ -39,10 +41,12 @@ export async function readDeclaredDependencies(packageDir: string): Promise<Decl
     name?: string;
   } & Record<string, Record<string, string> | undefined>;
   const names = (fields: string[]) => new Set(fields.flatMap((field) => Object.keys(pkg[field] ?? {})));
+  const all = names(['dependencies', 'peerDependencies', 'optionalDependencies', 'devDependencies']);
   return {
     name: pkg.name,
     runtime: names(['dependencies', 'peerDependencies', 'optionalDependencies']),
     dev: names(['devDependencies']),
+    typed: new Set([...all].flatMap((name) => typedPackage(name) ?? [])),
   };
 }
 
@@ -79,11 +83,11 @@ export async function findPackageImports(
         external &&
         external !== declared.name &&
         !declared.runtime.has(external) &&
-        !(declared.dev.has(external) && isTypeOnly)
+        !(isTypeOnly && (declared.dev.has(external) || (declared.typed.has(external) && dep.module === external)))
       ) {
         findings.set(
           `${mod.source} -> ${external}`,
-          `${mod.source} imports '${external}', which is not declared in package.json (devDependencies are enough for type-only imports).`,
+          `${mod.source} imports '${external}', which is not declared in package.json (devDependencies are enough for type-only imports; @types/x covers only x itself, not its subpaths).`,
         );
       }
     }
@@ -121,6 +125,12 @@ export function externalPackageName(specifier: string): string | null {
   const parts = specifier.split('/');
   const name = specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
   return !name || (!specifier.startsWith('@') && BUILTINS.has(name)) ? null : name;
+}
+
+/** The package that `@types/<name>` (or `@types/<scope>__<name>`) provides types for. */
+function typedPackage(name: string): string | null {
+  const match = /^@types\/(.+)$/.exec(name);
+  return match ? match[1].replace(/^(.+?)__(.+)$/, '@$1/$2') : null;
 }
 
 /**

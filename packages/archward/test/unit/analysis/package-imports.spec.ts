@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {afterEach, beforeEach, describe, it} from 'node:test';
@@ -8,6 +8,7 @@ import {
   externalPackageName,
   findPackageImports,
   parseScopedSpecifier,
+  readDeclaredDependencies,
   type PackageImportContext,
 } from '../../../lib/analysis/package-imports.js';
 import {mod} from './modules.js';
@@ -47,6 +48,33 @@ describe('externalPackageName', () => {
   });
 });
 
+describe('readDeclaredDependencies', () => {
+  it('lets @types packages declare the types of the package they describe', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'archward-dd-'));
+    try {
+      await writeFile(
+        path.join(dir, 'package.json'),
+        JSON.stringify({
+          name: 'me',
+          dependencies: {a: '1'},
+          devDependencies: {'@types/json-schema': '1', '@types/babel__core': '1', '@types/foo_bar__baz': '1', b: '1'},
+        }),
+      );
+      const declared = await readDeclaredDependencies(dir);
+      assert.deepEqual([...declared.runtime], ['a']);
+      assert.deepEqual([...declared.dev].sort(), [
+        '@types/babel__core',
+        '@types/foo_bar__baz',
+        '@types/json-schema',
+        'b',
+      ]);
+      assert.deepEqual([...declared.typed].sort(), ['@babel/core', '@foo_bar/baz', 'json-schema']);
+    } finally {
+      await rm(dir, {recursive: true, force: true});
+    }
+  });
+});
+
 describe('findPackageImports', () => {
   let packageDir: string;
 
@@ -63,7 +91,7 @@ describe('findPackageImports', () => {
     prefix: 'lib/',
     entryPointScopes: ['@scope'],
     undeclaredDependencies: 'error',
-    declared: {name: 'me', runtime: new Set(['dep']), dev: new Set(['dev-only'])},
+    declared: {name: 'me', runtime: new Set(['dep']), dev: new Set(['dev-only']), typed: new Set(['typed'])},
     runtimeModules: [],
     ...overrides,
   });
@@ -118,9 +146,22 @@ describe('findPackageImports', () => {
     assert.deepEqual(await keys(typeOnly, context({runtimeModules: typeOnly})), ['lib/a.ts -> dev-only']);
   });
 
+  it('lets @types declare type-only imports of the package root, but not of its subpaths', async () => {
+    const modules = [mod('lib/a.ts', ['typed', 'typed/chunk'])];
+    assert.deepEqual(await keys(modules), ['lib/a.ts -> typed']);
+    assert.deepEqual(await keys([mod('lib/a.ts', ['typed'])]), []);
+    assert.deepEqual(
+      await keys([mod('lib/a.ts', ['typed'])], context({runtimeModules: [mod('lib/a.ts', ['typed'])]})),
+      ['lib/a.ts -> typed'],
+    );
+  });
+
   it('reports deep imports of scoped packages that are not exported', async () => {
     const modules = [mod('lib/a.ts', ['@scope/dep/lib/x.js'])];
-    const ctx = context({runtimeModules: modules, declared: {runtime: new Set(['@scope/dep']), dev: new Set()}});
+    const ctx = context({
+      runtimeModules: modules,
+      declared: {runtime: new Set(['@scope/dep']), dev: new Set(), typed: new Set()},
+    });
     assert.deepEqual(await keys(modules, ctx), ['lib/a.ts -> @scope/dep/lib/x.js']);
   });
 

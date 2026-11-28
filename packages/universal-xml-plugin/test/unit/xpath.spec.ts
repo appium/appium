@@ -69,6 +69,16 @@ describe('xpath functions', function () {
       assert.equal(transformQuery('//Button[last()]', xml, false), '/*[1]/*[1]/*[4]');
       assert.equal(transformQuery('//Text[@text="Title"]/following-sibling::*[1]', xml, false), '/*[1]/*[1]/*[3]');
     });
+    it('should return the first match in device order across nested parents', async function () {
+      const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_ANDROID_NESTED), 'android', {
+        addIndexPath: true,
+      });
+      // a FrameLayout, a LinearLayout holding Sign in and a FrameLayout holding Help all become View,
+      // so the first Button in the source is Sign in
+      assert.equal(transformQuery('//Button', xml, false), '/*[1]/*[2]/*[1]');
+      assert.equal(transformQuery('//View[3]/Button', xml, false), '/*[1]/*[3]/*[1]');
+      assert.equal(transformQuery('//Button', xml, true), '/*[1]/*[2]/*[1] | /*[1]/*[3]/*[1]');
+    });
     it('should resolve sibling axes in the ios device order', async function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_IOS_SIBLINGS), 'ios', {
         addIndexPath: true,

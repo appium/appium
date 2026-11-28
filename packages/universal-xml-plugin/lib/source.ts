@@ -41,14 +41,15 @@ export async function transformSourceXml(
   // the node below it. the android <hierarchy> root does carry an index attribute and is part of
   // the queried hierarchy, so it keeps its index path
   const xmlObj = singletonXmlParser().parse(xmlStr);
-  const unknowns = transformChildNodes(xmlObj, platform, {
+  const {nodes, attrs} = transformChildNodes(xmlObj, platform, {
     metadata,
     addIndexPath,
     parentPath: '',
   });
   let transformedXml = singletonXmlBuilder().build(xmlObj).trim();
   transformedXml = `<?xml version="1.0" encoding="UTF-8"?>\n${transformedXml}`;
-  return {xml: transformedXml, unknowns};
+  // the helpers collect unknown names with repeats, so dedupe them once here
+  return {xml: transformedXml, unknowns: {nodes: util.uniq(nodes), attrs: util.uniq(attrs)}};
 }
 
 /**
@@ -79,7 +80,7 @@ export function getUniversalAttrName(attrName: string, platform: string): string
  * @param nodeObj - The node object to transform, in the ordered form the parser produces
  * @param platform - The platform name
  * @param opts - Transformation options
- * @returns Object containing unknown nodes and attributes
+ * @returns Unknown node and attribute names in the subtree, repeats included
  */
 export function transformNode(
   nodeObj: any,
@@ -113,10 +114,6 @@ export function transformNode(
     transformFn(attrsObj, metadata || ({} as TransformMetadata));
   }
   unknownAttrs.push(...transformAttrs(attrsObj, attrs, platform));
-  if (!nodeObj[ATTRS_KEY] && Object.keys(attrsObj).length) {
-    // keep anything the transformer added to a node that had no attributes
-    nodeObj[ATTRS_KEY] = attrsObj;
-  }
 
   // before modifying the name of this node, recurse down and modify the subtree
   const unknowns = transformChildNodes(nodeObj[nodeName], platform, {
@@ -136,10 +133,7 @@ export function transformNode(
     nodeObj[universalName] = nodeObj[nodeName];
     delete nodeObj[nodeName];
   }
-  return {
-    nodes: util.uniq(unknownNodes),
-    attrs: util.uniq(unknownAttrs),
-  };
+  return {nodes: unknownNodes, attrs: unknownAttrs};
 }
 
 /**
@@ -148,7 +142,7 @@ export function transformNode(
  * @param childNodes - The child nodes, in the ordered form the parser produces
  * @param platform - The platform name
  * @param opts - Transformation options
- * @returns Object containing unknown nodes and attributes
+ * @returns Unknown node and attribute names in the subtrees, repeats included
  */
 export function transformChildNodes(
   childNodes: any[],
@@ -166,10 +160,7 @@ export function transformChildNodes(
     unknownNodes.push(...nodes);
     unknownAttrs.push(...attrs);
   }
-  return {
-    nodes: util.uniq(unknownNodes),
-    attrs: util.uniq(unknownAttrs),
-  };
+  return {nodes: unknownNodes, attrs: unknownAttrs};
 }
 
 /**

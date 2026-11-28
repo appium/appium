@@ -39,6 +39,10 @@ describe('source functions', function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_ANDROID_SIBLINGS), 'android');
       assert.equal(xml, await readFixture(FIXTURES.XML_ANDROID_SIBLINGS_TRANSFORMED));
     });
+    it('should keep android parents in order when their children have the same universal name', async function () {
+      const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_ANDROID_NESTED), 'android');
+      assert.equal(xml, await readFixture(FIXTURES.XML_ANDROID_NESTED_TRANSFORMED));
+    });
     it('should keep ios siblings in the order they have on the device', async function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_IOS_SIBLINGS), 'ios');
       assert.equal(xml, await readFixture(FIXTURES.XML_IOS_SIBLINGS_TRANSFORMED));

@@ -82,7 +82,7 @@ function getSchemaValidator<Coerced>(
 // argparse runs before the log file and filters exist, so the warning waits
 const pendingCliNumberWarnings: PendingCliNumberWarning[] = [];
 
-interface PendingCliNumberWarning {
+export interface PendingCliNumberWarning {
   value: string;
   flag: string;
   parsed: number;
@@ -97,20 +97,23 @@ function parseCliNumber(value: string, parse: (value: string) => number, flag: s
   return parsed;
 }
 
-/** Whether a number-coercion warning is waiting to be logged. */
-export function hasCliNumberCoercionWarnings(): boolean {
-  return pendingCliNumberWarnings.length > 0;
+/** Moves stored warnings off the shared queue. */
+export function takeCliNumberCoercionWarnings(): PendingCliNumberWarning[] {
+  return pendingCliNumberWarnings.splice(0);
 }
 
-// redact first. a 100-char cut can split the text a filter is looking for
-function cliNumberValueForLog(value: string): string {
-  return util.truncateString(log.unwrap().redact(value), {length: 100});
+// log filters run on the whole line, so a cut token could slip past one
+function cliNumberWarning({value, flag, parsed}: PendingCliNumberWarning): string {
+  if (value.length > 100) {
+    return `The value of ${flag} was coerced to ${parsed}`;
+  }
+  return `The value '${value}' of ${flag} was coerced to ${parsed}`;
 }
 
 /** Logs number-coercion warnings stored while arguments were parsed. */
-export function emitCliNumberCoercionWarnings(): void {
-  for (const {value, flag, parsed} of pendingCliNumberWarnings.splice(0)) {
-    log.warn(`The value '${cliNumberValueForLog(value)}' of ${flag} was coerced to ${parsed}`);
+export function emitCliNumberCoercionWarnings(warnings?: readonly PendingCliNumberWarning[]): void {
+  for (const warning of warnings ?? pendingCliNumberWarnings.splice(0)) {
+    log.warn(cliNumberWarning(warning));
   }
 }
 

@@ -12,7 +12,7 @@ import {DRIVER_TYPE, PLUGIN_TYPE, SETUP_SUBCOMMAND} from '../../lib/constants.js
 import {INSTALL_TYPES} from '../../lib/extension/manifest/index.js';
 import {log} from '../../lib/logger.js';
 import {stripColorCodes} from '../../lib/logsink.js';
-import {emitCliNumberCoercionWarnings} from '../../lib/schema/cli-args.js';
+import {emitCliNumberCoercionWarnings, takeCliNumberCoercionWarnings} from '../../lib/schema/cli-args.js';
 import * as schema from '../../lib/schema/schema.js';
 import {resolveFixture} from '../helpers.js';
 
@@ -242,6 +242,16 @@ describe('parser', function () {
         assert.strictEqual(p.parseArgs(['--port', '4723']).port, 4723);
         emitCliNumberCoercionWarnings();
         assert.strictEqual(warn.mock.callCount(), 0);
+      });
+
+      it('should keep a taken coercion warning when another parse starts', function (t) {
+        const warn = t.mock.method(log, 'warn');
+        p.parseArgs(['--port', '4723abc']);
+        const claimed = takeCliNumberCoercionWarnings();
+        assert.strictEqual(p.parseArgs(['--port', '4723']).port, 4723);
+        emitCliNumberCoercionWarnings(claimed);
+        assert.strictEqual(warn.mock.callCount(), 1);
+        assert.deepStrictEqual(warn.mock.calls[0].arguments, [`The value '4723abc' of --port was coerced to 4723`]);
       });
 
       it('should drop a coercion warning when the parse fails', function (t) {

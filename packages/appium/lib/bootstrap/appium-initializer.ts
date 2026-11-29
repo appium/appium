@@ -27,9 +27,9 @@ import {
   isSetupCommandArgs,
 } from '../schema/cli-args-guards.js';
 import {
-  discardCliNumberCoercionWarnings,
   emitCliNumberCoercionWarnings,
-  hasCliNumberCoercionWarnings,
+  type PendingCliNumberWarning,
+  takeCliNumberCoercionWarnings,
 } from '../schema/cli-args.js';
 import {getDefaultsForSchema} from '../schema/schema.js';
 import {defaultsDeep, resolveAppiumHome} from '../utils/index.js';
@@ -56,20 +56,7 @@ export class AppiumInitializer {
     SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
   >(args?: Args<Cmd, SubCmd>): Promise<InitResult<Cmd>> {
     this.throwInsteadOfExit = false;
-    discardCliNumberCoercionWarnings();
 
-    try {
-      return await this.initFromArgs(args);
-    } catch (err) {
-      discardCliNumberCoercionWarnings();
-      throw err;
-    }
-  }
-
-  private async initFromArgs<
-    Cmd extends CliCommand = CliCommandServer,
-    SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
-  >(args?: Args<Cmd, SubCmd>): Promise<InitResult<Cmd>> {
     const appiumHome = args?.appiumHome ?? (await resolveAppiumHome());
     const appiumHomeSourceName = determineAppiumHomeSource(args?.appiumHome);
     await requireDir(appiumHome, false, appiumHomeSourceName);
@@ -78,7 +65,7 @@ export class AppiumInitializer {
 
     const {driverConfig, pluginConfig} = await loadExtensions(appiumHome);
 
-    const {preConfigArgs, throwInsteadOfExit} = await this.parsePreConfigArgs(args);
+    const {preConfigArgs, throwInsteadOfExit, warnings} = await this.parsePreConfigArgs(args);
     this.throwInsteadOfExit = throwInsteadOfExit;
 
     const configResult = await readConfigFile(preConfigArgs.configFile);
@@ -92,18 +79,19 @@ export class AppiumInitializer {
         pluginConfig,
         appiumHome,
         appiumHomeSourceName,
+        warnings,
       );
     }
 
     if (isSetupCommandArgs(preConfigArgs)) {
       this.printValidationSummaries(driverConfig, pluginConfig);
-      emitCliNumberCoercionWarnings();
+      emitCliNumberCoercionWarnings(warnings);
       await runSetupCommand(preConfigArgs, driverConfig, pluginConfig);
       return {} as InitResult<Cmd>;
     }
 
     await requireDir(appiumHome, true, appiumHomeSourceName);
-    emitCliNumberCoercionWarnings();
+    emitCliNumberCoercionWarnings(warnings);
     await this.runExtensionCliIfNeeded(preConfigArgs, driverConfig, pluginConfig);
     return {} as InitResult<Cmd>;
   }
@@ -111,7 +99,9 @@ export class AppiumInitializer {
   private async parsePreConfigArgs<
     Cmd extends CliCommand,
     SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void,
-  >(args?: Args<Cmd, SubCmd>): Promise<{preConfigArgs: PreConfigArgs; throwInsteadOfExit: boolean}> {
+  >(
+    args?: Args<Cmd, SubCmd>,
+  ): Promise<{preConfigArgs: PreConfigArgs; throwInsteadOfExit: boolean; warnings: PendingCliNumberWarning[]}> {
     const parser = await getParser();
     let throwInsteadOfExit = false;
 
@@ -125,10 +115,12 @@ export class AppiumInitializer {
         subcommand: args.subcommand ?? SERVER_SUBCOMMAND,
       } as PreConfigArgs;
       ArgParser.normalizeServerArgs(preConfigArgs);
-      return {preConfigArgs, throwInsteadOfExit};
+      return {preConfigArgs, throwInsteadOfExit, warnings: []};
     }
 
-    return {preConfigArgs: parser.parseArgs() as PreConfigArgs, throwInsteadOfExit};
+    const preConfigArgs = parser.parseArgs() as PreConfigArgs;
+    // taken before the next await, so a parse in another init cannot drop them
+    return {preConfigArgs, throwInsteadOfExit, warnings: takeCliNumberCoercionWarnings()};
   }
 
   private assertConfigFileOk(configResult: Awaited<ReturnType<typeof readConfigFile>>): void {
@@ -153,6 +145,7 @@ export class AppiumInitializer {
     pluginConfig: ExtensionConfigs['pluginConfig'],
     appiumHome: string,
     appiumHomeSourceName: string,
+    warnings: PendingCliNumberWarning[],
   ): Promise<InitResult<Cmd>> {
     const defaults = getDefaultsForSchema(false);
     const serverArgs = defaultsDeep(
@@ -166,10 +159,10 @@ export class AppiumInitializer {
       showConfig(getNonDefaultServerArgs(preConfigArgs as Args), configResult, defaults, serverArgs);
       this.printValidationSummaries(driverConfig, pluginConfig);
       // filters throw on a bad rule, so only load them when a warning needs redacting
-      if (hasCliNumberCoercionWarnings()) {
+      if (warnings.length) {
         await this.applyLogFilters(serverArgs);
       }
-      emitCliNumberCoercionWarnings();
+      emitCliNumberCoercionWarnings(warnings);
       return {} as InitResult<Cmd>;
     }
 
@@ -181,10 +174,10 @@ export class AppiumInitializer {
       });
       this.printValidationSummaries(driverConfig, pluginConfig);
       // filters throw on a bad rule, so only load them when a warning needs redacting
-      if (hasCliNumberCoercionWarnings()) {
+      if (warnings.length) {
         await this.applyLogFilters(serverArgs);
       }
-      emitCliNumberCoercionWarnings();
+      emitCliNumberCoercionWarnings(warnings);
       return {} as InitResult<Cmd>;
     }
 
@@ -193,7 +186,7 @@ export class AppiumInitializer {
     this.printValidationSummaries(driverConfig, pluginConfig);
     await this.applyLogFilters(serverArgs);
     // after the filters load, so the value can be redacted
-    emitCliNumberCoercionWarnings();
+    emitCliNumberCoercionWarnings(warnings);
 
     if (!serverArgs.noPermsCheck) {
       await requireDir(appiumHome, true, appiumHomeSourceName);

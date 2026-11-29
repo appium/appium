@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import {beforeEach, describe, it} from 'node:test';
+import {beforeEach, describe, it, mock} from 'node:test';
 
-import type {Capabilities, Constraints, W3CCapabilities} from '@appium/types';
+import type {Capabilities, Constraints, InitialOpts, W3CCapabilities} from '@appium/types';
 import {BASE_DESIRED_CAP_CONSTRAINTS} from '@appium/types';
 
 import {
   APPIUM_VENDOR_PREFIX,
+  diagnoseCaps,
   findNonPrefixedCaps,
+  findUnknownCaps,
   isStandardCap,
   mergeCaps,
   parseCaps,
@@ -17,7 +19,10 @@ import {
   STANDARD_CAPS,
   validateCaps,
 } from '../../../lib/basedriver/capabilities.js';
+import {BaseDriver} from '../../../lib/basedriver/driver.js';
 import {isW3cCaps} from '../../../lib/helpers/capabilities.js';
+import {log} from '../../../lib/helpers/logger.js';
+import {diagnoseCaps as exportedDiagnoseCaps, findUnknownCaps as exportedFindUnknownCaps} from '../../../lib/index.js';
 import {errors} from '../../../lib/protocol/errors.js';
 
 /** W3C caps argument for parseCaps, processCapabilities, findNonPrefixedCaps, promoteAppiumOptions */
@@ -935,6 +940,154 @@ describe('caps', function () {
         {alwaysMatch: {}},
       ] as any[]) {
         assert.strictEqual(isW3cCaps(validCaps), true);
+      }
+    });
+  });
+
+  describe('#findUnknownCaps', function () {
+    it('returns empty list for non-objects or when all caps are known', function () {
+      assert.deepStrictEqual(findUnknownCaps(null as any, {platformName: {isString: true}}), []);
+      assert.deepStrictEqual(
+        findUnknownCaps({platformName: 'iOS', ignored: undefined}, {platformName: {isString: true}}),
+        [],
+      );
+    });
+
+    it('returns unknown capabilities with typo suggestions when within edit distance', function () {
+      const constraints = {
+        platformName: {presence: true, isString: true},
+        noReset: {isBoolean: true},
+      } as const;
+
+      assert.deepStrictEqual(
+        findUnknownCaps({platformName: 'iOS', noReest: true, completelyUnknown: 'x'}, constraints),
+        [{name: 'noReest', suggestion: 'noReset'}, {name: 'completelyUnknown'}],
+      );
+    });
+  });
+
+  describe('#diagnoseCaps', function () {
+    it('is re-exported from the package entry point', function () {
+      assert.strictEqual(exportedDiagnoseCaps, diagnoseCaps);
+      assert.strictEqual(exportedFindUnknownCaps, findUnknownCaps);
+    });
+
+    it('returns structured error without throwing when caps is not a plain object', function () {
+      for (const arg of [undefined, null, 1, true, 'string', []]) {
+        assert.deepStrictEqual(diagnoseCaps(arg as any, {foo: {isString: true}}), {
+          valid: false,
+          caps: null,
+          errors: [{capability: null, message: 'must be a JSON object'}],
+          warnings: [],
+          unknownCaps: [],
+        });
+      }
+    });
+
+    it('returns valid=true with no errors or warnings for valid known caps and omits top-level nulls', function () {
+      const constraints = {
+        platformName: {presence: true, isString: true},
+        deviceName: {isString: true},
+      } as const;
+
+      const result = diagnoseCaps({platformName: 'iOS', deviceName: 'iPhone', ignoredNull: null}, constraints);
+      assert.deepStrictEqual(result, {
+        valid: true,
+        caps: {platformName: 'iOS', deviceName: 'iPhone'},
+        errors: [],
+        warnings: [],
+        unknownCaps: [],
+      });
+    });
+
+    it('collects multiple constraint errors, invalid timeouts, deprecated/coercion warnings, and unknown caps without logging', function () {
+      const warnSpy = mock.method(log, 'warn');
+      try {
+        const constraints = {
+          platformName: {presence: true, isString: true},
+          port: {isNumber: true},
+          legacyOpt: {isString: true, deprecated: true},
+          mode: {inclusion: ['a', 'b'] as const},
+          noReset: {isBoolean: true},
+        } as const;
+
+        const result = diagnoseCaps(
+          {
+            timeouts: {script: -5},
+            port: '4723',
+            legacyOpt: 'old',
+            mode: 'z',
+            noReest: true,
+            mysteryCap: 42,
+          },
+          constraints,
+        );
+
+        assert.strictEqual(result.valid, false);
+        assert.strictEqual(warnSpy.mock.callCount(), 0);
+        assert.deepStrictEqual(
+          result.errors.map((e) => e.capability),
+          ['timeouts', 'platformName', 'mode'],
+        );
+        assert.match(result.errors[0].message, /Invalid script timeout/);
+        assert.match(result.errors[1].message, /'platformName' is required/);
+        assert.match(result.errors[2].message, /'mode' must be contained/);
+
+        assert.deepStrictEqual(result.unknownCaps, [
+          {name: 'timeouts'},
+          {name: 'noReest', suggestion: 'noReset'},
+          {name: 'mysteryCap'},
+        ]);
+        assert.deepStrictEqual(
+          result.warnings.map((w) => ({capability: w.capability, code: w.code, suggestion: w.suggestion})),
+          [
+            {capability: 'port', code: 'coercion', suggestion: undefined},
+            {capability: 'legacyOpt', code: 'deprecated', suggestion: undefined},
+            {capability: 'timeouts', code: 'unknown', suggestion: undefined},
+            {capability: 'noReest', code: 'unknown', suggestion: 'noReset'},
+            {capability: 'mysteryCap', code: 'unknown', suggestion: undefined},
+          ],
+        );
+      } finally {
+        warnSpy.mock.restore();
+      }
+    });
+
+    it('honors skipPresenceConstraint', function () {
+      const constraints = {
+        platformName: {presence: true, isString: true},
+      } as const;
+
+      const result = diagnoseCaps({}, constraints, {skipPresenceConstraint: true});
+      assert.strictEqual(result.valid, true);
+      assert.deepStrictEqual(result.errors, []);
+    });
+
+    it('exposes driver.diagnoseCaps using merged base and driver constraints even when shouldValidateCaps is false', function () {
+      class CustomDriver extends BaseDriver<{customCap: {isString: true}}> {
+        override desiredCapConstraints = {
+          customCap: {isString: true},
+        } as const;
+      }
+
+      const driver = new CustomDriver({} as InitialOpts, false);
+      const warnSpy = mock.method(driver.log, 'warn');
+      try {
+        const result = driver.diagnoseCaps({
+          platformName: 'iOS',
+          customCap: 123,
+          custmCap: 'typo',
+        });
+
+        assert.strictEqual(driver.shouldValidateCaps, false);
+        assert.strictEqual(warnSpy.mock.callCount(), 0);
+        assert.strictEqual(result.valid, false);
+        assert.deepStrictEqual(result.errors, [
+          {capability: 'customCap', message: "'customCap' must be of type string"},
+        ]);
+        assert.deepStrictEqual(result.unknownCaps, [{name: 'custmCap', suggestion: 'customCap'}]);
+      } finally {
+        warnSpy.mock.restore();
       }
     });
   });

@@ -19,11 +19,17 @@ import {
 
 import {fixCaps, isW3cCaps} from '../helpers/capabilities.js';
 import {resolveExecuteExtensionName} from '../helpers/extension-command-name.js';
-import {getLevenshteinSuggestion} from '../helpers/levenshtein-match.js';
 import {calcSignature} from '../helpers/session.js';
 import {DELETE_SESSION_COMMAND, errors, isErrorType} from '../protocol/index.js';
 import {mergePlainObjects} from '../utils.js';
-import {processCapabilities, validateCaps} from './capabilities.js';
+import {
+  type CapDiagnostics,
+  diagnoseCaps,
+  findUnknownCaps,
+  processCapabilities,
+  type ValidateCapsOpts,
+  validateCaps,
+} from './capabilities.js';
 import {hasRunningCommands, runWithCommandTimeout} from './command-timeout.js';
 // oxlint-disable import/no-duplicates -- see comment below
 import {bidiStatus, bidiSubscribe, bidiUnsubscribe, clearBidiSubscriptions} from './commands/bidi.js';
@@ -371,14 +377,11 @@ export class BaseDriver<
    * @param caps - the capabilities
    */
   logExtraCaps(caps: Capabilities<C>): void {
-    const knownCaps = Object.keys(this._desiredCapConstraints);
-    const knownCapsSet = new Set(knownCaps);
-    const extraCaps = Object.keys(caps).filter((cap) => !knownCapsSet.has(cap));
-    if (extraCaps.length) {
+    const unknownCaps = findUnknownCaps(caps, this._desiredCapConstraints);
+    if (unknownCaps.length) {
       this.log.warn(`The following provided capabilities were not recognized by this driver:`);
-      for (const cap of extraCaps) {
-        const suggestion = getLevenshteinSuggestion(cap, knownCaps);
-        this.log.warn(suggestion ? `  ${cap} (did you mean '${suggestion}'?)` : `  ${cap}`);
+      for (const {name, suggestion} of unknownCaps) {
+        this.log.warn(suggestion ? `  ${name} (did you mean '${suggestion}'?)` : `  ${name}`);
       }
     }
   }
@@ -410,6 +413,18 @@ export class BaseDriver<
     this.logExtraCaps(caps);
 
     return true;
+  }
+
+  /**
+   * Diagnose capabilities against this driver's desired capability constraints without
+   * throwing, logging, or mutating driver state (even when `shouldValidateCaps` is `false`).
+   *
+   * @param caps - the capabilities to diagnose
+   * @param opts - optional validation options
+   * @returns Structured validation errors, warnings, and unrecognized capabilities
+   */
+  diagnoseCaps(caps: Record<string, unknown>, opts?: ValidateCapsOpts): CapDiagnostics<BaseDriverCapConstraints & C> {
+    return diagnoseCaps(caps, this._desiredCapConstraints, opts);
   }
 
   /**

@@ -8,7 +8,7 @@ import zlib from 'node:zlib';
 
 import * as yauzl from 'yauzl';
 
-import {fs, tempDir} from '../../lib/index.js';
+import {fs, tempDir, util} from '../../lib/index.js';
 import {isWindows} from '../../lib/system.js';
 import * as zip from '../../lib/zip.js';
 import {type BuildEntry, buildZip} from '../zip-builder.js';
@@ -1239,6 +1239,72 @@ describe('#zip', function () {
       const extracted = path.resolve(tmpRoot, 'abs-via-out', 'other', 'abs-via');
       assert.strictEqual(await fs.readlink(extracted), 'via/../target.txt');
       assert.strictEqual(await fs.readFile(extracted, 'utf8'), 'through-link');
+    });
+
+    it('should keep an absolute symlink that points outside the tree', {skip: isWindows()}, async function () {
+      await fs.symlink('/etc/passwd', path.resolve(src, 'escape'));
+      const dstPath = path.resolve(tmpRoot, 'escape.zip');
+      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
+      await assert.rejects(
+        zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'escape-out')),
+        /Out of bound symlink target "\/etc\/passwd"/,
+      );
+    });
+
+    it(
+      'should store an absolute symlink written through another path to the source',
+      {skip: isWindows()},
+      async function () {
+        const alias = path.resolve(tmpRoot, 'alias');
+        await fs.symlink(src, alias);
+        await fs.symlink(path.join(alias, 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'alias-link'));
+        const dstPath = path.resolve(tmpRoot, 'alias-link.zip');
+        await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
+        await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'alias-link-out'));
+        assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'alias-link-out', 'a', 'alias-link')), 'b/c.txt');
+      },
+    );
+
+    it(
+      'should store an absolute symlink when the source path is itself a link',
+      {skip: isWindows()},
+      async function () {
+        const alias = path.resolve(tmpRoot, 'src-alias');
+        await fs.symlink(src, alias);
+        await fs.symlink(path.join(alias, 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'alias-link'));
+        const dstPath = path.resolve(tmpRoot, 'src-alias.zip');
+        await fs.writeFile(dstPath, await zip.toInMemoryZip(alias));
+        await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'src-alias-out'));
+        assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'src-alias-out', 'a', 'alias-link')), 'b/c.txt');
+      },
+    );
+
+    it('should keep a trailing slash on an absolute directory link', {skip: isWindows()}, async function () {
+      await fs.symlink(`${path.resolve(src, 'empty')}/`, path.resolve(src, 'dir-link'));
+      const dstPath = path.resolve(tmpRoot, 'dir-link.zip');
+      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'dir-link-out'));
+      assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'dir-link-out', 'dir-link')), 'empty/');
+    });
+
+    it('should keep the absolute target of a symlink stored on its own', {skip: isWindows()}, async function () {
+      const target = path.resolve(src, 'a', 'b', 'c.txt');
+      const lone = path.resolve(tmpRoot, 'lone');
+      await fs.symlink(target, lone);
+      const dstPath = path.resolve(tmpRoot, 'lone.zip');
+      await fs.writeFile(dstPath, await zip.toInMemoryZip(lone));
+      await assert.rejects(
+        zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'lone-out')),
+        new RegExp(`Out of bound symlink target "${util.escapeRegExp(target)}"`),
+      );
+    });
+
+    it('should archive an absolute symlink whose target cannot be looked up', {skip: isWindows()}, async function () {
+      await fs.writeFile(path.resolve(tmpRoot, 'plain.txt'), 'p');
+      await fs.symlink(path.resolve(tmpRoot, 'plain.txt', 'x'), path.resolve(src, 'through-file'));
+      const dstPath = path.resolve(tmpRoot, 'through-file.zip');
+      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
+      assert.strictEqual((await listEntries(dstPath))['through-file'] & 0o170000, 0o120000);
     });
 
     it('toArchive should match folder entries with folder globs and skip the destination archive', async function () {

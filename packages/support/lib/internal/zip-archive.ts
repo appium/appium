@@ -47,18 +47,74 @@ function toMode(stats: Stats): number {
   return isWindows() && stats.isDirectory() ? 0o40755 : stats.mode & 0xffff;
 }
 
-function relativeSymlinkTarget(absPath: string, linkPath: string, logicalRoot: string, realRoot: string): string {
-  // '..' is applied after a link is followed, so a relative target has to be stored as written
+function within(child: string, parent: string): boolean {
+  return child === parent || child.startsWith(`${parent}${path.sep}`);
+}
+
+// Follow spellings such as /var until the path is inside the source, then keep the rest.
+// '..' stays in that rest, because it is applied after a symlink is followed.
+async function pathInsideRoot(target: string, realRoot: string): Promise<string | null> {
+  const root = path.parse(target).root;
+  if (root !== path.parse(realRoot).root) {
+    return null;
+  }
+  const parts = target
+    .slice(root.length)
+    .split(path.sep)
+    .filter((part) => part.length > 0);
+  let acc = root;
+  let entered = within(acc, realRoot);
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (entered) {
+      const suffix = acc === realRoot ? '' : acc.slice(realRoot.length + 1);
+      return [realRoot, suffix, ...parts.slice(i)].filter((segment) => segment.length > 0).join(path.sep);
+    }
+    if (part === '..') {
+      return null;
+    }
+    if (part === '.') {
+      continue;
+    }
+    const next = path.join(acc, part);
+    let stats: Stats;
+    let resolved: string;
+    // A target that cannot be looked up is not known to be inside, and must not fail the archive
+    try {
+      stats = await lstat(next);
+      if (!stats.isSymbolicLink()) {
+        acc = next;
+        entered = within(acc, realRoot);
+        continue;
+      }
+      resolved = await realpath(next);
+    } catch {
+      return null;
+    }
+    if (!within(realRoot, resolved) && !within(resolved, realRoot)) {
+      return null;
+    }
+    acc = resolved;
+    entered = within(acc, realRoot);
+  }
+  return entered ? acc : null;
+}
+
+async function symlinkTargetInRoot(absPath: string, linkPath: string, realRoot: string): Promise<string> {
+  // '..' is applied after a link is followed, so a relative target is stored as written
   if (!path.isAbsolute(linkPath)) {
     return linkPath;
   }
-  const dirName = path.dirname(absPath);
-  let target = linkPath;
-  // The walk uses the real source path, while an absolute link may still use the unresolved one
-  if (logicalRoot !== realRoot && (target === logicalRoot || target.startsWith(`${logicalRoot}${path.sep}`))) {
-    target = `${realRoot}${target.slice(logicalRoot.length)}`;
+  const inside = await pathInsideRoot(linkPath, realRoot);
+  // An absolute link outside the tree stays absolute, so other unzip tools still restore it
+  if (inside === null) {
+    return linkPath;
   }
-  return relativeKeepingParentSegments(dirName, target);
+  let relative = relativeKeepingParentSegments(path.dirname(absPath), inside);
+  if (linkPath.endsWith(path.sep) && !relative.endsWith('/')) {
+    relative += '/';
+  }
+  return relative;
 }
 
 // path.relative drops '..' before a symlink is followed
@@ -83,8 +139,7 @@ async function addEntry(
   name: string,
   stats: Stats,
   level: number,
-  logicalRoot: string,
-  realRoot: string,
+  linkTargetFor: (absPath: string, linkPath: string) => Promise<string>,
 ): Promise<void> {
   const common = {
     mtime: stats.mtime,
@@ -95,8 +150,7 @@ async function addEntry(
   if (stats.isDirectory()) {
     zip.addEmptyDirectory(name, common);
   } else if (stats.isSymbolicLink()) {
-    // The extractor rejects an absolute target, so the link is stored relative to itself
-    const target = relativeSymlinkTarget(absPath, await readlink(absPath), logicalRoot, realRoot);
+    const target = await linkTargetFor(absPath, await readlink(absPath));
     zip.addBuffer(Buffer.from(target), name, {...common, compress: false});
   } else if (stats.isFile()) {
     // Lazy, so only one file is open at a time (yazl API is callback-based)
@@ -120,7 +174,9 @@ async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: Z
   const resolved = path.resolve(srcPath);
   // The root is followed if it is a symlink, while the entries below it are not
   if (!(await stat(resolved)).isDirectory()) {
-    await addEntry(zip, output, resolved, path.basename(resolved), await lstat(resolved), level, resolved, resolved);
+    // The link is stored at the archive root, away from its own folder, so its target is kept
+    const keepTarget = async (_absPath: string, linkPath: string) => linkPath;
+    await addEntry(zip, output, resolved, path.basename(resolved), await lstat(resolved), level, keepTarget);
     zip.end();
     return;
   }
@@ -135,6 +191,7 @@ async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: Z
   // Folders are matched both with and without the trailing slash, like `minimatch` does
   const matches = (isMatch: (name: string) => boolean, name: string, isDir: boolean) =>
     isMatch(name) || (isDir && isMatch(`${name}/`));
+  const linkTargetFor = (entryPath: string, linkPath: string) => symlinkTargetInRoot(entryPath, linkPath, root);
   for await (const {path: absPath, stats} of walk(root, {preserveSymlinks: true})) {
     if (output.destroyed) {
       return;
@@ -145,7 +202,7 @@ async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: Z
     const name = path.relative(root, absPath).split(path.sep).join('/');
     const isDir = stats.isDirectory();
     if (matches(isIncluded, name, isDir) && !matches(isIgnored, name, isDir)) {
-      await addEntry(zip, output, absPath, name, stats, level, resolved, root);
+      await addEntry(zip, output, absPath, name, stats, level, linkTargetFor);
     }
   }
   zip.end();

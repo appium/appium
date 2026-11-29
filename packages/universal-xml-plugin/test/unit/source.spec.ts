@@ -57,8 +57,8 @@ describe('source functions', function () {
       ];
       const metadata = {};
       assert.deepEqual(transformChildNodes(childNodes, 'ios', metadata), {
-        nodes: [],
-        attrs: [],
+        nodes: new Set(),
+        attrs: new Set(),
       });
       assert.deepEqual(childNodes, [{Button: [], ':@': {'@_axId': 'q'}}, {Icon: []}, {Button: []}]);
     });
@@ -66,8 +66,8 @@ describe('source functions', function () {
       const childNodes = [{XCUIElementTypeIcon: []}, {UnknownThingo: []}, {XCUIElementTypeTab: []}];
       const metadata = {};
       assert.deepEqual(transformChildNodes(childNodes, 'ios', metadata), {
-        nodes: ['UnknownThingo'],
-        attrs: [],
+        nodes: new Set(['UnknownThingo']),
+        attrs: new Set(),
       });
       assert.deepEqual(childNodes, [{Icon: []}, {UnknownThingo: []}, {Button: []}]);
     });
@@ -75,8 +75,8 @@ describe('source functions', function () {
       const childNodes = [{XCUIElementTypeIcon: []}, {'android.widget.EditText': []}, {XCUIElementTypeTab: []}];
       const metadata = {};
       assert.deepEqual(transformChildNodes(childNodes, 'ios', metadata), {
-        nodes: ['android.widget.EditText'],
-        attrs: [],
+        nodes: new Set(['android.widget.EditText']),
+        attrs: new Set(),
       });
       assert.deepEqual(childNodes, [{Icon: []}, {'android.widget.EditText': []}, {Button: []}]);
     });
@@ -84,10 +84,21 @@ describe('source functions', function () {
       const childNodes = [{'#text': 'hello'}, {XCUIElementTypeTab: []}];
       const metadata = {};
       assert.deepEqual(transformChildNodes(childNodes, 'ios', metadata), {
-        nodes: [],
-        attrs: [],
+        nodes: new Set(),
+        attrs: new Set(),
       });
       assert.deepEqual(childNodes, [{'#text': 'hello'}, {Button: []}]);
+    });
+    it('should list each unknown name once on a large tree', function () {
+      const cells = Array.from({length: 200000}, (_, i) => ({
+        [`com.example.Cell${i % 2}`]: [],
+        ':@': {'@_index': String(i), '@_cellId': 'x'},
+      }));
+      const childNodes = [{'android.widget.FrameLayout': cells, ':@': {'@_index': '0'}}];
+      assert.deepEqual(transformChildNodes(childNodes, 'android', {}), {
+        nodes: new Set(['com.example.Cell0', 'com.example.Cell1']),
+        attrs: new Set(['cellId']),
+      });
     });
   });
   describe('transformAttrs', function () {

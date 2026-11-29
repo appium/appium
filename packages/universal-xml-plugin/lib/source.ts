@@ -10,6 +10,7 @@ import type {
   TransformNodeOptions,
   TransformSourceXmlOptions,
   UniversalNameMap,
+  UnknownNames,
 } from './types.js';
 
 export const ATTR_PREFIX = '@_';
@@ -48,8 +49,7 @@ export async function transformSourceXml(
   });
   let transformedXml = singletonXmlBuilder().build(xmlObj).trim();
   transformedXml = `<?xml version="1.0" encoding="UTF-8"?>\n${transformedXml}`;
-  // the helpers collect unknown names with repeats, so dedupe them once here
-  return {xml: transformedXml, unknowns: {nodes: util.uniq(nodes), attrs: util.uniq(attrs)}};
+  return {xml: transformedXml, unknowns: {nodes: [...nodes], attrs: [...attrs]}};
 }
 
 /**
@@ -80,19 +80,20 @@ export function getUniversalAttrName(attrName: string, platform: string): string
  * @param nodeObj - The node object to transform, in the ordered form the parser produces
  * @param platform - The platform name
  * @param opts - Transformation options
- * @returns Unknown node and attribute names in the subtree, repeats included
+ * @param unknowns - Sets that unknown node and attribute names are added to, shared by the whole
+ * traversal so they hold each name once however many nodes have it
+ * @returns The `unknowns` sets
  */
 export function transformNode(
   nodeObj: any,
   platform: string,
   {metadata, addIndexPath, parentPath}: TransformNodeOptions,
-): NodesAndAttributes {
-  const unknownNodes: string[] = [];
-  const unknownAttrs: string[] = [];
+  unknowns: UnknownNames = {nodes: new Set(), attrs: new Set()},
+): UnknownNames {
   const nodeName = Object.keys(nodeObj).find((key) => key !== ATTRS_KEY);
   // text content has no name or attributes to translate
   if (!nodeName || nodeName === TEXT_NODE_NAME) {
-    return {nodes: unknownNodes, attrs: unknownAttrs};
+    return unknowns;
   }
 
   // the parser leaves the attributes entry out for nodes that have none
@@ -113,27 +114,23 @@ export function transformNode(
   if (transformFn) {
     transformFn(attrsObj, metadata || ({} as TransformMetadata));
   }
-  unknownAttrs.push(...transformAttrs(attrsObj, attrs, platform));
+  for (const attr of transformAttrs(attrsObj, attrs, platform)) {
+    unknowns.attrs.add(attr);
+  }
 
   // before modifying the name of this node, recurse down and modify the subtree
-  const unknowns = transformChildNodes(nodeObj[nodeName], platform, {
-    metadata,
-    addIndexPath,
-    parentPath: thisIndexPath,
-  });
-  unknownAttrs.push(...unknowns.attrs);
-  unknownNodes.push(...unknowns.nodes);
+  transformChildNodes(nodeObj[nodeName], platform, {metadata, addIndexPath, parentPath: thisIndexPath}, unknowns);
 
   // now translate the node name. the node object keeps its place in the parent's list of children,
   // so siblings stay in document order even when several of them get the same universal name
   const universalName = getUniversalNodeName(nodeName, platform);
   if (universalName === null) {
-    unknownNodes.push(nodeName);
+    unknowns.nodes.add(nodeName);
   } else {
     nodeObj[universalName] = nodeObj[nodeName];
     delete nodeObj[nodeName];
   }
-  return {nodes: unknownNodes, attrs: unknownAttrs};
+  return unknowns;
 }
 
 /**
@@ -142,25 +139,19 @@ export function transformNode(
  * @param childNodes - The child nodes, in the ordered form the parser produces
  * @param platform - The platform name
  * @param opts - Transformation options
- * @returns Unknown node and attribute names in the subtrees, repeats included
+ * @param unknowns - Sets that unknown node and attribute names are added to, see `transformNode`
+ * @returns The `unknowns` sets
  */
 export function transformChildNodes(
   childNodes: any[],
   platform: string,
   {metadata, addIndexPath, parentPath}: TransformNodeOptions,
-): NodesAndAttributes {
-  const unknownNodes: string[] = [];
-  const unknownAttrs: string[] = [];
+  unknowns: UnknownNames = {nodes: new Set(), attrs: new Set()},
+): UnknownNames {
   for (const childObj of childNodes) {
-    const {nodes, attrs} = transformNode(childObj, platform, {
-      metadata,
-      addIndexPath,
-      parentPath: parentPath || '',
-    });
-    unknownNodes.push(...nodes);
-    unknownAttrs.push(...attrs);
+    transformNode(childObj, platform, {metadata, addIndexPath, parentPath: parentPath || ''}, unknowns);
   }
-  return {nodes: unknownNodes, attrs: unknownAttrs};
+  return unknowns;
 }
 
 /**

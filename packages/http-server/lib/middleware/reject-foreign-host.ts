@@ -1,4 +1,5 @@
 import net from 'node:net';
+import type {Duplex} from 'node:stream';
 
 import {errors, getResponseForW3CError} from '@appium/base-driver';
 import type {NextFunction, Request, RequestHandler, Response} from 'express';
@@ -98,4 +99,27 @@ export function rejectForeignHosts(allowedHostnames: string[] = []): RequestHand
     // W3C defines no 403 error code, so only the body shape is W3C-compliant
     res.status(403).json(invalidHostResponseBody());
   };
+}
+
+/**
+ * Rejects a WebSocket upgrade whose Host header is not allowed.
+ *
+ * The native upgrade path bypasses the Express middleware, so the response has to be
+ * written to the raw socket.
+ *
+ * @param socket - The raw socket of the upgrade request
+ */
+export function rejectForeignHostUpgrade(socket: Duplex): void {
+  const body = JSON.stringify(invalidHostResponseBody());
+  // a rejected client may already be gone; never let the write surface as uncaught
+  socket.on('error', () => {});
+  socket.write(
+    'HTTP/1.1 403 Forbidden\r\n' +
+      'Content-Type: application/json\r\n' +
+      `Content-Length: ${Buffer.byteLength(body)}\r\n` +
+      'Connection: close\r\n' +
+      '\r\n' +
+      body,
+  );
+  socket.end();
 }

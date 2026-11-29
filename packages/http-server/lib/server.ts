@@ -1,6 +1,7 @@
 import http from 'node:http';
 import type {Server as HttpServer} from 'node:http';
 import https from 'node:https';
+import os from 'node:os';
 
 import {DEFAULT_BASE_PATH, METHOD_MAP} from '@appium/base-driver';
 import type {RouteConfiguringFunction} from '@appium/base-driver';
@@ -34,7 +35,7 @@ import {
   rejectForeignHosts,
   rejectInvalidJsonOnExtensionRoutes,
   createHostValidator,
-  invalidHostResponseBody,
+  rejectForeignHostUpgrade,
   tryHandleWebSocketUpgrade,
 } from './middleware/index.js';
 import {logServerAddress, V4_BROADCAST_IP} from './network.js';
@@ -135,6 +136,21 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
     // configureHttp can still reject via the listener registered below.
     void (async () => {
       try {
+        const denyForeignHosts = cliArgs.denyForeignHosts === true;
+        const allowedHostnames = [hostname, cliArgs.address].filter(
+          (h): h is string => typeof h === 'string' && h.length > 0 && h !== '0.0.0.0',
+        );
+        // BiDi advertises the machine hostname when the server listens on a broadcast
+        // address and the host has more than one non-local interface, so keep that name
+        // reachable instead of making the URL the server hands out unusable
+        if (
+          denyForeignHosts &&
+          !hostname &&
+          !allowedHostnames.length &&
+          (cliArgs.address === '0.0.0.0' || cliArgs.address === '::')
+        ) {
+          allowedHostnames.push(os.hostname());
+        }
         const appiumServer = configureHttp({
           httpServer,
           basePath: normalizedBasePath,
@@ -142,20 +158,16 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
           allowCors,
           keepAliveTimeout,
           gracefulShutdownTimeout: cliArgs.shutdownTimeout,
-          denyForeignHosts: cliArgs.denyForeignHosts === true,
-          allowedHostnames: [hostname, cliArgs.address].filter(
-            (h): h is string => typeof h === 'string' && h.length > 0 && h !== '0.0.0.0',
-          ),
+          denyForeignHosts,
+          allowedHostnames,
         });
         const useLegacyUpgradeHandler = !hasShouldUpgradeCallback(httpServer);
         configureServer({
           app,
           addRoutes: routeConfiguringFunction,
           allowCors,
-          allowedHostnames: [hostname, cliArgs.address].filter(
-            (h): h is string => typeof h === 'string' && h.length > 0 && h !== '0.0.0.0',
-          ),
-          denyForeignHosts: cliArgs.denyForeignHosts === true,
+          allowedHostnames,
+          denyForeignHosts,
           basePath: normalizedBasePath,
           extraMethodMap,
           webSocketsMapping: appiumServer.webSocketsMapping,
@@ -352,18 +364,7 @@ export function configureHttp({
           `Rejected a WebSocket upgrade whose Host header '${req.headers.host}' is neither an IP ` +
             `address, a loopback name, nor an allowed hostname (possible DNS rebinding)`,
         );
-        const body = JSON.stringify(invalidHostResponseBody());
-        // a rejected client may already be gone; never let the write surface as uncaught
-        socket.on('error', () => {});
-        socket.write(
-          'HTTP/1.1 403 Forbidden\r\n' +
-            'Content-Type: application/json\r\n' +
-            `Content-Length: ${Buffer.byteLength(body)}\r\n` +
-            'Connection: close\r\n' +
-            '\r\n' +
-            body,
-        );
-        socket.end();
+        rejectForeignHostUpgrade(socket);
         return;
       }
       if (

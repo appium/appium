@@ -217,8 +217,7 @@ describe('server configuration', function () {
     const req = {headers: {host: 'rebound.example.net'}} as any;
     const res = {status: sandbox.stub().returnsThis(), json: sandbox.stub()};
     const next = sandbox.stub();
-    // the last registered middleware is the foreign-host rejection handler
-    // endLogFormatter, handleLogContext, then the foreign-host rejection handler
+    // endLogFormatter and handleLogContext run first, then the foreign-host rejection handler
     const mw = app.use.getCall(2).args[0];
     mw(req, res, next);
     assert.strictEqual(next.callCount, 0);
@@ -1037,6 +1036,25 @@ describe('deny-foreign-hosts server boundary', function () {
       assert.strictEqual(res.status, 403);
     } finally {
       await _serverWithoutHostname.close();
+    }
+  });
+
+  it('keeps the hostname BiDi advertises reachable when listening on a broadcast address', async function () {
+    const driver = fakeDriver();
+
+    const _server = await server({
+      routeConfiguringFunction: routeConfiguringFunction(driver as any),
+      port,
+      cliArgs: {address: '0.0.0.0', denyForeignHosts: true},
+    });
+    try {
+      // determineBiDiHost falls back to the machine hostname for multi-interface hosts
+      const res = await getStatus(port, '127.0.0.1', os.hostname());
+      assert.strictEqual(res.status, 200);
+      const foreign = await getStatus(port, '127.0.0.1', 'evil.example');
+      assert.strictEqual(foreign.status, 403);
+    } finally {
+      await _server.close();
     }
   });
 });

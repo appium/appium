@@ -67,7 +67,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
   readonly manifest: Manifest;
   /** Populated by {@linkcode ExtensionConfig.validate}; see {@linkcode ExtensionValidationSummary}. */
   private validationSummary: ExtensionValidationSummary = EMPTY_VALIDATION_SUMMARY;
-  private listDataCache: ExtensionList<ExtType> | undefined;
+  private listDataCache: Promise<ExtensionList<ExtType>> | undefined;
   private listProvider: ExtensionListProvider | undefined;
 
   protected constructor(extensionType: ExtType, manifest: Manifest) {
@@ -439,11 +439,22 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
 
   /** Fetches `list`-style data from the provider; result is cached. */
   protected async getListData(): Promise<ExtensionList<ExtType>> {
-    if (!this.listProvider) {
+    const provider = this.listProvider;
+    if (!provider) {
       return {};
     }
-    this.listDataCache ??= (await this.listProvider(this)) as ExtensionList<ExtType>;
-    return this.listDataCache;
+    if (!this.listDataCache) {
+      // cache the promise, not its result: a provider replaced while this one loads must not get its cache overwritten
+      const pending = provider(this) as Promise<ExtensionList<ExtType>>;
+      this.listDataCache = pending;
+      // never cache a failure
+      pending.catch(() => {
+        if (this.listDataCache === pending) {
+          this.listDataCache = undefined;
+        }
+      });
+    }
+    return await this.listDataCache;
   }
 
   /**

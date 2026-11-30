@@ -273,6 +273,36 @@ describe('ExtensionConfig', function () {
         });
       });
 
+      describe('list data cache', function () {
+        it('is not overwritten by a replaced provider that finishes loading later', async function () {
+          let resolveOld!: (list: object) => void;
+          const oldProvider = () => new Promise<object>((resolve) => (resolveOld = resolve));
+          const newProvider = mock.fn(async () => ({[extData.pkgName]: {installed: true, updateVersion: 'new'}}));
+          config.setListProvider(oldProvider);
+          const pendingOld = config.getListData();
+          config.setListProvider(newProvider);
+          const fromNew = await config.getListData();
+          resolveOld({[extData.pkgName]: {installed: true, updateVersion: 'old'}});
+          await pendingOld;
+          assert.deepEqual(await config.getListData(), fromNew);
+          assert.equal(newProvider.mock.callCount(), 1);
+        });
+
+        it('does not cache a failed load', async function () {
+          let calls = 0;
+          const provider = mock.fn(async () => {
+            if (++calls === 1) {
+              throw new Error('offline');
+            }
+            return {};
+          });
+          config.setListProvider(provider);
+          await assert.rejects(config.getListData(), /offline/);
+          assert.deepEqual(await config.getListData(), {});
+          assert.equal(provider.mock.callCount(), 2);
+        });
+      });
+
       describe('without a list provider', function () {
         it('still warns about an incompatible peer dependency', async function () {
           extData.appiumVersion = '1.9.9';

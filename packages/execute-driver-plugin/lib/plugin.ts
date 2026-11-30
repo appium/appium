@@ -64,16 +64,17 @@ export class ExecuteDriverPlugin extends BasePlugin {
         throw new TypeError('Timeout parameter must be a number');
       }
 
+      const secure = driver.server?.isSecure() === true;
       const driverOpts = {
         sessionId: driver.sessionId,
         options: {
-          // Appium probably won't be behind ssl locally; if it ever is, might need to update this to
-          // provide a user configurable parameter
-          protocol: 'http',
+          protocol: secure ? 'https' : 'http',
           // webdriverio puts the hostname into its request URLs as is
           hostname: net.formatHostnameForUrl(driver.serverHost),
           port: driver.serverPort,
           path: driver.serverPath,
+          // --ssl-cert-path is not in the child trust store
+          ...(secure ? {strictSSL: false} : {}),
         },
         isW3C: true,
         isMobile: true,

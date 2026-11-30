@@ -7,7 +7,7 @@ import type {ExternalDriver} from '@appium/types';
 
 import {ExecuteDriverPlugin} from '../../lib/plugin.js';
 
-function fakeDriver(serverHost = '127.0.0.1') {
+function fakeDriver(serverHost = '127.0.0.1', secure?: boolean) {
   return {
     isFeatureEnabled: () => true,
     serverHost,
@@ -16,6 +16,7 @@ function fakeDriver(serverHost = '127.0.0.1') {
     sessionId: 'fake-session-id',
     caps: {},
     opts: {},
+    ...(secure === undefined ? {} : {server: {isSecure: () => secure}}),
   } as unknown as ExternalDriver;
 }
 
@@ -32,14 +33,14 @@ function dyingProcess(code: number | null, signal: string | null) {
   return scriptProc;
 }
 
-async function runScript(scriptProc: any, timeoutMs: number, serverHost?: string) {
+async function runScript(scriptProc: any, timeoutMs: number, serverHost?: string, secure?: boolean) {
   const originalFork = cp.fork;
   (cp as any).fork = () => scriptProc;
   try {
     const plugin = new ExecuteDriverPlugin('execute-driver');
     return await plugin.executeDriverScript(
       async () => {},
-      fakeDriver(serverHost),
+      fakeDriver(serverHost, secure),
       'return 1',
       'webdriverio',
       timeoutMs,
@@ -47,6 +48,22 @@ async function runScript(scriptProc: any, timeoutMs: number, serverHost?: string
   } finally {
     (cp as any).fork = originalFork;
   }
+}
+
+function childThatReturnsOptions() {
+  const scriptProc = new EventEmitter() as any;
+  scriptProc.connected = false;
+  scriptProc.exitCode = null;
+  scriptProc.kill = () => {};
+  let sentOptions: any;
+  scriptProc.send = ({driverOpts}: any) => {
+    sentOptions = driverOpts.options;
+    setImmediate(() => scriptProc.emit('message', {success: true}));
+  };
+  return {
+    scriptProc,
+    options: () => sentOptions,
+  };
 }
 
 describe('execute driver plugin', function () {
@@ -67,18 +84,22 @@ describe('execute driver plugin', function () {
   });
 
   it('should pass a usable hostname to webdriverio if the server listens on an IPv6 address', async function () {
-    const scriptProc = new EventEmitter() as any;
-    scriptProc.connected = false;
-    scriptProc.exitCode = null;
-    scriptProc.kill = () => {};
-    let sentOptions: any;
-    scriptProc.send = ({driverOpts}: any) => {
-      sentOptions = driverOpts.options;
-      setImmediate(() => scriptProc.emit('message', {success: true}));
-    };
+    const child = childThatReturnsOptions();
 
-    await runScript(scriptProc, 60000, '::1');
+    await runScript(child.scriptProc, 60000, '::1');
 
-    assert.equal(sentOptions.hostname, '[::1]');
+    assert.equal(child.options().hostname, '[::1]');
+    assert.equal(child.options().protocol, 'http');
+    assert.equal(child.options().strictSSL, undefined);
+  });
+
+  it('should use https when the server listener is TLS', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, '127.0.0.1', true);
+
+    assert.equal(child.options().protocol, 'https');
+    assert.equal(child.options().strictSSL, false);
+    assert.equal(child.options().hostname, '127.0.0.1');
   });
 });

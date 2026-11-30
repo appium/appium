@@ -13,6 +13,7 @@ export {rejectBrowserOrigin} from './reject-browser-origin.js';
 export {
   rejectForeignHosts,
   createHostValidator,
+  ensureAllowedHost,
   invalidHostResponseBody,
   rejectForeignHostUpgrade,
 } from './reject-foreign-host.js';

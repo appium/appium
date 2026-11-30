@@ -75,7 +75,12 @@ answer that traffic with `403`, because `appium.company.com` is not the address 
 server is configured with, and there is currently no separate CLI option to allow a
 public hostname. Operators should either bind the server to the address clients use
 (`--address appium.company.com`), keep the flag off, or terminate the Host header at
-the proxy (e.g. rewrite it to the address Appium is bound to) before enabling it.
+the proxy (e.g. rewrite it to the address Appium is bound to) before enabling it. If
+you rewrite the header at the proxy, the proxy must validate the incoming `Host`
+itself: accept only the intended public hostname(s), reject everything else, and
+rewrite `Host` to the upstream address only for accepted requests. A proxy that
+forwards every request with the same upstream `Host` hides the original hostname from
+Appium, so `--deny-foreign-hosts` cannot add any protection in that setup.
 
 ### Default Capabilities
 

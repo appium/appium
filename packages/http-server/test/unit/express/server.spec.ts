@@ -1039,22 +1039,25 @@ describe('deny-foreign-hosts server boundary', function () {
     }
   });
 
-  it('keeps the hostname BiDi advertises reachable when listening on a broadcast address', async function () {
-    const driver = fakeDriver();
+  for (const address of ['0.0.0.0', '::']) {
+    it(`keeps the hostname BiDi advertises reachable when listening on ${address}`, async function () {
+      const driver = fakeDriver();
 
-    const _server = await server({
-      routeConfiguringFunction: routeConfiguringFunction(driver as any),
-      port,
-      cliArgs: {address: '0.0.0.0', denyForeignHosts: true},
+      const _server = await server({
+        routeConfiguringFunction: routeConfiguringFunction(driver as any),
+        port,
+        cliArgs: {address, denyForeignHosts: true},
+      });
+      try {
+        // determineBiDiHost falls back to the machine hostname for a broadcast address
+        const targetHost = address === '::' ? '::1' : '127.0.0.1';
+        const res = await getStatus(port, targetHost, os.hostname());
+        assert.strictEqual(res.status, 200);
+        const foreign = await getStatus(port, targetHost, 'evil.example');
+        assert.strictEqual(foreign.status, 403);
+      } finally {
+        await _server.close();
+      }
     });
-    try {
-      // determineBiDiHost falls back to the machine hostname for multi-interface hosts
-      const res = await getStatus(port, '127.0.0.1', os.hostname());
-      assert.strictEqual(res.status, 200);
-      const foreign = await getStatus(port, '127.0.0.1', 'evil.example');
-      assert.strictEqual(foreign.status, 403);
-    } finally {
-      await _server.close();
-    }
-  });
+  }
 });

@@ -35,10 +35,11 @@ import {
   rejectForeignHosts,
   rejectInvalidJsonOnExtensionRoutes,
   createHostValidator,
+  ensureAllowedHost,
   rejectForeignHostUpgrade,
   tryHandleWebSocketUpgrade,
 } from './middleware/index.js';
-import {logServerAddress, V4_BROADCAST_IP} from './network.js';
+import {isBroadcastIp, logServerAddress, V4_BROADCAST_IP} from './network.js';
 import {
   addWebSocketHandler,
   getWebSocketHandlers,
@@ -138,17 +139,12 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
       try {
         const denyForeignHosts = cliArgs.denyForeignHosts === true;
         const allowedHostnames = [hostname, cliArgs.address].filter(
-          (h): h is string => typeof h === 'string' && h.length > 0 && h !== '0.0.0.0',
+          (h): h is string => typeof h === 'string' && h.length > 0 && !isBroadcastIp(h),
         );
         // BiDi advertises the machine hostname when the server listens on a broadcast
-        // address and the host has more than one non-local interface, so keep that name
-        // reachable instead of making the URL the server hands out unusable
-        if (
-          denyForeignHosts &&
-          !hostname &&
-          !allowedHostnames.length &&
-          (cliArgs.address === '0.0.0.0' || cliArgs.address === '::')
-        ) {
+        // address, so keep that name reachable instead of making the URL the server
+        // hands out unusable
+        if (denyForeignHosts && isBroadcastIp(cliArgs.address ?? '')) {
           allowedHostnames.push(os.hostname());
         }
         const appiumServer = configureHttp({
@@ -359,11 +355,7 @@ export function configureHttp({
     // Host check must be applied here too, before any WebSocket handler runs
     const isAllowedHost = denyForeignHosts ? createHostValidator(allowedHostnames) : null;
     appiumServer.on('upgrade', (req, socket, head) => {
-      if (isAllowedHost && !isAllowedHost(req.headers.host ? String(req.headers.host) : undefined)) {
-        log.warn(
-          `Rejected a WebSocket upgrade whose Host header '${req.headers.host}' is neither an IP ` +
-            `address, a loopback name, nor an allowed hostname (possible DNS rebinding)`,
-        );
+      if (isAllowedHost && !ensureAllowedHost(req.headers.host, isAllowedHost, 'WebSocket upgrade')) {
         rejectForeignHostUpgrade(socket);
         return;
       }

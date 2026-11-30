@@ -7,31 +7,6 @@ import type {NextFunction, Request, RequestHandler, Response} from 'express';
 import {log} from '../logger.js';
 
 /**
- * Extracts the hostname from a Host header value, handling bracketed IPv6 and ports.
- *
- * A bracketed value is only valid when it consists of `[<IPv6 literal>]` optionally
- * followed by `:<port>`. Anything else (an unterminated bracket, a non-IPv6 literal
- * inside the brackets, or trailing characters after the closing bracket) returns `null`,
- * so a malformed value can never shrink to a substring that matches an allowed hostname.
- */
-function hostHeaderName(host: string): string | null {
-  let hostName = String(host);
-  if (hostName.startsWith('[')) {
-    const bracketEnd = hostName.indexOf(']');
-    if (bracketEnd === -1) {
-      return null;
-    }
-    const inner = hostName.slice(1, bracketEnd);
-    const suffix = hostName.slice(bracketEnd + 1);
-    if (!net.isIPv6(inner) || (suffix !== '' && !/^:\d+$/.test(suffix))) {
-      return null;
-    }
-    return inner.toLowerCase();
-  }
-  return hostName.replace(/:\d+$/, '').toLowerCase();
-}
-
-/**
  * Creates a predicate that decides whether a Host header value may access the server.
  *
  * An automation server without authentication is a classic DNS-rebinding target: once an
@@ -70,6 +45,31 @@ export function createHostValidator(allowedHostnames: string[] = []): (host: str
 }
 
 /**
+ * Returns true when the Host header may access the server and logs a warning otherwise.
+ *
+ * The Express middleware and the native WebSocket upgrade path both need this decision, so
+ * they share it rather than duplicating the check and its warning message.
+ *
+ * @param host - Raw `Host` header value
+ * @param isAllowed - Predicate returned by {@linkcode createHostValidator}
+ * @param subject - What is being rejected, for the warning message (e.g. "request")
+ */
+export function ensureAllowedHost(
+  host: string | undefined,
+  isAllowed: (host: string | undefined) => boolean,
+  subject: string,
+): boolean {
+  if (isAllowed(host ? String(host) : undefined)) {
+    return true;
+  }
+  log.warn(
+    `Rejected a ${subject} whose Host header '${host}' is neither an IP address, a loopback ` +
+      `name, nor an allowed hostname (possible DNS rebinding)`,
+  );
+  return false;
+}
+
+/**
  * The W3C error body used for every rejected Host value.
  */
 export function invalidHostResponseBody(): Record<string, unknown> {
@@ -87,15 +87,10 @@ export function invalidHostResponseBody(): Record<string, unknown> {
 export function rejectForeignHosts(allowedHostnames: string[] = []): RequestHandler {
   const isAllowed = createHostValidator(allowedHostnames);
   return function hostHeaderValidation(req: Request, res: Response, next: NextFunction): void {
-    if (isAllowed(req.headers.host ? String(req.headers.host) : undefined)) {
+    if (ensureAllowedHost(req.headers.host, isAllowed, 'request')) {
       next();
       return;
     }
-    const host = String(req.headers.host);
-    log.warn(
-      `Rejected a request whose Host header '${host}' is neither an IP address, a loopback ` +
-        `name, nor an allowed hostname (possible DNS rebinding)`,
-    );
     // W3C defines no 403 error code, so only the body shape is W3C-compliant
     res.status(403).json(invalidHostResponseBody());
   };
@@ -122,4 +117,32 @@ export function rejectForeignHostUpgrade(socket: Duplex): void {
       body,
   );
   socket.end();
+}
+
+/**
+ * Extracts the hostname from a Host header value, handling bracketed IPv6 and ports.
+ *
+ * A bracketed value is only valid when it consists of `[<IPv6 literal>]` optionally
+ * followed by `:<port>`. Anything else (an unterminated bracket, a non-IPv6 literal
+ * inside the brackets, or trailing characters after the closing bracket) returns `null`,
+ * so a malformed value can never shrink to a substring that matches an allowed hostname.
+ *
+ * A single trailing dot is stripped from non-bracketed names: `localhost.:4723` and
+ * `myhost.local.:4723` are valid absolute-FQDN forms of an otherwise allowed host.
+ */
+function hostHeaderName(host: string): string | null {
+  const hostName = host;
+  if (hostName.startsWith('[')) {
+    const bracketEnd = hostName.indexOf(']');
+    if (bracketEnd === -1) {
+      return null;
+    }
+    const inner = hostName.slice(1, bracketEnd);
+    const suffix = hostName.slice(bracketEnd + 1);
+    if (!net.isIPv6(inner) || (suffix !== '' && !/^:\d+$/.test(suffix))) {
+      return null;
+    }
+    return inner.toLowerCase();
+  }
+  return hostName.replace(/:\d+$/, '').replace(/\.$/, '').toLowerCase();
 }

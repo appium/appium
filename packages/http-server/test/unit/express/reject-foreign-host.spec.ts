@@ -45,8 +45,18 @@ describe('rejectForeignHosts', function () {
     assert.strictEqual((await runMiddleware('foo.localhost:4723')).nextCalled, true);
   });
 
+  it('should allow loopback names with a trailing dot', async function () {
+    assert.strictEqual((await runMiddleware('localhost.:4723')).nextCalled, true);
+    assert.strictEqual((await runMiddleware('myhost.local.:4723', ['myhost.local'])).nextCalled, true);
+  });
+
   it('should allow configured hostnames', async function () {
     assert.strictEqual((await runMiddleware('MyHost.local:4723', ['myhost.local'])).nextCalled, true);
+  });
+
+  it('should allow configured hostnames with a trailing dot on either side', async function () {
+    assert.strictEqual((await runMiddleware('myhost.local:4723', ['myhost.local.'])).nextCalled, true);
+    assert.strictEqual((await runMiddleware('myhost.local.:4723', ['myhost.local.'])).nextCalled, true);
   });
 
   it('should allow requests without a Host header', async function () {

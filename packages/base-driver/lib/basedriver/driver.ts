@@ -1,35 +1,27 @@
 import {logger, util} from '@appium/support';
-import {
-  type AppiumServer,
-  BASE_DESIRED_CAP_CONSTRAINTS,
-  type BaseDriverCapConstraints,
-  type Capabilities,
-  type Constraints,
-  type DefaultCreateSessionResult,
-  type DefaultDeleteSessionResult,
-  type Driver,
-  type DriverCaps,
-  type DriverOpts,
-  type LogDefRecord,
-  type ServerArgs,
-  type SessionCapabilities,
-  type StringRecord,
-  type W3CDriverCaps,
+import type {
+  AppiumServer,
+  BaseDriverCapConstraints,
+  Capabilities,
+  Constraints,
+  DefaultCreateSessionResult,
+  DefaultDeleteSessionResult,
+  Driver,
+  DriverCaps,
+  DriverOpts,
+  LogDefRecord,
+  ServerArgs,
+  SessionCapabilities,
+  StringRecord,
+  W3CDriverCaps,
 } from '@appium/types';
 
 import {fixCaps, isW3cCaps} from '../helpers/capabilities.js';
 import {resolveExecuteExtensionName} from '../helpers/extension-command-name.js';
+import {getLevenshteinSuggestion} from '../helpers/levenshtein-match.js';
 import {calcSignature} from '../helpers/session.js';
 import {DELETE_SESSION_COMMAND, errors, isErrorType} from '../protocol/index.js';
-import {mergePlainObjects} from '../utils.js';
-import {
-  type CapDiagnostics,
-  diagnoseCaps,
-  findUnknownCaps,
-  processCapabilities,
-  type ValidateCapsOpts,
-  validateCaps,
-} from './capabilities.js';
+import {getMergedConstraints, processCapabilities, validateCaps} from './capabilities.js';
 import {hasRunningCommands, runWithCommandTimeout} from './command-timeout.js';
 // oxlint-disable import/no-duplicates -- see comment below
 import {bidiStatus, bidiSubscribe, bidiUnsubscribe, clearBidiSubscriptions} from './commands/bidi.js';
@@ -377,11 +369,14 @@ export class BaseDriver<
    * @param caps - the capabilities
    */
   logExtraCaps(caps: Capabilities<C>): void {
-    const unknownCaps = findUnknownCaps(caps, this._desiredCapConstraints);
-    if (unknownCaps.length) {
+    const knownCaps = Object.keys(this._desiredCapConstraints);
+    const knownCapsSet = new Set(knownCaps);
+    const extraCaps = Object.keys(caps).filter((cap) => !knownCapsSet.has(cap));
+    if (extraCaps.length) {
       this.log.warn(`The following provided capabilities were not recognized by this driver:`);
-      for (const {name, suggestion} of unknownCaps) {
-        this.log.warn(suggestion ? `  ${name} (did you mean '${suggestion}'?)` : `  ${name}`);
+      for (const cap of extraCaps) {
+        const suggestion = getLevenshteinSuggestion(cap, knownCaps);
+        this.log.warn(suggestion ? `  ${cap} (did you mean '${suggestion}'?)` : `  ${cap}`);
       }
     }
   }
@@ -413,18 +408,6 @@ export class BaseDriver<
     this.logExtraCaps(caps);
 
     return true;
-  }
-
-  /**
-   * Diagnose capabilities against this driver's desired capability constraints without
-   * throwing, logging, or mutating driver state (even when `shouldValidateCaps` is `false`).
-   *
-   * @param caps - the capabilities to diagnose
-   * @param opts - optional validation options
-   * @returns Structured validation errors, warnings, and unrecognized capabilities
-   */
-  diagnoseCaps(caps: Record<string, unknown>, opts?: ValidateCapsOpts): CapDiagnostics<BaseDriverCapConstraints & C> {
-    return diagnoseCaps(caps, this._desiredCapConstraints, opts);
   }
 
   /**
@@ -460,9 +443,7 @@ export class BaseDriver<
    * @see {@link https://github.com/appium/appium/issues/new}
    */
   protected get _desiredCapConstraints(): Readonly<BaseDriverCapConstraints & C> {
-    return Object.freeze(
-      mergePlainObjects({}, BASE_DESIRED_CAP_CONSTRAINTS, this.desiredCapConstraints) as BaseDriverCapConstraints & C,
-    );
+    return getMergedConstraints(this);
   }
 
   /**

@@ -3,12 +3,15 @@ import type {Constraint} from '@appium/types';
 
 import {log} from '../helpers/logger.js';
 
+/** Category for non-fatal warnings emitted during capability constraint validation. */
+export type ValidationWarningCode = 'deprecated' | 'coercion';
+
 /** Warning emitted during capability constraint validation without failing validation. */
 export type ValidationWarning = {
   /** Capability name associated with the warning. */
   capability: string;
   /** Warning category. */
-  code: 'deprecated' | 'coercion';
+  code: ValidationWarningCode;
   /** Human-readable warning message. */
   message: string;
 };

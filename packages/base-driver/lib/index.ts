@@ -54,7 +54,7 @@ export {WebDriverProxy} from './wd-proxy/proxy.js';
 // W3C capabilities parser
 export {
   diagnoseCaps,
-  findUnknownCaps,
+  getMergedConstraints,
   isStandardCap,
   PREFIXED_APPIUM_OPTS_CAP,
   processCapabilities,

@@ -1,20 +1,22 @@
 import {util} from '@appium/support';
-import type {
-  Capabilities,
-  Constraints,
-  KeyAsString,
-  MergeExclusive,
-  NSCapabilities,
-  StandardCapabilities,
-  W3CCapabilities,
+import {
+  BASE_DESIRED_CAP_CONSTRAINTS,
+  type BaseDriverCapConstraints,
+  type Capabilities,
+  type Constraints,
+  type KeyAsString,
+  type MergeExclusive,
+  type NSCapabilities,
+  type StandardCapabilities,
+  type W3CCapabilities,
 } from '@appium/types';
 
 import {getLevenshteinSuggestion} from '../helpers/levenshtein-match.js';
 import {log} from '../helpers/logger.js';
 import {errors} from '../protocol/errors.js';
-import {omit, omitKeys, pickBy} from '../utils.js';
+import {mergePlainObjects, omit, omitKeys, pickBy} from '../utils.js';
 import {deserializeTimeouts} from './helpers/timeouts.js';
-import {validator} from './validation.js';
+import {type ValidationWarning, type ValidationWarningCode, validator} from './validation.js';
 
 export const APPIUM_VENDOR_PREFIX = 'appium:';
 export const PREFIXED_APPIUM_OPTS_CAP = `${APPIUM_VENDOR_PREFIX}options`;
@@ -39,22 +41,13 @@ export type CapValidationError = {
   message: string;
 };
 
-/** Category for non-fatal capability warnings reported by {@linkcode diagnoseCaps}. */
-export type CapWarningCode = 'unknown' | 'deprecated' | 'coercion';
+/** Category for non-fatal constraint warnings reported by {@linkcode diagnoseCaps}. */
+export type CapWarningCode = ValidationWarningCode;
 
-/** Non-fatal warning reported by {@linkcode diagnoseCaps}. */
-export type CapValidationWarning = {
-  /** Capability name that triggered the warning. */
-  capability: string;
-  /** Warning category. */
-  code: CapWarningCode;
-  /** Human-readable description of the warning. */
-  message: string;
-  /** Closest known capability name when `code === 'unknown'` and a close match exists. */
-  suggestion?: string;
-};
+/** Non-fatal constraint warning reported by {@linkcode diagnoseCaps}. */
+export type CapValidationWarning = ValidationWarning;
 
-/** Unrecognized capability entry returned by {@linkcode findUnknownCaps} and {@linkcode diagnoseCaps}. */
+/** Unrecognized non-standard capability entry returned by {@linkcode diagnoseCaps}. */
 export type UnknownCap = {
   /** Capability name that was not found in constraints. */
   name: string;
@@ -62,19 +55,37 @@ export type UnknownCap = {
   suggestion?: string;
 };
 
-/** Structured result returned by {@linkcode diagnoseCaps}. */
-export type CapDiagnostics<C extends Constraints = Constraints> = {
-  /** `true` when {@linkcode errors} is empty. */
-  valid: boolean;
-  /** Normalized capabilities (with top-level `null` values omitted), or `null` if input was not a plain object. */
-  caps: Capabilities<C> | null;
-  /** Structured validation errors. */
-  errors: CapValidationError[];
-  /** Non-fatal warnings including unknown, deprecated, and coerced capabilities. */
-  warnings: CapValidationWarning[];
-  /** Unrecognized capabilities paired with optional typo suggestions. */
-  unknownCaps: UnknownCap[];
-};
+/**
+ * Structured result returned by {@linkcode diagnoseCaps}.
+ *
+ * Narrow on `valid` to access typed normalized capabilities (`Capabilities<C>`) when valid,
+ * or non-empty structured errors when invalid.
+ */
+export type CapDiagnostics<C extends Constraints = Constraints> =
+  | {
+      /** `true` when {@linkcode errors} is empty. */
+      valid: true;
+      /** Normalized capabilities (with top-level `null` values omitted). */
+      caps: Capabilities<C>;
+      /** Empty when valid. */
+      errors: [];
+      /** Non-fatal constraint warnings (`deprecated` and `coercion`). */
+      warnings: CapValidationWarning[];
+      /** Unrecognized non-standard capabilities paired with optional typo suggestions. */
+      unknownCaps: UnknownCap[];
+    }
+  | {
+      /** `false` when one or more validation errors occurred. */
+      valid: false;
+      /** Normalized capabilities (with top-level `null` values omitted), or `null` if input was not a plain object. */
+      caps: Record<string, unknown> | null;
+      /** Structured validation errors. */
+      errors: CapValidationError[];
+      /** Non-fatal constraint warnings (`deprecated` and `coercion`). */
+      warnings: CapValidationWarning[];
+      /** Unrecognized non-standard capabilities paired with optional typo suggestions. */
+      unknownCaps: UnknownCap[];
+    };
 
 /**
  * Takes primary caps object and merges it into a secondary caps object.
@@ -110,6 +121,21 @@ export function mergeCaps<
 }
 
 /**
+ * Returns a frozen constraints object combining {@linkcode BASE_DESIRED_CAP_CONSTRAINTS}
+ * with a driver's `desiredCapConstraints`.
+ *
+ * Useful with {@linkcode diagnoseCaps} when testing a driver's full capability surface
+ * without accessing `BaseDriver`'s protected `_desiredCapConstraints`.
+ */
+export function getMergedConstraints<C extends Constraints = Constraints>(driver: {
+  readonly desiredCapConstraints?: C;
+}): Readonly<BaseDriverCapConstraints & C> {
+  return Object.freeze(
+    mergePlainObjects({}, BASE_DESIRED_CAP_CONSTRAINTS, driver.desiredCapConstraints) as BaseDriverCapConstraints & C,
+  );
+}
+
+/**
  * Validates caps against a set of constraints
  */
 export function validateCaps<C extends Constraints>(
@@ -117,53 +143,30 @@ export function validateCaps<C extends Constraints>(
   constraints: C | undefined = {} as C,
   opts: ValidateCapsOpts | undefined = {},
 ): Capabilities<C> {
-  if (!util.isPlainObject(caps)) {
-    throw new errors.InvalidArgumentError(`must be a JSON object`);
+  const diagnostics = diagnoseCaps(caps, constraints, opts);
+  for (const warning of diagnostics.warnings) {
+    log.warn(warning.message);
   }
-
-  const normalizedCaps = omitNullCapabilities(caps);
-  // Timeout objects in every candidate must be valid before capability matching.
-  deserializeTimeouts(normalizedCaps.timeouts);
-
-  const normalizedConstraints = normalizeConstraints(constraints, opts?.skipPresenceConstraint);
-
-  const validationErrors = validator.validate(
-    pickBy(normalizedCaps, (value) => util.hasValue(value)),
-    normalizedConstraints,
-  );
-
-  if (validationErrors) {
-    const message: string[] = [];
-    for (const [attribute, reasons] of Object.entries(validationErrors)) {
-      for (const reason of reasons as string[]) {
-        message.push(`'${attribute}' ${reason}`);
-      }
-    }
-    throw new errors.InvalidArgumentError(message.join('; '));
+  if (!diagnostics.valid) {
+    throw new errors.InvalidArgumentError(diagnostics.errors.map((e) => e.message).join('; '));
   }
-
-  // Return caps
-  return normalizedCaps;
+  return diagnostics.caps;
 }
 
 /**
- * Finds capabilities that are not declared in `constraints`, paired with closest-match
- * spelling suggestions when available.
+ * Finds non-standard capabilities that are not declared in `constraints`, paired with
+ * closest-match spelling suggestions when available.
  */
-export function findUnknownCaps<C extends Constraints>(
+function findUnknownCaps<C extends Constraints>(
   caps: Record<string, unknown>,
   constraints: C | undefined = {} as C,
 ): UnknownCap[] {
-  if (!util.isPlainObject(caps)) {
-    return [];
-  }
-
   const knownCaps = Object.keys(constraints ?? {});
   const knownCapsSet = new Set(knownCaps);
   const unknownCaps: UnknownCap[] = [];
 
   for (const [name, value] of Object.entries(caps)) {
-    if (value === undefined || knownCapsSet.has(name)) {
+    if (value === undefined || knownCapsSet.has(name) || isStandardCap(name)) {
       continue;
     }
     const suggestion = getLevenshteinSuggestion(name, knownCaps);
@@ -174,11 +177,19 @@ export function findUnknownCaps<C extends Constraints>(
 }
 
 /**
- * Validates capabilities against `constraints` and returns structured errors, warnings,
- * and unrecognized capability details without throwing or writing to logs.
+ * Validates normalized capabilities against `constraints` and returns structured errors,
+ * constraint warnings, and unrecognized capability details without throwing or writing to logs.
+ *
+ * Like {@linkcode validateCaps}, `caps` must already be normalized (a flat capability object with
+ * W3C `alwaysMatch`/`firstMatch` merged and `appium:` vendor prefixes stripped). To test raw W3C
+ * session payloads, preprocess them with {@linkcode processCapabilities} first.
+ *
+ * Standard W3C capabilities (as recognized by {@linkcode isStandardCap}) are not reported in
+ * `unknownCaps` even when omitted from `constraints`, though invalid `timeouts` values are still
+ * reported in `errors`.
  */
 export function diagnoseCaps<C extends Constraints>(
-  caps: Capabilities<C> | Record<string, unknown>,
+  caps: Record<string, unknown>,
   constraints: C | undefined = {} as C,
   opts: ValidateCapsOpts | undefined = {},
 ): CapDiagnostics<C> {
@@ -192,9 +203,8 @@ export function diagnoseCaps<C extends Constraints>(
     };
   }
 
-  const normalizedCaps = omitNullCapabilities(caps as Record<string, unknown>);
+  const normalizedCaps = omitNullCapabilities(caps);
   const validationErrors: CapValidationError[] = [];
-  const warnings: CapValidationWarning[] = [];
 
   try {
     deserializeTimeouts(normalizedCaps.timeouts);
@@ -206,7 +216,7 @@ export function diagnoseCaps<C extends Constraints>(
   }
 
   const normalizedConstraints = normalizeConstraints(constraints, opts?.skipPresenceConstraint);
-  const {errors: constraintErrors, warnings: validatorWarnings} = validator.validateWithWarnings(
+  const {errors: constraintErrors, warnings} = validator.validateWithWarnings(
     pickBy(normalizedCaps, (value) => util.hasValue(value)),
     normalizedConstraints,
   );
@@ -222,30 +232,22 @@ export function diagnoseCaps<C extends Constraints>(
     }
   }
 
-  for (const warning of validatorWarnings) {
-    warnings.push({
-      capability: warning.capability,
-      code: warning.code,
-      message: warning.message,
-    });
-  }
-
   const unknownCaps = findUnknownCaps(normalizedCaps, constraints);
-  for (const {name, suggestion} of unknownCaps) {
-    warnings.push({
-      capability: name,
-      code: 'unknown',
-      message: suggestion
-        ? `Capability '${name}' is not recognized (did you mean '${suggestion}'?)`
-        : `Capability '${name}' is not recognized`,
-      ...(suggestion ? {suggestion} : {}),
-    });
+
+  if (validationErrors.length > 0) {
+    return {
+      valid: false,
+      caps: normalizedCaps,
+      errors: validationErrors,
+      warnings,
+      unknownCaps,
+    };
   }
 
   return {
-    valid: validationErrors.length === 0,
+    valid: true,
     caps: normalizedCaps as Capabilities<C>,
-    errors: validationErrors,
+    errors: [],
     warnings,
     unknownCaps,
   };

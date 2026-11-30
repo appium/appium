@@ -1008,18 +1008,19 @@ describe('deny-foreign-hosts server boundary', function () {
 
   it('serves requests addressed to the configured hostname and rejects them when it is not configured', async function () {
     const driver = fakeDriver();
-    const hostname = os.hostname();
-
+    // Bind and connect to loopback so the test does not depend on the runner
+    // resolving its own name, and use a made-up name for the Host check.
+    // `cliArgs.address` configures the check, while `hostname` picks the bind.
     const _server = await server({
       routeConfiguringFunction: routeConfiguringFunction(driver as any),
       port,
-      hostname,
-      cliArgs: {denyForeignHosts: true},
+      hostname: '127.0.0.1',
+      cliArgs: {denyForeignHosts: true, address: 'appium.test'},
     });
     try {
-      const ok = await getStatus(port, hostname, hostname);
+      const ok = await getStatus(port, '127.0.0.1', 'appium.test');
       assert.strictEqual(ok.status, 200);
-      const foreign = await getStatus(port, hostname, 'evil.example');
+      const foreign = await getStatus(port, '127.0.0.1', 'evil.example');
       assert.strictEqual(foreign.status, 403);
     } finally {
       await _server.close();
@@ -1029,10 +1030,11 @@ describe('deny-foreign-hosts server boundary', function () {
     const _serverWithoutHostname = await server({
       routeConfiguringFunction: routeConfiguringFunction(driver as any),
       port,
+      hostname: '127.0.0.1',
       cliArgs: {denyForeignHosts: true},
     });
     try {
-      const res = await getStatus(port, '127.0.0.1', hostname);
+      const res = await getStatus(port, '127.0.0.1', 'appium.test');
       assert.strictEqual(res.status, 403);
     } finally {
       await _serverWithoutHostname.close();
@@ -1046,6 +1048,7 @@ describe('deny-foreign-hosts server boundary', function () {
       const _server = await server({
         routeConfiguringFunction: routeConfiguringFunction(driver as any),
         port,
+        hostname: address,
         cliArgs: {address, denyForeignHosts: true},
       });
       try {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<UI width="1080" height="1920">
+  <View text=""></View>
+  <View text="">
+    <Button text="Sign in"></Button>
+  </View>
+  <View text="">
+    <Button text="Help"></Button>
+  </View>
+</UI>

@@ -1211,6 +1211,18 @@ describe('#zip', function () {
       assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'abs-out', 'a', 'abs-link')), 'b/c.txt');
     });
 
+    it(
+      'should store a dangling absolute symlink inside the tree relative to the link',
+      {skip: isWindows()},
+      async function () {
+        await fs.symlink(path.resolve(src, 'a', 'missing', 'd.txt'), path.resolve(src, 'a', 'dangling'));
+        const dstPath = path.resolve(tmpRoot, 'dangling.zip');
+        await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
+        await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'dangling-out'));
+        assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'dangling-out', 'a', 'dangling')), 'missing/d.txt');
+      },
+    );
+
     it('should keep a relative symlink that steps through another link', {skip: isWindows()}, async function () {
       await fs.mkdirp(path.resolve(src, 'real', 'nested'));
       await fs.mkdirp(path.resolve(src, 'other'));
@@ -1239,6 +1251,25 @@ describe('#zip', function () {
       const extracted = path.resolve(tmpRoot, 'abs-via-out', 'other', 'abs-via');
       assert.strictEqual(await fs.readlink(extracted), 'via/../target.txt');
       assert.strictEqual(await fs.readFile(extracted, 'utf8'), 'through-link');
+    });
+
+    it('should apply a parent segment that appears before the source', {skip: isWindows()}, async function () {
+      const parent = path.dirname(src);
+      const target = [
+        path.dirname(parent),
+        path.basename(parent),
+        '..',
+        path.basename(parent),
+        path.basename(src),
+        'a',
+        'b',
+        'c.txt',
+      ].join(path.sep);
+      await fs.symlink(target, path.resolve(src, 'a', 'up-link'));
+      const dstPath = path.resolve(tmpRoot, 'up-link.zip');
+      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'up-out'));
+      assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'up-out', 'a', 'up-link')), 'b/c.txt');
     });
 
     it('should keep an absolute symlink that points outside the tree', {skip: isWindows()}, async function () {

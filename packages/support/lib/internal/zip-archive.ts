@@ -51,9 +51,15 @@ function within(child: string, parent: string): boolean {
   return child === parent || child.startsWith(`${parent}${path.sep}`);
 }
 
-// Follow spellings such as /var until the path is inside the source, then keep the rest.
-// '..' stays in that rest, because it is applied after a symlink is followed.
-async function pathInsideRoot(target: string, realRoot: string): Promise<string | null> {
+/** Real path where a link target lands inside the source, and the segments still to apply. */
+interface RootLocation {
+  base: string;
+  rest: string[];
+}
+
+// Follow real components until the path is inside the source. '..' on that real prefix is applied.
+// A symlink inside the source, and the segments after it, stay in `rest` so '..' is not collapsed.
+async function pathInsideRoot(target: string, realRoot: string): Promise<RootLocation | null> {
   const root = path.parse(target).root;
   if (root !== path.parse(realRoot).root) {
     return null;
@@ -63,17 +69,29 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<string 
     .split(path.sep)
     .filter((part) => part.length > 0);
   let acc = root;
-  let entered = within(acc, realRoot);
+  let restAt = parts.length;
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
-    if (entered) {
-      const suffix = acc === realRoot ? '' : acc.slice(realRoot.length + 1);
-      return [realRoot, suffix, ...parts.slice(i)].filter((segment) => segment.length > 0).join(path.sep);
+    if (part === '.') {
+      continue;
+    }
+    if (within(acc, realRoot)) {
+      if (part === '..') {
+        restAt = i;
+        break;
+      }
+      const next = path.join(acc, part);
+      // A missing name inside the source stays in `rest`, so a dangling link is still made relative
+      const stats = await lstat(next).catch(() => null);
+      if (!stats || stats.isSymbolicLink()) {
+        restAt = i;
+        break;
+      }
+      acc = next;
+      continue;
     }
     if (part === '..') {
-      return null;
-    }
-    if (part === '.') {
+      acc = path.dirname(acc);
       continue;
     }
     const next = path.join(acc, part);
@@ -84,7 +102,6 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<string 
       stats = await lstat(next);
       if (!stats.isSymbolicLink()) {
         acc = next;
-        entered = within(acc, realRoot);
         continue;
       }
       resolved = await realpath(next);
@@ -95,9 +112,11 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<string 
       return null;
     }
     acc = resolved;
-    entered = within(acc, realRoot);
   }
-  return entered ? acc : null;
+  if (!within(acc, realRoot)) {
+    return null;
+  }
+  return {base: acc, rest: parts.slice(restAt)};
 }
 
 async function symlinkTargetInRoot(absPath: string, linkPath: string, realRoot: string): Promise<string> {
@@ -105,31 +124,19 @@ async function symlinkTargetInRoot(absPath: string, linkPath: string, realRoot: 
   if (!path.isAbsolute(linkPath)) {
     return linkPath;
   }
-  const inside = await pathInsideRoot(linkPath, realRoot);
+  const located = await pathInsideRoot(linkPath, realRoot);
   // An absolute link outside the tree stays absolute, so other unzip tools still restore it
-  if (inside === null) {
+  if (!located) {
     return linkPath;
   }
-  let relative = relativeKeepingParentSegments(path.dirname(absPath), inside);
-  if (linkPath.endsWith(path.sep) && !relative.endsWith('/')) {
-    relative += '/';
+  // `base` and the link directory are real paths, so `path.relative` does not drop a later '..'
+  const relative = path.relative(path.dirname(absPath), located.base);
+  const prefix = relative === '' ? [] : relative.split(path.sep);
+  let target = [...prefix, ...located.rest].join('/') || '.';
+  if (linkPath.endsWith(path.sep) && !target.endsWith('/')) {
+    target += '/';
   }
-  return relative;
-}
-
-// path.relative drops '..' before a symlink is followed
-function relativeKeepingParentSegments(from: string, to: string): string {
-  if (path.parse(from).root !== path.parse(to).root) {
-    return path.relative(from, to).split(path.sep).join('/');
-  }
-  const fromParts = from.split(path.sep).filter((part) => part.length > 0);
-  const toParts = to.split(path.sep).filter((part) => part.length > 0);
-  let shared = 0;
-  while (shared < fromParts.length && shared < toParts.length && fromParts[shared] === toParts[shared]) {
-    shared++;
-  }
-  const parts = [...Array(fromParts.length - shared).fill('..'), ...toParts.slice(shared)];
-  return parts.join('/') || '.';
+  return target;
 }
 
 async function addEntry(

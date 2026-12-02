@@ -68,7 +68,6 @@ model {
   appium-fake-driver.driver -> appium-fake-driver.types
   appium-fake-driver.fake-app -> appium-fake-driver.fake-element
   appium-fake-driver.fake-app -> appium-fake-driver.logger
-  appium-fake-driver.fake-element -> appium-fake-driver.fake-app
   appium-fake-driver.index -> appium-fake-driver.driver
   appium-fake-driver.index -> appium-fake-driver.server
   appium-fake-driver.index -> appium-fake-driver.types

@@ -11,11 +11,11 @@ model {
       metadata { paths 'lib/commands/**' }
     }
     doctor = component 'doctor' {
-      description 'Example `appium doctor` checks for the fake driver.'
+      description 'Example `appium doctor` checks; loaded through the `appium` block of package.json, not imported.'
       metadata { paths 'lib/doctor/**' }
     }
     scripts = component 'scripts' {
-      description 'Small test scripts (success, error and stdin) used to exercise script execution.'
+      description 'Small test scripts (success, error and stdin) used to exercise script execution; loaded through package.json, not imported.'
       metadata { paths 'lib/scripts/**' }
     }
     desired-caps = component 'desired-caps.ts' {
@@ -31,7 +31,7 @@ model {
       metadata { paths 'lib/fake-app.ts' }
     }
     fake-driver-schema = component 'fake-driver-schema.ts' {
-      description 'The JSON schema type of the fake driver\'s server arguments.'
+      description 'The JSON schema type of the fake driver\'s server arguments; loaded through package.json, not imported.'
       metadata { paths 'lib/fake-driver-schema.ts' }
     }
     fake-element = component 'fake-element.ts' {

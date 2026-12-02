@@ -5,11 +5,11 @@
     "typeOnly": [
       {
         "cycle": ["lib/command-maps/execute-method-map.ts", "lib/driver.ts"],
-        "reason": "command mixins take the FakeDriver type as their `this` type"
+        "reason": "command maps take the FakeDriver type as their `this` type"
       },
       {
         "cycle": ["lib/command-maps/new-method-map.ts", "lib/driver.ts"],
-        "reason": "command mixins take the FakeDriver type as their `this` type"
+        "reason": "command maps take the FakeDriver type as their `this` type"
       },
       {
         "cycle": ["lib/commands/alert.ts", "lib/driver.ts"],

@@ -125,6 +125,9 @@ npm run arch:check
 npm run arch:preview
 ```
 
+`arch:preview` opens the diagrams of `packages/appium`. To browse another package, point LikeC4 at its
+model, for example `npx likec4 start packages/support/architecture`.
+
 To fix a failure, change the code (for example, move the shared code to a lower component). If the
 new dependency is intended, edit the model in the same pull request and explain why in the
 description. `architecture/baseline.json` lists tolerated violations, each with a reason; please do

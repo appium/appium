@@ -112,6 +112,75 @@ describe('ImageElementPlugin#handle', function () {
     });
   });
 
+  describe('findElement(s)FromElement', function () {
+    before(function () {
+      (driver as any).settings = {getSettings: () => ({})};
+      (driver as any).isW3CProtocol = () => true;
+      (driver as any).getScreenshot = () => testImg2B64;
+      (driver as any).getWindowRect = () => ({x: 0, y: 0, width: 64, height: 64});
+    });
+    it('should defer to the regular command for other strategies', async function () {
+      const next = async () => true;
+      assert.strictEqual(await p.findElementFromElement(next, driver as any, 'xpath', '//a', 'el1'), true);
+      assert.strictEqual(await p.findElementsFromElement(next, driver as any, 'xpath', '//a', 'el1'), true);
+    });
+    it('should find an image inside a native element', async function () {
+      (driver as any).getElementRect = async () => ({x: 0, y: 0, width: 64, height: 64});
+      const el = await p.findElementFromElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64, 'el1');
+      assert.ok(util.unwrapElement(el).includes('appium-image-element'));
+      const els = await p.findElementsFromElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64, 'el1');
+      assert.strictEqual(els.length, 1);
+    });
+    it('should not find an image outside of the native element', async function () {
+      (driver as any).getElementRect = async () => ({x: 300, y: 0, width: 10, height: 10});
+      assert.deepStrictEqual(
+        await p.findElementsFromElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64, 'el1'),
+        [],
+      );
+      await assert.rejects(
+        p.findElementFromElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64, 'el1'),
+        /no such element|could not be located/i,
+      );
+    });
+    it('should find an image inside an image element', async function () {
+      const container = await p.findElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64);
+      const el = await p.findElementFromElement(
+        next,
+        driver as any,
+        IMAGE_STRATEGY,
+        testImg2PartB64,
+        util.unwrapElement(container),
+      );
+      assert.ok(util.unwrapElement(el).includes('appium-image-element'));
+    });
+    it('should reject other strategies inside an image element', async function () {
+      const container = await p.findElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64);
+      const next2 = async () => true;
+      const id = util.unwrapElement(container);
+      await assert.rejects(p.findElementFromElement(next2, driver as any, 'xpath', '//a', id), /not supported/);
+      await assert.rejects(p.findElementsFromElement(next2, driver as any, 'xpath', '//a', id), /not supported/);
+    });
+    it('should throw if an unknown image element container is used with other strategies', async function () {
+      await assert.rejects(
+        p.findElementFromElement(async () => true, driver as any, 'xpath', '//a', 'appium-image-element-nope'),
+        /no such element|could not be located/i,
+      );
+    });
+    it('should fail if the driver cannot provide the container rect', async function () {
+      (driver as any).getElementRect = undefined;
+      await assert.rejects(
+        p.findElementFromElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64, 'el1'),
+        /getElementRect/,
+      );
+    });
+    it('should throw if the image element container is unknown', async function () {
+      await assert.rejects(
+        p.findElementFromElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64, 'appium-image-element-nope'),
+        /no such element|could not be located/i,
+      );
+    });
+  });
+
   describe('Element interactions', function () {
     let elId: string;
     before(async function () {

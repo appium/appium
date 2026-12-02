@@ -11,6 +11,8 @@ import type {AppiumDriver} from '../../../lib/appium.js';
 import {cleanupBidiSockets, onBidiConnection, onBidiMessage} from '../../../lib/bidi/commands.js';
 
 const SESSION_ID = 'forwarded-session';
+// the limit of the subscriptions of a driver
+const MAX_SUBSCRIPTIONS = 100;
 const CLOCK = 'appium:clock.currentTime';
 const PLUGIN_EVENT = 'appium:fake.pluginThingRetrieved';
 const NETWORK = 'network.beforeRequestSent';
@@ -20,8 +22,15 @@ const UPSTREAM_MODULES = new Set(['network', 'log', 'goog:cdp']);
 type Message = Record<string, any>;
 
 class ForwardedDriver extends BaseDriver<any> {
+  /** Delay the local `session.subscribe` until resolved */
+  holdLocalSubscribe: Promise<void> | null = null;
+
   constructor(private readonly url: string) {
     super();
+  }
+  override async bidiSubscribe(...args: Parameters<BaseDriver<any>['bidiSubscribe']>) {
+    await this.holdLocalSubscribe;
+    return await super.bidiSubscribe(...args);
   }
   override get bidiProxyUrl(): string {
     return this.url;
@@ -445,6 +454,32 @@ describe('forwarded connections', function () {
       assert.deepEqual(driver.bidiEventSubs, {});
     });
 
+    it('should remove the upstream partner of a local subscription that has expired', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      const merged = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      // the legacy form leaves the emptied local subscription registered, until its slot is needed
+      await client.request('session.unsubscribe', {events: ['log.entryAdded']});
+      for (let i = 0; i < MAX_SUBSCRIPTIONS; i++) {
+        assert.equal((await client.subscribe([CLOCK])).type, 'success');
+      }
+      const response = await client.request('session.unsubscribe', {subscriptions: [merged]});
+
+      assert.equal(response.type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should not remove anything if the ids are combined with contexts', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const id = subscriptionIdOf(await client.subscribe([CLOCK]));
+      const response = await client.request('session.unsubscribe', {subscriptions: [id], contexts: ['NATIVE_APP']});
+
+      assert.equal(response.type, 'error');
+      assert.deepEqual(upstream.methods, ['session.unsubscribe']);
+      assert.deepEqual(Object.keys(driver.bidiEventSubs), [CLOCK]);
+    });
+
     it('should fail on an unknown id and keep the local subscription', async function () {
       const {upstream, driver, emitClock, connect} = await setup();
       const client = await connect();
@@ -522,6 +557,22 @@ describe('forwarded connections', function () {
       client.ws.close();
 
       await until(() => !Object.keys(driver.bidiEventSubs).length);
+    });
+
+    it('should remove a local subscription that was completed after the connection had closed', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      let release!: () => void;
+      driver.holdLocalSubscribe = new Promise<void>((resolve) => (release = resolve));
+      client.sendRaw(JSON.stringify({id: 1, method: 'session.subscribe', params: {events: [CLOCK]}}));
+      await settle();
+      client.ws.close();
+      await settle();
+      release();
+
+      await until(() => !Object.keys(driver.bidiEventSubs).length);
+      await settle();
+      assert.deepEqual(driver.bidiEventSubs, {});
     });
 
     it('should leave the subscriptions to the session when it is deleted', async function () {

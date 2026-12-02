@@ -24,6 +24,7 @@ interface Unsubscribe {
 export class ForwardedSubscriptions {
   // local subscription id -> id of its upstream partner (null: there is none)
   private readonly owned = new Map<string, string | null>();
+  private closed = false;
 
   constructor(
     private readonly upstream: BidiUpstreamChannel,
@@ -65,6 +66,7 @@ export class ForwardedSubscriptions {
 
   /** Remove the local subscriptions that this connection has made, one by one */
   async dispose(): Promise<void> {
+    this.closed = true;
     for (const id of this.owned.keys()) {
       this.owned.delete(id);
       await this.removeLocal(id);
@@ -81,6 +83,10 @@ export class ForwardedSubscriptions {
       return await this.reply(localRes);
     }
     const localId = (localRes.result as {subscription: string}).subscription;
+    if (this.closed) {
+      // the connection has gone while the subscription was being made, and dispose() has not seen it
+      return await this.removeLocal(localId);
+    }
     this.owned.set(localId, null);
     if (!remote.length) {
       return await this.reply(localRes);
@@ -91,7 +97,10 @@ export class ForwardedSubscriptions {
         // written before the next upstream frame, which may already be an event of this subscription
         replied = this.reply(localRes);
       })) as {subscription: string};
-      this.owned.set(localId, res.subscription);
+      // the entry is gone if the connection closed meanwhile; the upstream partner goes with its socket
+      if (this.owned.has(localId)) {
+        this.owned.set(localId, res.subscription);
+      }
       await replied;
     } catch (err) {
       this.owned.delete(localId);
@@ -111,13 +120,33 @@ export class ForwardedSubscriptions {
       return await this.reply(toErrorResponse(cmd.id, err));
     }
     const localRes = await this.runLocal({id: cmd.id, method: 'session.unsubscribe', params: {subscriptions: local}});
-    if (localRes.type === 'error') {
+    if (localRes.type === 'success') {
+      const partners = local.map((id) => this.owned.get(id)).filter((id): id is string => Boolean(id));
+      local.forEach((id) => this.owned.delete(id));
+      await this.removeUpstream(partners);
       return await this.reply(localRes);
     }
-    const partners = local.map((id) => this.owned.get(id)).filter((id): id is string => Boolean(id));
-    local.forEach((id) => this.owned.delete(id));
+    await this.unsubscribeStale(cmd.id, local);
+  }
+
+  // The local part may have expired (the driver releases the emptied subscriptions at its limit), while
+  // its upstream partner is still active. Such a partner must not stay behind.
+  private async unsubscribeStale(id: number, local: string[]): Promise<void> {
+    let error: BiDiResponse | undefined;
+    const partners: string[] = [];
+    for (const localId of local) {
+      const res = await this.runLocal({id, method: 'session.unsubscribe', params: {subscriptions: [localId]}});
+      const partner = this.owned.get(localId);
+      this.owned.delete(localId);
+      if (partner) {
+        partners.push(partner);
+      }
+      if (res.type === 'error' && !partner) {
+        error ??= res;
+      }
+    }
     await this.removeUpstream(partners);
-    await this.reply(localRes);
+    await this.reply(error ?? ({id, type: 'success', result: {}} as SuccessBiDiCommandResponse));
   }
 
   private async unsubscribeEvents(cmd: Unsubscribe, local: string[], remote: string[]): Promise<void> {
@@ -182,7 +211,7 @@ export class ForwardedSubscriptions {
       msg.method === 'session.unsubscribe' &&
       (params.subscriptions === undefined
         ? isStrings(params.events)
-        : isStrings(params.subscriptions) && params.events === undefined)
+        : isStrings(params.subscriptions) && params.events === undefined && params.contexts === undefined)
     ) {
       return {kind: 'unsubscribe', id: msg.id, params};
     }

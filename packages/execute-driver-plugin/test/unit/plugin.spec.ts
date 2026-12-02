@@ -126,8 +126,10 @@ describe('execute driver plugin', function () {
   });
 
   it('should skip TLS checks for any IPv4 loopback address and bypass the proxy', async function () {
-    const previous = process.env.NO_PROXY;
+    const previousNoProxy = process.env.NO_PROXY;
+    const previousLowerNoProxy = process.env.no_proxy;
     process.env.NO_PROXY = 'example.com';
+    delete process.env.no_proxy;
     try {
       const child = childThatReturnsOptions();
 
@@ -139,10 +141,15 @@ describe('execute driver plugin', function () {
       assert.ok(noProxy.includes('example.com'));
       assert.ok(noProxy.includes('127.0.0.2'));
     } finally {
-      if (previous === undefined) {
+      if (previousNoProxy === undefined) {
         delete process.env.NO_PROXY;
       } else {
-        process.env.NO_PROXY = previous;
+        process.env.NO_PROXY = previousNoProxy;
+      }
+      if (previousLowerNoProxy === undefined) {
+        delete process.env.no_proxy;
+      } else {
+        process.env.no_proxy = previousLowerNoProxy;
       }
     }
   });
@@ -155,6 +162,38 @@ describe('execute driver plugin', function () {
     assert.equal(child.options().protocol, 'https');
     assert.equal(child.options().strictSSL, false);
     const bypass = new URL('https://[::1]/').hostname;
+    assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes(bypass));
+  });
+
+  it('should skip TLS checks when the TLS server listens on localhost', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, 'localhost', true);
+
+    assert.equal(child.options().protocol, 'https');
+    assert.equal(child.options().strictSSL, false);
+    assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes('localhost'));
+  });
+
+  it('should skip TLS checks when the TLS server listens on all IPv6 interfaces', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, '::', true);
+
+    assert.equal(child.options().protocol, 'https');
+    assert.equal(child.options().strictSSL, false);
+    const bypass = new URL('https://[::]/').hostname;
+    assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes(bypass));
+  });
+
+  it('should skip TLS checks for an IPv4-mapped loopback address', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, '::ffff:127.0.0.1', true);
+
+    assert.equal(child.options().protocol, 'https');
+    assert.equal(child.options().strictSSL, false);
+    const bypass = new URL('https://[::ffff:127.0.0.1]/').hostname;
     assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes(bypass));
   });
 

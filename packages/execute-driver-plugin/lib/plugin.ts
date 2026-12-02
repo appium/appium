@@ -10,56 +10,6 @@ const FEAT_FLAG = 'execute_driver_script';
 const DEFAULT_SCRIPT_TIMEOUT_MS = 1000 * 60 * 60; // default to 1 hour timeout
 const SCRIPT_TYPE_WDIO = 'webdriverio';
 
-function requestHostname(serverHost: string): string | null {
-  try {
-    return new URL(`https://${net.formatHostnameForUrl(serverHost)}/`).hostname;
-  } catch {
-    return null;
-  }
-}
-
-function bareHostname(hostname: string): string {
-  return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
-}
-
-// Loopback includes 127.0.0.0/8. 0.0.0.0 and :: are the wildcard listen addresses.
-function isLocalServerHost(serverHost: string): boolean {
-  const host = serverHost.toLowerCase();
-  if (host === 'localhost' || host === '::1' || host === '::' || host === '0.0.0.0') {
-    return true;
-  }
-  if (isIP(host) === 4) {
-    return host.split('.')[0] === '127';
-  }
-  const mapped = /^::ffff:(127\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(host);
-  if (mapped && isIP(mapped[1]) === 4) {
-    return true;
-  }
-  const normalized = requestHostname(host);
-  const bare = normalized ? bareHostname(normalized) : '';
-  return bare === '::1' || bare === '::';
-}
-
-// Webdriver reads NO_PROXY when the child starts, and strictSSL: false also covers the proxy.
-function childEnv(serverHost: string): NodeJS.ProcessEnv {
-  const bypass = requestHostname(serverHost) ?? serverHost;
-  const seen = new Set<string>();
-  const entries: string[] = [];
-  for (const part of `${process.env.NO_PROXY ?? ''},${process.env.no_proxy ?? ''}`.split(/[\s,;]+/)) {
-    const key = part.toLowerCase();
-    if (!part || seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    entries.push(part);
-  }
-  if (!seen.has(bypass.toLowerCase())) {
-    entries.push(bypass);
-  }
-  const value = entries.join(',');
-  return {...process.env, NO_PROXY: value, no_proxy: value};
-}
-
 export class ExecuteDriverPlugin extends BasePlugin {
   static override newMethodMap: MethodMap<ExecuteDriverPlugin> = {
     '/session/:sessionId/appium/execute_driver': {
@@ -124,7 +74,7 @@ export class ExecuteDriverPlugin extends BasePlugin {
       // match --address. Checks are skipped only for loopback and wildcard addresses.
       const skipTlsChecks = secure && isLocalServerHost(driver.serverHost);
       if (secure && !skipTlsChecks) {
-        this.log.info(
+        this.log.debug(
           `The execute-driver child verifies the TLS certificate of ${driver.serverHost}, ` +
             `so it must be trusted by Node.js and match that address`,
         );
@@ -235,4 +185,54 @@ export class ExecuteDriverPlugin extends BasePlugin {
         }
       }
     };
+}
+
+function requestHostname(serverHost: string): string | null {
+  try {
+    return new URL(`https://${net.formatHostnameForUrl(serverHost)}/`).hostname;
+  } catch {
+    return null;
+  }
+}
+
+function bareHostname(hostname: string): string {
+  return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
+}
+
+// Loopback includes 127.0.0.0/8. 0.0.0.0 and :: are the wildcard listen addresses.
+function isLocalServerHost(serverHost: string): boolean {
+  const host = serverHost.toLowerCase();
+  if (host === 'localhost' || host === '::1' || host === '::' || host === '0.0.0.0') {
+    return true;
+  }
+  if (isIP(host) === 4) {
+    return host.split('.')[0] === '127';
+  }
+  const mapped = /^::ffff:(127\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(host);
+  if (mapped && isIP(mapped[1]) === 4) {
+    return true;
+  }
+  const normalized = requestHostname(host);
+  const bare = normalized ? bareHostname(normalized) : '';
+  return bare === '::1' || bare === '::';
+}
+
+// Webdriver reads NO_PROXY when the child starts, and strictSSL: false also covers the proxy.
+function childEnv(serverHost: string): NodeJS.ProcessEnv {
+  const bypass = requestHostname(serverHost) ?? serverHost;
+  const seen = new Set<string>();
+  const entries: string[] = [];
+  for (const part of `${process.env.NO_PROXY ?? ''},${process.env.no_proxy ?? ''}`.split(/[\s,;]+/)) {
+    const key = part.toLowerCase();
+    if (!part || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    entries.push(part);
+  }
+  if (!seen.has(bypass.toLowerCase())) {
+    entries.push(bypass);
+  }
+  const value = entries.join(',');
+  return {...process.env, NO_PROXY: value, no_proxy: value};
 }

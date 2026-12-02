@@ -3,7 +3,7 @@
 model {
   appium-support = container '@appium/support' {
     internal = component 'internal' {
-      description 'Private building blocks (zip engine, walker, write queue, units, plist buffers); only the public modules above it may import them.'
+      description 'Private building blocks (zip engine, walker, write queue, units, plist buffers) that are not part of the public API.'
       metadata { paths 'lib/internal/**' }
     }
     console = component 'console.ts' {

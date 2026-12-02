@@ -105,10 +105,10 @@ npm run test:unit -w $APPIUM_WORKSPACE
 
 ### Architecture Check
 
-The source of `packages/appium` (`lib`) is split into components, and the allowed dependencies
-between them are written down as a [C4](https://c4model.com/) model in
-[`packages/appium/architecture`](https://github.com/appium/appium/tree/master/packages/appium/architecture)
-(`*.c4` files, [LikeC4](https://likec4.dev/) syntax). CI checks the real imports against that model
+The `lib` source of every package that has an `architecture/` folder (for example
+[`packages/appium/architecture`](https://github.com/appium/appium/tree/master/packages/appium/architecture))
+is split into components, and the allowed dependencies between them are written down as a
+[C4](https://c4model.com/) model there (`*.c4` files, [LikeC4](https://likec4.dev/) syntax). CI checks the real imports against that model
 with [`@appium/archward`](https://github.com/appium/appium/tree/master/packages/archward) and fails
 on:
 
@@ -127,7 +127,7 @@ npm run arch:preview
 
 To fix a failure, change the code (for example, move the shared code to a lower component). If the
 new dependency is intended, edit the model in the same pull request and explain why in the
-description. `architecture/baseline.json` lists tolerated violations; it is empty now, so please do
+description. `architecture/baseline.json` lists tolerated violations, each with a reason; please do
 not add to it.
 
 ### Code Style

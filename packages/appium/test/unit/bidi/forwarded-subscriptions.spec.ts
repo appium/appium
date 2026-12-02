@@ -60,16 +60,19 @@ class FakeUpstream {
     });
   }
 
+  /** Start the server on a free port */
   static async create(): Promise<FakeUpstream> {
     const server = new WebSocketServer({port: 0, host: '127.0.0.1'});
     await new Promise<void>((resolve) => server.once('listening', resolve));
     return new FakeUpstream(server);
   }
 
+  /** The WebSocket URL of the server */
   get url(): string {
     return `ws://127.0.0.1:${(this.server.address() as {port: number}).port}`;
   }
 
+  /** The methods of the frames received so far */
   get methods(): string[] {
     return this.frames.map((f) => JSON.parse(f).method);
   }
@@ -85,6 +88,7 @@ class FakeUpstream {
     }
   }
 
+  /** Drop the connections and stop the server */
   async close(): Promise<void> {
     this.sockets.forEach((socket) => socket.terminate());
     await new Promise<void>((resolve) => this.server.close(() => resolve()));
@@ -137,6 +141,7 @@ class Client {
     ws.on('message', (data: RawData) => this.messages.push(JSON.parse(data.toString())));
   }
 
+  /** Open a BiDi connection of the session to Appium */
   static async connect(port: number): Promise<Client> {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/bidi/${SESSION_ID}`);
     await new Promise<void>((resolve, reject) => {
@@ -146,6 +151,7 @@ class Client {
     return new Client(ws);
   }
 
+  /** The events received so far */
   get events(): Message[] {
     return this.messages.filter((m) => m.type === 'event');
   }
@@ -157,10 +163,12 @@ class Client {
     return await until(() => this.messages.find((m) => m.id === id));
   }
 
+  /** Send a frame as it is */
   sendRaw(data: string): void {
     this.ws.send(data);
   }
 
+  /** Send `session.subscribe` and wait for the response */
   async subscribe(events: string[], extra: object = {}): Promise<Message> {
     return await this.request('session.subscribe', {events, ...extra});
   }

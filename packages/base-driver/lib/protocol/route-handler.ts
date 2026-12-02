@@ -2,7 +2,6 @@ import {logger, util} from '@appium/support';
 import type {Constraints, Core, Driver, DriverMethodDef, ExternalDriver, MethodMap} from '@appium/types';
 import type {Application, Express, Request, Response} from 'express';
 
-import type {BaseDriver} from '../basedriver/driver.js';
 import {DEFAULT_BASE_PATH, MAX_LOG_BODY_LENGTH} from '../constants.js';
 import {errorFromW3CJsonCode, errors, getResponseForW3CError, isErrorType} from './errors.js';
 import {ensureW3cResponse, formatResponseValue, isProtocolResponseEnvelope} from './helpers.js';
@@ -211,10 +210,9 @@ async function deleteAbandonedSession(driver: Core<Constraints>, sessionId: stri
       `Could not delete abandoned session ${sessionId}: ${error instanceof Error ? error.message : String(error)}`,
     );
   try {
-    const result = await (driver as BaseDriver<Constraints>).executeCommand<{error?: unknown} | undefined>(
-      DELETE_SESSION_COMMAND,
-      sessionId,
-    );
+    const result = (await (driver as Driver<Constraints>).executeCommand(DELETE_SESSION_COMMAND, sessionId)) as
+      | {error?: unknown}
+      | undefined;
     if (result?.error) {
       warn(result.error);
     }
@@ -335,7 +333,7 @@ async function runDriverCommand(
   args: any[],
   sessionId: string | undefined,
 ): Promise<DriverCommandResult> {
-  let driverRes: any = await (driver as BaseDriver<any>).executeCommand(command, ...args);
+  let driverRes: any = await (driver as Driver<any>).executeCommand(command, ...args);
 
   // A marked envelope, or `{protocol, error}` when `error` is an Error.
   // `{protocol: 'W3C', value}` is command data.

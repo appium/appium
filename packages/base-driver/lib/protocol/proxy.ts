@@ -1,7 +1,6 @@
 import type {Core, Driver, DriverMethodDef} from '@appium/types';
 import type {Request, Response} from 'express';
 
-import type {BaseDriver} from '../basedriver/driver.js';
 import {errors, isErrorType} from './errors.js';
 import {DELETE_SESSION_COMMAND} from './routes/index.js';
 import {getLogger, getSessionId} from './session.js';
@@ -65,7 +64,7 @@ export async function tryWdProxy(
     typeof driver.pluginsToHandleCmd !== 'function' ||
     driver.pluginsToHandleCmd(spec.command, sessionId).length === 0
   ) {
-    await doWdProxy(driver as BaseDriver<any>, req, res);
+    await doWdProxy(driver as Driver<any>, req, res);
     return 'handled';
   }
 
@@ -77,7 +76,7 @@ export async function tryWdProxy(
   return 'plugin-override';
 }
 
-async function doWdProxy(driver: BaseDriver<any>, req: Request, res: Response): Promise<void> {
+async function doWdProxy(driver: Driver<any>, req: Request, res: Response): Promise<void> {
   const sessionId = getSessionId(driver, req) as string;
   getLogger(driver, sessionId).info('Driver proxy active, passing request on via HTTP proxy');
 

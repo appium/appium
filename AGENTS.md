@@ -5,8 +5,9 @@ Before changing code, read and follow the
 
 ## Architecture
 
-`packages/appium/architecture/*.c4` is the source of truth for the component boundaries of
-`packages/appium/lib`. CI runs `npm run arch:check` ([`@appium/archward`](packages/archward)).
+`packages/<name>/architecture/*.c4` is the source of truth for the component boundaries of
+`packages/<name>/lib`, for `appium` and `base-driver`. CI runs `npm run arch:check`
+([`@appium/archward`](packages/archward)).
 
 - Before adding or moving code, find the owning component (`metadata.paths`) and respect its
   allowed dependencies. New files must be covered by a component's `paths`.
@@ -16,4 +17,4 @@ Before changing code, read and follow the
 - Remove `baseline.json` entries when you fix the violation they cover
   (`npm run arch:baseline` rewrites it; it keeps each entry's `reason`).
 - Keep component descriptions and the paths they own in sync with the code.
-- `npm run arch:preview` opens the diagrams.
+- `npm run arch:preview` opens the diagrams of `appium`; use `npx likec4 start packages/<name>/architecture` for another package.

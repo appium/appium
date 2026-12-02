@@ -1,0 +1,138 @@
+// Architecture of @appium/types.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  appium-types = container '@appium/types' {
+    commands = component 'commands' {
+      description 'Command interfaces for the protocols a driver can implement: Appium, base driver, W3C WebDriver, JSONWP, MJSONWP and others.'
+      metadata { paths 'lib/commands/**' }
+    }
+    action = component 'action.ts' {
+      description 'W3C actions types: key, pointer and pause actions.'
+      metadata { paths 'lib/action.ts' }
+    }
+    appium-config = component 'appium-config.ts' {
+      description 'Types for the Appium server config file, generated from the config schema (do not edit by hand).'
+      metadata { paths 'lib/appium-config.ts' }
+    }
+    bidi = component 'bidi.ts' {
+      description 'BiDi event and event delivery types.'
+      metadata { paths 'lib/bidi.ts' }
+    }
+    capabilities = component 'capabilities.ts' {
+      description 'Capability types derived from constraints, including W3C and Appium-prefixed capability sets.'
+      metadata { paths 'lib/capabilities.ts' }
+    }
+    command-maps = component 'command-maps.ts' {
+      description 'Types for the method maps that route URL paths and HTTP methods to driver and plugin commands.'
+      metadata { paths 'lib/command-maps.ts' }
+    }
+    config = component 'config.ts' {
+      description 'Types for the normalized Appium config and server arguments.'
+      metadata { paths 'lib/config.ts' }
+    }
+    constraints = component 'constraints.ts' {
+      description 'Capability constraint types and the base driver constraints.'
+      metadata { paths 'lib/constraints.ts' }
+    }
+    doctor = component 'doctor.ts' {
+      description 'Types for `appium doctor` checks and their results.'
+      metadata { paths 'lib/doctor.ts' }
+    }
+    driver = component 'driver.ts' {
+      description 'The driver interfaces: Driver, ExternalDriver, settings, helpers and driver commands.'
+      metadata { paths 'lib/driver.ts' }
+    }
+    http = component 'http.ts' {
+      description 'HTTP types shared by proxies: headers, methods, bodies and proxy options.'
+      metadata { paths 'lib/http.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point: re-exports all public types.'
+      metadata { paths 'lib/index.ts' }
+    }
+    ipc = component 'ipc.ts' {
+      description 'Types for the data and messages sent over an IPC channel.'
+      metadata { paths 'lib/ipc.ts' }
+    }
+    json = component 'json.ts' {
+      description 'JSON value types.'
+      metadata { paths 'lib/json.ts' }
+    }
+    logger = component 'logger.ts' {
+      description 'Types for the Appium logger and its levels and prefixes.'
+      metadata { paths 'lib/logger.ts' }
+    }
+    package-json = component 'package-json.ts' {
+      description 'Type for a package.json file.'
+      metadata { paths 'lib/package-json.ts' }
+    }
+    plugin = component 'plugin.ts' {
+      description 'The plugin interfaces: Plugin, plugin classes and plugin commands.'
+      metadata { paths 'lib/plugin.ts' }
+    }
+    server = component 'server.ts' {
+      description 'Types for the Appium HTTP server and its extensions.'
+      metadata { paths 'lib/server.ts' }
+    }
+    standard-caps = component 'standard-caps.ts' {
+      description 'Standard W3C capability types such as timeouts, proxy and page loading strategy.'
+      metadata { paths 'lib/standard-caps.ts' }
+    }
+    util = component 'util.ts' {
+      description 'Generic utility types: Class, Simplify, Merge and friends.'
+      metadata { paths 'lib/util.ts' }
+    }
+  }
+
+  appium-types.action -> appium-types.util
+  appium-types.capabilities -> appium-types.constraints
+  appium-types.capabilities -> appium-types.standard-caps
+  appium-types.capabilities -> appium-types.util
+  appium-types.command-maps -> appium-types.driver
+  appium-types.command-maps -> appium-types.plugin
+  appium-types.command-maps -> appium-types.util
+  appium-types.commands -> appium-types.action
+  appium-types.commands -> appium-types.capabilities
+  appium-types.commands -> appium-types.constraints
+  appium-types.commands -> appium-types.standard-caps
+  appium-types.commands -> appium-types.util
+  appium-types.config -> appium-types.appium-config
+  appium-types.config -> appium-types.util
+  appium-types.doctor -> appium-types.logger
+  appium-types.driver -> appium-types.capabilities
+  appium-types.driver -> appium-types.command-maps
+  appium-types.driver -> appium-types.commands
+  appium-types.driver -> appium-types.config
+  appium-types.driver -> appium-types.constraints
+  appium-types.driver -> appium-types.http
+  appium-types.driver -> appium-types.logger
+  appium-types.driver -> appium-types.server
+  appium-types.driver -> appium-types.standard-caps
+  appium-types.driver -> appium-types.util
+  appium-types.http -> appium-types.logger
+  appium-types.index -> appium-types.action
+  appium-types.index -> appium-types.appium-config
+  appium-types.index -> appium-types.bidi
+  appium-types.index -> appium-types.capabilities
+  appium-types.index -> appium-types.command-maps
+  appium-types.index -> appium-types.commands
+  appium-types.index -> appium-types.config
+  appium-types.index -> appium-types.constraints
+  appium-types.index -> appium-types.doctor
+  appium-types.index -> appium-types.driver
+  appium-types.index -> appium-types.http
+  appium-types.index -> appium-types.ipc
+  appium-types.index -> appium-types.json
+  appium-types.index -> appium-types.logger
+  appium-types.index -> appium-types.package-json
+  appium-types.index -> appium-types.plugin
+  appium-types.index -> appium-types.server
+  appium-types.index -> appium-types.standard-caps
+  appium-types.index -> appium-types.util
+  appium-types.package-json -> appium-types.json
+  appium-types.plugin -> appium-types.command-maps
+  appium-types.plugin -> appium-types.driver
+  appium-types.plugin -> appium-types.server
+  appium-types.plugin -> appium-types.util
+  appium-types.server -> appium-types.config
+}

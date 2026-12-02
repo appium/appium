@@ -12,8 +12,6 @@ const W3C_MODULES: ReadonlySet<string> = new Set([
   'storage',
   'webExtension',
 ]);
-// Emitted by the drivers today, whether or not they declare it
-const CONVENTION_EVENTS = ['log.entryAdded', 'appium.contextUpdated'];
 
 /**
  * Decide which side handles a subscription to an event or to a whole module
@@ -22,8 +20,9 @@ const CONVENTION_EVENTS = ['log.entryAdded', 'appium.contextUpdated'];
  * @param declared The event names that the driver and the plugins of the session declare
  */
 export function classifyBidiEvent(name: string, declared: Iterable<string> = []): EventRoute {
-  const local = [...CONVENTION_EVENTS, ...declared];
+  const local = [...declared];
   const moduleName = moduleOf(name);
+  // the `appium:` vendor prefix belongs to Appium, so no upstream server can know such an event
   const matches =
     name.startsWith('appium:') ||
     local.some((event) => event === name || (name === moduleOf(event) && !name.includes('.')));

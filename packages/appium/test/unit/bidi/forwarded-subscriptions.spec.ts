@@ -36,7 +36,7 @@ class ForwardedDriver extends BaseDriver<any> {
     return this.url;
   }
   override get bidiEventNames(): readonly string[] {
-    return [CLOCK];
+    return [CLOCK, 'log.entryAdded'];
   }
 }
 

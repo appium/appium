@@ -5,14 +5,14 @@ import {classifyBidiEvent, declaredEvents} from '../../../lib/bidi/event-routing
 
 describe('event-routing', function () {
   describe('classifyBidiEvent', function () {
-    const declared = ['appium:clock.currentTime', 'myplugin.foo', 'network.customEvent'];
+    const declared = ['appium:clock.currentTime', 'log.entryAdded', 'myplugin.foo', 'network.customEvent'];
     const table: [string, string][] = [
       ['log.entryAdded', 'both'],
       ['log', 'both'],
       ['appium:clock.currentTime', 'local'],
       ['appium:clock', 'local'],
       ['appium:undeclared.event', 'local'],
-      ['appium.contextUpdated', 'local'],
+      ['appium.contextUpdated', 'upstream'],
       ['myplugin.foo', 'local'],
       ['myplugin', 'local'],
       ['network.customEvent', 'both'],
@@ -29,9 +29,13 @@ describe('event-routing', function () {
       });
     }
 
-    it('should treat a convention event as local without any declaration', function () {
-      assert.equal(classifyBidiEvent('appium:mediaStream.started'), 'local');
-      assert.equal(classifyBidiEvent('log.entryAdded'), 'both');
+    it('should treat the events with the vendor prefix of Appium as local without a declaration', function () {
+      assert.equal(classifyBidiEvent('appium:xcuitest.contextUpdated'), 'local');
+    });
+
+    it('should route an event that nobody declares upstream', function () {
+      assert.equal(classifyBidiEvent('log.entryAdded'), 'upstream');
+      assert.equal(classifyBidiEvent('log'), 'upstream');
     });
 
     it('should not match a module by a prefix of its name', function () {

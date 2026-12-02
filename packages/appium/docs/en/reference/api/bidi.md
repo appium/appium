@@ -102,8 +102,8 @@ Appium decides by the name of the event:
 
 |Event|Handled by|
 |--|--|
-|`appium:*`, and other events that the driver or a plugin declares only for Appium|Appium|
-|`log.entryAdded` (or the whole `log` module)|Appium and the upstream server|
+|`appium:*`, and other events that the driver or a plugin declares outside of the W3C modules|Appium|
+|The events that the driver or a plugin declares in a W3C module, e.g. `log.entryAdded` (or the whole `log` module)|Appium and the upstream server|
 |Everything else (e.g., `network.beforeRequestSent`, `goog:cdp.*`)|The upstream server|
 
 The examples below show the commands that a client sends, and what Appium does with them.
@@ -150,7 +150,7 @@ subscribed.
 {"id": 1, "method": "session.subscribe", "params": {"events": ["log.entryAdded"]}}
 ```
 
-Both sides are subscribed. The entries differ in `params.type`: for example, `syslog` for the device
+The driver declares this event, so both sides are subscribed. The entries differ in `params.type`: for example, `syslog` for the device
 log of Appium, and `console` for the browser.
 
 #### Unsubscribing by event names

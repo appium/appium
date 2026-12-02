@@ -1,0 +1,40 @@
+{
+  "boundaries": [],
+  "cycles": {
+    "runtime": [],
+    "typeOnly": [
+      {
+        "cycle": ["lib/command-maps/execute-method-map.ts", "lib/driver.ts"],
+        "reason": "command mixins take the FakeDriver type as their `this` type"
+      },
+      {
+        "cycle": ["lib/command-maps/new-method-map.ts", "lib/driver.ts"],
+        "reason": "command mixins take the FakeDriver type as their `this` type"
+      },
+      {
+        "cycle": ["lib/commands/alert.ts", "lib/driver.ts"],
+        "reason": "command mixins take the FakeDriver type as their `this` type"
+      },
+      {
+        "cycle": ["lib/commands/contexts.ts", "lib/driver.ts"],
+        "reason": "command mixins take the FakeDriver type as their `this` type"
+      },
+      {
+        "cycle": ["lib/commands/element.ts", "lib/driver.ts"],
+        "reason": "command mixins take the FakeDriver type as their `this` type"
+      },
+      {
+        "cycle": ["lib/commands/find.ts", "lib/driver.ts"],
+        "reason": "command mixins take the FakeDriver type as their `this` type"
+      },
+      {
+        "cycle": ["lib/commands/general.ts", "lib/driver.ts"],
+        "reason": "command mixins take the FakeDriver type as their `this` type"
+      },
+      {
+        "cycle": ["lib/fake-app.ts", "lib/fake-element.ts"],
+        "reason": "FakeApp and FakeElement refer to each other's types"
+      }
+    ]
+  }
+}

@@ -51,14 +51,38 @@ function within(child: string, parent: string): boolean {
   return child === parent || child.startsWith(`${parent}${path.sep}`);
 }
 
+// Other unzip tools resolve the stored text from the link. '..' that climbs out of the source stays absolute.
+function relativeTargetStaysInside(linkDir: string, realRoot: string, relativeTarget: string): boolean {
+  if (!within(linkDir, realRoot)) {
+    return false;
+  }
+  const parts = [...path.relative(realRoot, linkDir).split(path.sep), ...relativeTarget.split(/[\\/]/)];
+  const stack: string[] = [];
+  for (const part of parts) {
+    if (!part || part === '.') {
+      continue;
+    }
+    if (part === '..') {
+      if (stack.length === 0) {
+        return false;
+      }
+      stack.pop();
+      continue;
+    }
+    stack.push(part);
+  }
+  return true;
+}
+
 /** Real path where a link target lands inside the source, and the segments still to apply. */
 interface RootLocation {
   base: string;
   rest: string[];
 }
 
-// Follow real components until the path is inside the source. '..' on that real prefix is applied.
-// A symlink inside the source, and the segments after it, stay in `rest` so '..' is not collapsed.
+// Follow real components until the path is inside the source. '..' on a real directory is applied,
+// so a target that steps back out of the source stays absolute.
+// A symlink inside the source, the segments after it, and a trailing '.', stay in `rest`.
 async function pathInsideRoot(target: string, realRoot: string): Promise<RootLocation | null> {
   const root = path.parse(target).root;
   if (root !== path.parse(realRoot).root) {
@@ -69,18 +93,32 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<RootLoc
     .split(path.sep)
     .filter((part) => part.length > 0);
   let acc = root;
+  let accIsDir = true;
   let restAt = parts.length;
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
     if (part === '.') {
-      continue;
-    }
-    if (within(acc, realRoot)) {
-      if (part === '..') {
+      // A trailing '.' on a file is ENOTDIR, so the stored target has to keep it
+      if (i === parts.length - 1 && within(acc, realRoot)) {
         restAt = i;
         break;
       }
-      const next = path.join(acc, part);
+      continue;
+    }
+    if (part === '..') {
+      // '..' after a file is not the parent directory
+      if (!accIsDir) {
+        if (!within(acc, realRoot)) {
+          return null;
+        }
+        restAt = i;
+        break;
+      }
+      acc = path.dirname(acc);
+      continue;
+    }
+    const next = path.join(acc, part);
+    if (within(acc, realRoot)) {
       // A missing name inside the source stays in `rest`, so a dangling link is still made relative
       const stats = await lstat(next).catch(() => null);
       if (!stats || stats.isSymbolicLink()) {
@@ -88,13 +126,9 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<RootLoc
         break;
       }
       acc = next;
+      accIsDir = stats.isDirectory();
       continue;
     }
-    if (part === '..') {
-      acc = path.dirname(acc);
-      continue;
-    }
-    const next = path.join(acc, part);
     let stats: Stats;
     let resolved: string;
     // A target that cannot be looked up is not known to be inside, and must not fail the archive
@@ -102,16 +136,17 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<RootLoc
       stats = await lstat(next);
       if (!stats.isSymbolicLink()) {
         acc = next;
+        accIsDir = stats.isDirectory();
         continue;
       }
       resolved = await realpath(next);
+      stats = await lstat(resolved);
     } catch {
       return null;
     }
-    if (!within(realRoot, resolved) && !within(resolved, realRoot)) {
-      return null;
-    }
+    // The next component may be what enters the source
     acc = resolved;
+    accIsDir = stats.isDirectory();
   }
   if (!within(acc, realRoot)) {
     return null;
@@ -135,6 +170,9 @@ async function symlinkTargetInRoot(absPath: string, linkPath: string, realRoot: 
   let target = [...prefix, ...located.rest].join('/') || '.';
   if (linkPath.endsWith(path.sep) && !target.endsWith('/')) {
     target += '/';
+  }
+  if (!relativeTargetStaysInside(path.dirname(absPath), realRoot, target)) {
+    return linkPath;
   }
   return target;
 }

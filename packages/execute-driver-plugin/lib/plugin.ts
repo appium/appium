@@ -8,6 +8,7 @@ import {BasePlugin} from 'appium/plugin.js';
 const FEAT_FLAG = 'execute_driver_script';
 const DEFAULT_SCRIPT_TIMEOUT_MS = 1000 * 60 * 60; // default to 1 hour timeout
 const SCRIPT_TYPE_WDIO = 'webdriverio';
+const LOCAL_HOSTS = new Set(['127.0.0.1', '::1', 'localhost', '0.0.0.0', '::']);
 
 export class ExecuteDriverPlugin extends BasePlugin {
   static override newMethodMap: MethodMap<ExecuteDriverPlugin> = {
@@ -64,7 +65,20 @@ export class ExecuteDriverPlugin extends BasePlugin {
         throw new TypeError('Timeout parameter must be a number');
       }
 
+      if (!driver.server) {
+        this.log.debug('The driver has no server object, so the execute-driver child will use http');
+      }
+
       const secure = driver.server?.isSecure() === true;
+      // The cert from --ssl-cert-path is not in the child trust store, and its name usually does not
+      // match --address. Checks are skipped only for loopback and wildcard addresses.
+      const skipTlsChecks = secure && LOCAL_HOSTS.has(driver.serverHost.toLowerCase());
+      if (secure && !skipTlsChecks) {
+        this.log.info(
+          `The execute-driver child verifies the TLS certificate of ${driver.serverHost}, ` +
+            `so it must be trusted by Node.js and match that address`,
+        );
+      }
       const driverOpts = {
         sessionId: driver.sessionId,
         options: {
@@ -73,8 +87,7 @@ export class ExecuteDriverPlugin extends BasePlugin {
           hostname: net.formatHostnameForUrl(driver.serverHost),
           port: driver.serverPort,
           path: driver.serverPath,
-          // --ssl-cert-path is not in the child trust store
-          ...(secure ? {strictSSL: false} : {}),
+          ...(skipTlsChecks ? {strictSSL: false} : {}),
         },
         isW3C: true,
         isMobile: true,

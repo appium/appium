@@ -102,4 +102,31 @@ describe('execute driver plugin', function () {
     assert.equal(child.options().strictSSL, false);
     assert.equal(child.options().hostname, '127.0.0.1');
   });
+
+  it('should skip TLS checks when the TLS server listens on all interfaces', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, '0.0.0.0', true);
+
+    assert.equal(child.options().protocol, 'https');
+    assert.equal(child.options().strictSSL, false);
+  });
+
+  it('should keep TLS checks when the TLS server listens on a network address', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, '192.168.1.5', true);
+
+    assert.equal(child.options().protocol, 'https');
+    assert.equal(child.options().strictSSL, undefined);
+  });
+
+  it('should use http when the server listener is not TLS', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, '127.0.0.1', false);
+
+    assert.equal(child.options().protocol, 'http');
+    assert.equal(child.options().strictSSL, undefined);
+  });
 });

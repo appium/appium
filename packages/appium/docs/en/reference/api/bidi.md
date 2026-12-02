@@ -99,7 +99,8 @@ between Appium and the upstream server, so both kinds of events arrive on the sa
 
 - A subscription that mixes both kinds of events returns a single subscription ID. Pass it to
   `session.unsubscribe` on the connection that created it to remove both parts. If the upstream
-  server rejects the request, nothing is subscribed.
+  server rejects the request, the Appium part is removed again and the upstream error is returned
+  (events of the Appium part may have been delivered by then).
 - `log.entryAdded` and its module `log` are subscribed on both sides. The events differ in their
   `params.type`, e.g. `syslog` for the device and `console` for the browser.
 - A subscription to a shared event with `contexts` is sent to both sides unchanged, so it fails if
@@ -110,3 +111,5 @@ between Appium and the upstream server, so both kinds of events arrive on the sa
 - Appium removes its part of the subscriptions made on a connection when the connection closes.
 - IDs that were returned on another connection, or by `session.subscribe` sent through a different
   channel, are passed to the upstream server, which rejects them.
+- `session.unsubscribe` removes the upstream part first. If the Appium part then fails (e.g., an
+  unknown ID), the error is returned although the upstream part is already gone.

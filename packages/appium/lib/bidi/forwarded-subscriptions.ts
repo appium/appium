@@ -37,7 +37,8 @@ export class ForwardedSubscriptions {
    * @returns The handler of the command, or null if it must be forwarded untouched
    */
   plan(data: Buffer): (() => Promise<void>) | null {
-    if (!data.includes('session.')) {
+    // a cheap check before parsing; a JSON escape may hide the name of the method
+    if (!data.includes('session') && !data.includes('\\u')) {
       return null;
     }
     const command = this.parse(data);

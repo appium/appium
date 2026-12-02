@@ -575,9 +575,10 @@ get bidiEventNames() {
 }
 ```
 
-Events whose module has the `appium:` prefix, and `log.entryAdded`, are recognized without a
-declaration. A name in a module defined by the WebDriver BiDi spec (e.g., `log.entryAdded`) is
-subscribed on both sides, any other declared name only in Appium. See [BiDi
+Events whose module has the `appium:` prefix, `log.entryAdded` and the obsolete
+`appium.contextUpdated` are recognized without a declaration. Every other name is forwarded to the
+upstream server unless you declare it. A declared name in a module defined by the WebDriver BiDi
+spec (e.g., `log.entryAdded`) is subscribed on both sides, any other declared name only in Appium. See [BiDi
 subscriptions on forwarded connections](../reference/api/bidi.md#forwarded-connections) for how this looks to the client.
 
 ### Understand server-assigned driver properties and security flags

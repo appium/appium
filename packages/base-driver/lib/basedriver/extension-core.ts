@@ -34,7 +34,8 @@ export class ExtensionCore {
   /**
    * Names of the BiDi events that this extension emits (e.g. `appium:foo.bar`). Override to declare them.
    * Appium uses it to handle the subscriptions to these events itself when the BiDi connection of the
-   * session is proxied to an upstream BiDi server.
+   * session is proxied to an upstream BiDi server. It is a getter, so it must be overridden as one
+   * (assigning to it throws).
    */
   get bidiEventNames(): readonly string[] {
     return [];

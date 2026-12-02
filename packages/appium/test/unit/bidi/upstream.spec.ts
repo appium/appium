@@ -25,7 +25,7 @@ describe('BidiUpstreamChannel', function () {
     }
   });
 
-  async function setup(driver: BaseDriver<any> = new BaseDriver()) {
+  async function setup(driver: BaseDriver<any> = new BaseDriver(), sendDelayMs = 0) {
     driver.sessionId = SESSION_ID;
     const server = new WebSocketServer({port: 0, host: '127.0.0.1'});
     await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -52,6 +52,9 @@ describe('BidiUpstreamChannel', function () {
       upstream,
       async (data) => {
         upstream.send(data);
+        if (sendDelayMs) {
+          await new Promise((resolve) => setTimeout(resolve, sendDelayMs));
+        }
       },
       async (data, options) => {
         clientFrames.push({text: data.toString(), isBinary: Boolean(options?.binary)});
@@ -204,6 +207,46 @@ describe('BidiUpstreamChannel', function () {
         clientFrames.map((f) => f.text),
         [clientAnswer],
       );
+    });
+  });
+
+  describe('execute edge cases', function () {
+    it('should not leave a rejection unhandled if the socket closes while sending', async function () {
+      const unhandled: unknown[] = [];
+      const onUnhandled = (reason: unknown) => unhandled.push(reason);
+      process.on('unhandledRejection', onUnhandled);
+      cleanups.push(() => void process.off('unhandledRejection', onUnhandled));
+      const {channel, socket, received} = await setup(new BaseDriver(), 50);
+      const rejected = assert.rejects(
+        channel.execute('session.subscribe', {events: ['log.entryAdded']}),
+        /has been closed/,
+      );
+      await received(1);
+      socket.close();
+      await rejected;
+      // unhandled rejections are reported after the microtasks of the current turn
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      assert.deepEqual(unhandled, []);
+    });
+
+    it('should settle the command and go on if onResponse throws', async function () {
+      const {channel, socket, clientFrames, received, flush} = await setup();
+      const result = channel.execute('session.subscribe', {events: ['log.entryAdded']}, () => {
+        throw new Error('callback failed');
+      });
+      await received(1);
+      socket.send(JSON.stringify({type: 'success', id: MAX_ID, result: {subscription: 'abc'}}));
+      socket.send('{"type":"event","method":"log.entryAdded","params":{}}');
+
+      assert.deepEqual(await result, {subscription: 'abc'});
+      await flush();
+      assert.equal(clientFrames.length, 1);
+      // a client command with the same id is not held back by the settled one
+      const forwarded = channel.forward(Buffer.from(JSON.stringify({id: MAX_ID, method: 'a.b', params: {}})));
+      await received(2);
+      socket.send(JSON.stringify({type: 'success', id: MAX_ID, result: {}}));
+      await forwarded;
     });
   });
 

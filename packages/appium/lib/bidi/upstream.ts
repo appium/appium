@@ -104,6 +104,9 @@ export class BidiUpstreamChannel {
     const result = new Promise<BiDiResultData>((resolve, reject) => {
       this.internal.set(id, {resolve, reject, onResponse, settled: settle.promise, settle: settle.resolve});
     });
+    // the socket may close while sending, before anyone awaits the result
+    // oxlint-disable-next-line promise/prefer-await-to-then, promise/catch-or-return -- only marks the rejection as handled
+    result.catch(() => {});
     await this.sendUpstream(JSON.stringify({id, method, params}));
     if (this.upstream.readyState !== WebSocket.OPEN) {
       this.terminate();
@@ -129,16 +132,20 @@ export class BidiUpstreamChannel {
   }
 
   private completeInternal(command: InternalCommand, response: CommandResponse): void {
-    if (response.type === 'success') {
-      try {
-        command.onResponse?.(response.result);
-      } finally {
+    try {
+      if (response.type === 'success') {
+        try {
+          command.onResponse?.(response.result);
+        } catch {
+          // a failing callback must not break the handling of the upstream frames
+        }
         command.resolve(response.result);
+      } else {
+        command.reject(new BidiUpstreamError(response.error, response.message, response.stacktrace));
       }
-    } else {
-      command.reject(new BidiUpstreamError(response.error, response.message, response.stacktrace));
+    } finally {
+      command.settle();
     }
-    command.settle();
   }
 
   private releaseClientCommand(id: number): void {

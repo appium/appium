@@ -245,6 +245,18 @@ describe('forwarded connections', function () {
       assert.match(subscriptionIdOf(response), /^upstream-/);
     });
 
+    it('should recognize a method name written with JSON escapes', async function () {
+      const {upstream, emitClock, connect} = await setup();
+      const client = await connect();
+      client.sendRaw(`{"id":1,"method":"session\\u002esubscribe","params":{"events":["${CLOCK}"]}}`);
+      const response = await until(() => client.messages.find((m) => m.id === 1));
+
+      assert.equal(response.type, 'success');
+      assert.deepEqual(upstream.frames, []);
+      emitClock();
+      assert.equal((await until(() => client.events[0])).method, CLOCK);
+    });
+
     it('should forward the commands that cannot be handled as they are', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

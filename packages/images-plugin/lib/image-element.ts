@@ -9,11 +9,38 @@ import {
   IMAGE_STRATEGY,
   IMAGE_TAP_STRATEGIES,
 } from './constants.js';
-import type {ImageElementFinder} from './finder.js';
 import {log} from './logger.js';
-import type {Dimension, ImageElementOpts, ImageSettings, Position} from './types.js';
+import type {Dimension, FindByImageOptions, ImageSettings, Position} from './types.js';
 
 const TAP_DURATION_MS = 125;
+
+/** The part of the finder that an image element needs to re-check itself and to look up nested elements */
+export interface ImageFinder {
+  findByImage(
+    template: Buffer,
+    driver: ExternalDriver,
+    opts?: FindByImageOptions,
+  ): Promise<Element | Element[] | ImageElement>;
+}
+
+/**
+ * Options for creating an ImageElement
+ */
+export interface ImageElementOpts {
+  /** the image which was used to find this ImageElement */
+  template: Buffer;
+  /** bounds of matched image element */
+  rect: Rect;
+  /** The similarity score as a float number in range [0.0, 1.0]. 1.0 is the highest
+   * score (means both images are totally equal). */
+  score: number;
+  /** the image which has matched marks. Defaults to null. */
+  match?: Buffer | null;
+  /** the finder we can use to re-check stale elements */
+  finder?: ImageFinder | null;
+  /** The bounding rectangle to limit the search in */
+  containerRect?: Rect | null;
+}
 
 /**
  * Representation of an "image element", which is simply a set of coordinates
@@ -25,7 +52,7 @@ export class ImageElement {
   readonly id: string;
   readonly match: Buffer | null;
   readonly score: number;
-  readonly finder: ImageElementFinder | null;
+  readonly finder: ImageFinder | null;
   readonly containerRect: Rect | null;
 
   constructor({template, rect, score, match = null, finder = null, containerRect = null}: ImageElementOpts) {

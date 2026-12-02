@@ -1,8 +1,8 @@
 import type {MatchingResult, OccurrenceResult, SimilarityResult} from '@appium/opencv';
 import type {Rect} from '@appium/types';
 
-import type {IMAGE_EL_TAP_STRATEGY_MJSONWP, IMAGE_EL_TAP_STRATEGY_W3C} from './constants.js';
-import type {ImageElementFinder} from './finder.js';
+/** Values of the `imageElementTapStrategy` setting; see `IMAGE_TAP_STRATEGIES` */
+export type ImageElementTapStrategy = 'w3cActions' | 'touchActions';
 
 /**
  * Image settings interface for device settings
@@ -53,7 +53,7 @@ export interface ImageSettings {
 
   // which method to use for tapping by coordinate for image elements. the
   // options are 'w3c' or 'mjsonwp'
-  imageElementTapStrategy: typeof IMAGE_EL_TAP_STRATEGY_W3C | typeof IMAGE_EL_TAP_STRATEGY_MJSONWP;
+  imageElementTapStrategy: ImageElementTapStrategy;
 
   // which method to use to save the matched image area in ImageElement class.
   // It is used for debugging purpose.
@@ -72,25 +72,6 @@ export interface FindByImageOptions {
   /** Whether we ignore defaultImageTemplateScale. It can be used when you would like to
    * scale template with defaultImageTemplateScale setting. */
   ignoreDefaultImageTemplateScale?: boolean;
-  /** The bounding rectangle to limit the search in */
-  containerRect?: Rect | null;
-}
-
-/**
- * Options for creating an ImageElement
- */
-export interface ImageElementOpts {
-  /** the image which was used to find this ImageElement */
-  template: Buffer;
-  /** bounds of matched image element */
-  rect: Rect;
-  /** The similarity score as a float number in range [0.0, 1.0]. 1.0 is the highest
-   * score (means both images are totally equal). */
-  score: number;
-  /** the image which has matched marks. Defaults to null. */
-  match?: Buffer | null;
-  /** the finder we can use to re-check stale elements */
-  finder?: ImageElementFinder | null;
   /** The bounding rectangle to limit the search in */
   containerRect?: Rect | null;
 }

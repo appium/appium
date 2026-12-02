@@ -202,6 +202,7 @@ export class FakeDriver<Thing extends IpcData = null> extends BaseDriver<FakeDri
     const [sessionId, caps] = (await super.createSession(w3cCapabilities)) as [string, FakeDriverCaps];
     this.caps = caps;
     await this.appModel.loadApp(caps.app);
+    this._bidiProxyUrl = caps.bidiProxyUrl ?? null;
     if (this.caps.runClock) {
       void this.startClock();
     }

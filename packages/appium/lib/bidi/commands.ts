@@ -27,12 +27,12 @@ import {
   serializeBiDiEvent,
   trackBiDiEvent,
 } from './flow-control.js';
+import {BidiUpstreamChannel} from './upstream.js';
 
 type ExtensionPlugin = Plugin & ExtensionCore;
 type AnyDriver = ExternalDriver | AppiumDriver;
 type SendData = (data: string | Buffer, options?: {binary?: boolean}) => Promise<void>;
 type LogSocketError = (err: Error) => void;
-type PendingProxyCommands = Map<number, Set<() => void>>;
 interface EventRegistration {
   emitter: ExtensionCore['eventEmitter'];
   eventListener: (event: BiDiEvent) => Promise<void>;
@@ -98,11 +98,15 @@ export function onBidiConnection(this: AppiumDriver, ws: WebSocket, req: Incomin
 
     const initBidiSocketHandlersFunc: OmitThisParameter<typeof initBidiSocketHandlers> =
       initBidiSocketHandlers.bind(this);
-    initBidiSocketHandlersFunc(ws, proxyClient, send, sendToProxy, bidiHandlerDriver, bidiHandlerPlugins, logSocketErr);
+    const upstream =
+      proxyClient && sendToProxy
+        ? new BidiUpstreamChannel(proxyClient, sendToProxy, send, bidiHandlerDriver as ExternalDriver)
+        : null;
+    initBidiSocketHandlersFunc(ws, proxyClient, upstream, send, bidiHandlerDriver, bidiHandlerPlugins, logSocketErr);
     if (proxyClient) {
       const initBidiProxyHandlersFunc: OmitThisParameter<typeof initBidiProxyHandlers> =
         initBidiProxyHandlers.bind(bidiHandlerDriver);
-      initBidiProxyHandlersFunc(proxyClient, ws, send);
+      initBidiProxyHandlersFunc(proxyClient, ws);
     }
     const initBidiEventListenersFunc: OmitThisParameter<typeof initBidiEventListeners> =
       initBidiEventListeners.bind(this);
@@ -358,16 +362,10 @@ function initBidiSocket(this: AppiumDriver, ws: WebSocket, req: IncomingMessage)
  * @param send - a method used to send data to the
  * client
  */
-function initBidiProxyHandlers(this: AnyDriver, proxyClient: WebSocket, ws: WebSocket, send: SendData): void {
+function initBidiProxyHandlers(this: AnyDriver, proxyClient: WebSocket, ws: WebSocket): void {
   // Set up handlers for events that might come from the upstream bidi socket connection if
   // we're in proxy mode
   const driverLog = this.log;
-
-  // Here we're receiving a message from the upstream socket server. We want to pass it on to
-  // the client
-  proxyClient.on('message', async (data, isBinary) => {
-    await send(data as Buffer, {binary: isBinary});
-  });
 
   // If the upstream socket server closes the connection, should close the connection to the
   // client as well
@@ -410,14 +408,13 @@ function initBidiSocketHandlers(
   this: AppiumDriver,
   ws: WebSocket,
   proxyClient: WebSocket | null,
+  upstream: BidiUpstreamChannel | null,
   send: SendData,
-  sendToProxy: SendData | null,
   bidiHandlerDriver: AnyDriver,
   bidiHandlerPlugins: ExtensionPlugin[],
   logSocketErr: LogSocketError,
 ): void {
   const driverLog = bidiHandlerDriver.log;
-  const pendingProxyCommands = trackBidiProxyCommands(proxyClient);
   // Can't do much with random errors on the connection other than log them
   ws.on('error', logSocketErr);
 
@@ -430,11 +427,11 @@ function initBidiSocketHandlers(
   // First is incoming messages from the client
   ws.on('message', async (data: Buffer) => {
     try {
-      if (proxyClient && sendToProxy) {
+      if (upstream) {
         // if we're meant to proxy to an upstream bidi socket, just do that
         // TODO trying to determine how this proxying behaviour would interface with plugins is too
         // complex for now, so just ignore plugins in this case
-        await sendBidiProxyCommand(data, bidiHandlerDriver, proxyClient, sendToProxy, pendingProxyCommands);
+        await upstream.forward(data);
       } else {
         const res = await this.onBidiMessage(data, bidiHandlerDriver, bidiHandlerPlugins);
         await send(JSON.stringify(res));
@@ -446,7 +443,7 @@ function initBidiSocketHandlers(
 
   // Next consider if the client closes the socket connection on us
   ws.on('close', (code, reason) => {
-    finishBidiProxyCommands(pendingProxyCommands);
+    upstream?.releaseClientCommands();
     // Not sure if we need to do anything here if the client closes the websocket connection.
     // Probably if a session was started via the socket, and the socket closes, we should end the
     // associated session to free up resources. But otherwise, for sockets attached to existing
@@ -464,94 +461,6 @@ function initBidiSocketHandlers(
       driverLog.debug(`BiDi events statistics: ${JSON.stringify(eventLogCounts, null, 2)}`);
     }
   });
-}
-
-/** Track proxied commands until an upstream response or socket termination. */
-function trackBidiProxyCommands(proxyClient: WebSocket | null): PendingProxyCommands {
-  const pendingCommands: PendingProxyCommands = new Map();
-  if (!proxyClient) {
-    return pendingCommands;
-  }
-
-  // Sending a frame is not command completion. Events do not complete commands either.
-  proxyClient.on('message', (data) => {
-    try {
-      let payload: Buffer;
-      if (Array.isArray(data)) {
-        payload = Buffer.concat(data);
-      } else if (Buffer.isBuffer(data)) {
-        payload = data;
-      } else {
-        payload = Buffer.from(data);
-      }
-      const response = JSON.parse(payload.toString());
-      if (typeof response.id === 'number' && ['success', 'error'].includes(response.type)) {
-        finishBidiProxyCommands(pendingCommands, response.id);
-      }
-    } catch {
-      // Preserve opaque upstream messages; this observer only manages command activity.
-    }
-  });
-  proxyClient.once('close', () => finishBidiProxyCommands(pendingCommands));
-  proxyClient.on('error', () => finishBidiProxyCommands(pendingCommands));
-  return pendingCommands;
-}
-
-/** Forward a command while keeping the idle timer suspended until its response arrives. */
-async function sendBidiProxyCommand(
-  data: Buffer,
-  driver: AnyDriver,
-  proxyClient: WebSocket,
-  sendToProxy: SendData,
-  pendingCommands: PendingProxyCommands,
-): Promise<void> {
-  await runWithCommandTimeout(driver as ExternalDriver, async () => {
-    let id: number | undefined;
-    try {
-      const command = JSON.parse(data.toString());
-      if (typeof command.id === 'number') {
-        id = command.id;
-      }
-    } catch {
-      // The upstream server is responsible for rejecting malformed commands.
-    }
-    let response: Promise<void> | undefined;
-    if (id !== undefined) {
-      response = new Promise<void>((resolve) => {
-        const pending = pendingCommands.get(id) ?? new Set();
-        pending.add(resolve);
-        pendingCommands.set(id, pending);
-      });
-    }
-    await sendToProxy(data.toString('utf8'));
-    if (proxyClient.readyState !== WebSocket.OPEN) {
-      finishBidiProxyCommands(pendingCommands);
-    }
-    await response;
-  });
-}
-
-/** Release one activity guard per response, or every guard on a terminated connection. */
-function finishBidiProxyCommands(pendingCommands: PendingProxyCommands, id?: number): void {
-  if (id !== undefined) {
-    const pending = pendingCommands.get(id);
-    const finish = pending?.values().next().value;
-    if (pending && finish) {
-      // BiDi IDs are not necessarily unique. One response completes only one command.
-      pending.delete(finish);
-      if (pending.size === 0) {
-        pendingCommands.delete(id);
-      }
-      finish();
-    }
-    return;
-  }
-  for (const key of pendingCommands.keys()) {
-    for (const finish of pendingCommands.get(key) ?? []) {
-      finish();
-    }
-    pendingCommands.delete(key);
-  }
 }
 
 /**

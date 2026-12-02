@@ -8,6 +8,10 @@ export const desiredCapConstraints = {
   runClock: {
     isBoolean: true,
   },
+  // proxies the BiDi connections of the session to this WebSocket URL
+  bidiProxyUrl: {
+    isString: true,
+  },
 } as const satisfies Constraints;
 
 export type FakeDriverConstraints = typeof desiredCapConstraints;

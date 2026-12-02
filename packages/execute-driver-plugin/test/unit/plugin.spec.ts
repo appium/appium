@@ -35,7 +35,10 @@ function dyingProcess(code: number | null, signal: string | null) {
 
 async function runScript(scriptProc: any, timeoutMs: number, serverHost?: string, secure?: boolean) {
   const originalFork = cp.fork;
-  (cp as any).fork = () => scriptProc;
+  (cp as any).fork = (_modulePath: string, args?: unknown, options?: unknown) => {
+    scriptProc.forkOptions = args != null && !Array.isArray(args) ? args : options;
+    return scriptProc;
+  };
   try {
     const plugin = new ExecuteDriverPlugin('execute-driver');
     return await plugin.executeDriverScript(
@@ -119,6 +122,40 @@ describe('execute driver plugin', function () {
 
     assert.equal(child.options().protocol, 'https');
     assert.equal(child.options().strictSSL, undefined);
+    assert.equal(child.scriptProc.forkOptions, undefined);
+  });
+
+  it('should skip TLS checks for any IPv4 loopback address and bypass the proxy', async function () {
+    const previous = process.env.NO_PROXY;
+    process.env.NO_PROXY = 'example.com';
+    try {
+      const child = childThatReturnsOptions();
+
+      await runScript(child.scriptProc, 60000, '127.0.0.2', true);
+
+      assert.equal(child.options().protocol, 'https');
+      assert.equal(child.options().strictSSL, false);
+      const noProxy = child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/);
+      assert.ok(noProxy.includes('example.com'));
+      assert.ok(noProxy.includes('127.0.0.2'));
+    } finally {
+      if (previous === undefined) {
+        delete process.env.NO_PROXY;
+      } else {
+        process.env.NO_PROXY = previous;
+      }
+    }
+  });
+
+  it('should skip TLS checks for an IPv6 loopback listener and bypass the proxy', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, '::1', true);
+
+    assert.equal(child.options().protocol, 'https');
+    assert.equal(child.options().strictSSL, false);
+    const bypass = new URL('https://[::1]/').hostname;
+    assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes(bypass));
   });
 
   it('should use http when the server listener is not TLS', async function () {

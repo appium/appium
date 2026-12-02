@@ -91,25 +91,99 @@ error without removing any subscriptions. Subscription IDs are cleared when the 
 
 ### Forwarded connections
 
-If the driver of a session proxies its BiDi connection to an upstream server (e.g., Chromedriver in
-a webview context), Appium forwards the commands and the events as they are. The one exception is
-the subscriptions to the events that Appium itself emits (e.g., `appium:mediaStream.started` or
-`log.entryAdded` of the device log): `session.subscribe` and `session.unsubscribe` are split
-between Appium and the upstream server, so both kinds of events arrive on the same connection.
+Some drivers proxy the BiDi connection of a session to an upstream server, e.g. Chromedriver while
+a webview context is active. Appium forwards the commands and the events of such a connection as
+they are, with one exception: `session.subscribe` and `session.unsubscribe` for the events that
+Appium itself emits (e.g., `appium:mediaStream.started`, or the device log in `log.entryAdded`).
+The upstream server does not know these events, so Appium handles them itself and sends them
+through the same connection. Subscriptions with a mix of both kinds are split between the two.
 
-- A subscription that mixes both kinds of events returns a single subscription ID. Pass it to
-  `session.unsubscribe` on the connection that created it to remove both parts. If the upstream
-  server rejects the request, the Appium part is removed again and the upstream error is returned
-  (events of the Appium part may have been delivered by then).
-- `log.entryAdded` and its module `log` are subscribed on both sides. The events differ in their
-  `params.type`, e.g. `syslog` for the device and `console` for the browser.
-- A subscription to a shared event with `contexts` is sent to both sides unchanged, so it fails if
-  one of them does not know the context. Appium contexts have names like `NATIVE_APP`, so use a
-  global subscription for these events.
-- The events of Appium cover the whole session, not only the connection that subscribed.
-- Appium events may arrive slightly before the response to the `session.subscribe` that enabled them.
-- Appium removes its part of the subscriptions made on a connection when the connection closes.
-- IDs that were returned on another connection, or by `session.subscribe` sent through a different
-  channel, are passed to the upstream server, which rejects them.
-- `session.unsubscribe` removes the upstream part first. If the Appium part then fails (e.g., an
-  unknown ID), the error is returned although the upstream part is already gone.
+Appium decides by the name of the event:
+
+|Event|Handled by|
+|--|--|
+|`appium:*`, and other events that the driver or a plugin declares only for Appium|Appium|
+|`log.entryAdded` (or the whole `log` module)|Appium and the upstream server|
+|Everything else (e.g., `network.beforeRequestSent`, `goog:cdp.*`)|The upstream server|
+
+The examples below show the commands that a client sends, and what Appium does with them.
+
+#### Browser events only
+
+```json
+{"id": 1, "method": "session.subscribe", "params": {"events": ["network.beforeRequestSent"]}}
+```
+
+Nothing here belongs to Appium, so the command goes to the upstream server unchanged, and so does
+the response with its subscription ID. `session.unsubscribe` with that ID is forwarded as well.
+
+#### Events of Appium only
+
+```json
+{"id": 1, "method": "session.subscribe", "params": {"events": ["appium:mediaStream.started"]}}
+```
+
+Appium subscribes itself and returns a subscription ID. The upstream server is not involved. The
+events arrive on the connection until the client unsubscribes with that ID or closes the connection.
+
+#### Both kinds in one command
+
+```json
+{"id": 1, "method": "session.subscribe",
+ "params": {"events": ["appium:mediaStream.started", "network.beforeRequestSent"]}}
+```
+
+Appium subscribes to the first event itself and subscribes to the second one on the upstream server.
+The client gets a **single** subscription ID, and both kinds of events arrive:
+
+```json
+{"id": 2, "method": "session.unsubscribe", "params": {"subscriptions": ["<the ID>"]}}
+```
+
+removes both parts. If the upstream server rejects its part (e.g., because of a misspelled event),
+Appium removes its own part again and returns the error of the upstream server, so nothing stays
+subscribed.
+
+#### Events that both sides emit
+
+```json
+{"id": 1, "method": "session.subscribe", "params": {"events": ["log.entryAdded"]}}
+```
+
+Both sides are subscribed. The entries differ in `params.type`: for example, `syslog` for the device
+log of Appium, and `console` for the browser.
+
+#### Unsubscribing by event names
+
+```json
+{"id": 3, "method": "session.unsubscribe", "params": {"events": ["log.entryAdded"]}}
+```
+
+works as well, on both sides. If a shared event was subscribed on one side only, the upstream
+server may reject the command. Unsubscribe by ID in that case.
+
+#### Subscriptions with `contexts`
+
+`contexts` is sent to both sides unchanged, but they interpret it differently:
+
+- The upstream server expects the IDs of its browsing contexts, and rejects the ones it does not know.
+- Appium accepts any value, but delivers an event only if the `context` of the event is one of them.
+  The events of Appium mostly come with an empty context. The exception is the device log, which
+  comes with `NATIVE_APP`.
+
+So `contexts` is useful for browser events only. `appium:mediaStream.started` with `contexts:
+["NATIVE_APP"]` is accepted, but never delivers anything. `log.entryAdded` with `["NATIVE_APP"]` is
+rejected by the upstream server, and with the ID of a browsing context it only delivers the browser
+entries. Do not pass `contexts` to get both kinds of events: subscribe globally instead.
+
+#### Good to know
+
+- A subscription ID is valid on the connection that created it. An ID that was created on another
+  connection, or by other means, is passed to the upstream server, which rejects it.
+- Appium removes its part of the subscriptions of a connection when the connection closes.
+- The events of Appium cover the whole session, so they also reach the other connections that
+  subscribed to them.
+- Events of Appium may arrive slightly before the response to the `session.subscribe` that enabled
+  them, also for a subscription that is then rejected.
+- `session.unsubscribe` removes the upstream part first. If Appium then finds one of its IDs unknown,
+  the error is returned although the upstream part is already gone.

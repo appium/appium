@@ -51,25 +51,39 @@ function within(child: string, parent: string): boolean {
   return child === parent || child.startsWith(`${parent}${path.sep}`);
 }
 
-// Other unzip tools resolve the stored text from the link. '..' that climbs out of the source stays absolute.
-function relativeTargetStaysInside(linkDir: string, realRoot: string, relativeTarget: string): boolean {
+// '..' is applied after a symlink is followed. A deep link to a short directory can leave the source
+// while the text of the path still looks inside.
+async function relativeTargetStaysInside(linkDir: string, realRoot: string, relativeTarget: string): Promise<boolean> {
   if (!within(linkDir, realRoot)) {
     return false;
   }
-  const parts = [...path.relative(realRoot, linkDir).split(path.sep), ...relativeTarget.split(/[\\/]/)];
-  const stack: string[] = [];
-  for (const part of parts) {
+  let acc = linkDir;
+  for (const part of relativeTarget.split(/[\\/]/)) {
     if (!part || part === '.') {
       continue;
     }
     if (part === '..') {
-      if (stack.length === 0) {
+      const parent = path.dirname(acc);
+      if (!within(parent, realRoot)) {
         return false;
       }
-      stack.pop();
+      acc = parent;
       continue;
     }
-    stack.push(part);
+    const next = path.join(acc, part);
+    try {
+      if ((await lstat(next)).isSymbolicLink()) {
+        try {
+          acc = await realpath(next);
+          continue;
+        } catch {
+          // a dangling link has no real path, so '..' applies to the path text
+        }
+      }
+    } catch {
+      // a missing name stays in the path text
+    }
+    acc = next;
   }
   return true;
 }
@@ -78,6 +92,36 @@ function relativeTargetStaysInside(linkDir: string, realRoot: string, relativeTa
 interface RootLocation {
   base: string;
   rest: string[];
+}
+
+interface WalkStep {
+  next: string;
+  isDir: boolean;
+}
+
+// A missing name or a symlink inside the source stays in the stored target.
+async function stepInside(acc: string, part: string): Promise<WalkStep | 'stop'> {
+  const next = path.join(acc, part);
+  const stats = await lstat(next).catch(() => null);
+  if (!stats || stats.isSymbolicLink()) {
+    return 'stop';
+  }
+  return {next, isDir: stats.isDirectory()};
+}
+
+// A target that cannot be looked up is not known to be inside, and must not fail the archive.
+async function stepOutside(acc: string, part: string): Promise<WalkStep | null> {
+  const next = path.join(acc, part);
+  try {
+    const stats = await lstat(next);
+    if (!stats.isSymbolicLink()) {
+      return {next, isDir: stats.isDirectory()};
+    }
+    const resolved = await realpath(next);
+    return {next: resolved, isDir: (await lstat(resolved)).isDirectory()};
+  } catch {
+    return null;
+  }
 }
 
 // Follow real components until the path is inside the source. '..' on a real directory is applied,
@@ -117,36 +161,16 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<RootLoc
       acc = path.dirname(acc);
       continue;
     }
-    const next = path.join(acc, part);
-    if (within(acc, realRoot)) {
-      // A missing name inside the source stays in `rest`, so a dangling link is still made relative
-      const stats = await lstat(next).catch(() => null);
-      if (!stats || stats.isSymbolicLink()) {
-        restAt = i;
-        break;
-      }
-      acc = next;
-      accIsDir = stats.isDirectory();
-      continue;
-    }
-    let stats: Stats;
-    let resolved: string;
-    // A target that cannot be looked up is not known to be inside, and must not fail the archive
-    try {
-      stats = await lstat(next);
-      if (!stats.isSymbolicLink()) {
-        acc = next;
-        accIsDir = stats.isDirectory();
-        continue;
-      }
-      resolved = await realpath(next);
-      stats = await lstat(resolved);
-    } catch {
+    const step = within(acc, realRoot) ? await stepInside(acc, part) : await stepOutside(acc, part);
+    if (step === null) {
       return null;
     }
-    // The next component may be what enters the source
-    acc = resolved;
-    accIsDir = stats.isDirectory();
+    if (step === 'stop') {
+      restAt = i;
+      break;
+    }
+    acc = step.next;
+    accIsDir = step.isDir;
   }
   if (!within(acc, realRoot)) {
     return null;
@@ -171,7 +195,7 @@ async function symlinkTargetInRoot(absPath: string, linkPath: string, realRoot: 
   if (linkPath.endsWith(path.sep) && !target.endsWith('/')) {
     target += '/';
   }
-  if (!relativeTargetStaysInside(path.dirname(absPath), realRoot, target)) {
+  if (!(await relativeTargetStaysInside(path.dirname(absPath), realRoot, target))) {
     return linkPath;
   }
   return target;
@@ -184,7 +208,7 @@ async function addEntry(
   name: string,
   stats: Stats,
   level: number,
-  linkTargetFor: (absPath: string, linkPath: string) => Promise<string>,
+  linkTargetFor?: (absPath: string, linkPath: string) => Promise<string>,
 ): Promise<void> {
   const common = {
     mtime: stats.mtime,
@@ -195,7 +219,8 @@ async function addEntry(
   if (stats.isDirectory()) {
     zip.addEmptyDirectory(name, common);
   } else if (stats.isSymbolicLink()) {
-    const target = await linkTargetFor(absPath, await readlink(absPath));
+    const linkPath = await readlink(absPath);
+    const target = linkTargetFor ? await linkTargetFor(absPath, linkPath) : linkPath;
     zip.addBuffer(Buffer.from(target), name, {...common, compress: false});
   } else if (stats.isFile()) {
     // Lazy, so only one file is open at a time (yazl API is callback-based)
@@ -220,8 +245,7 @@ async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: Z
   // The root is followed if it is a symlink, while the entries below it are not
   if (!(await stat(resolved)).isDirectory()) {
     // The link is stored at the archive root, away from its own folder, so its target is kept
-    const keepTarget = async (_absPath: string, linkPath: string) => linkPath;
-    await addEntry(zip, output, resolved, path.basename(resolved), await lstat(resolved), level, keepTarget);
+    await addEntry(zip, output, resolved, path.basename(resolved), await lstat(resolved), level);
     zip.end();
     return;
   }

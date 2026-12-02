@@ -1139,6 +1139,18 @@ describe('#zip', function () {
       return entries;
     }
 
+    async function writtenZip(name: string, srcDir = src): Promise<string> {
+      const zipPath = path.resolve(tmpRoot, `${name}.zip`);
+      await fs.writeFile(zipPath, await zip.toInMemoryZip(srcDir));
+      return zipPath;
+    }
+
+    async function roundTrip(name: string, linkRel: string, srcDir = src): Promise<string> {
+      const outDir = path.resolve(tmpRoot, `${name}-out`);
+      await zip.extractAllTo(await writtenZip(name, srcDir), outDir);
+      return path.resolve(outDir, linkRel);
+    }
+
     beforeEach(async function () {
       src = path.resolve(tmpRoot, 'src');
       await fs.mkdirp(path.resolve(src, 'a', 'b'));
@@ -1205,10 +1217,7 @@ describe('#zip', function () {
 
     it('should store an absolute symlink relative to the link', {skip: isWindows()}, async function () {
       await fs.symlink(path.resolve(src, 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'abs-link'));
-      const dstPath = path.resolve(tmpRoot, 'abs-link.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'abs-out'));
-      assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'abs-out', 'a', 'abs-link')), 'b/c.txt');
+      assert.strictEqual(await fs.readlink(await roundTrip('abs-link', 'a/abs-link')), 'b/c.txt');
     });
 
     it(
@@ -1216,10 +1225,7 @@ describe('#zip', function () {
       {skip: isWindows()},
       async function () {
         await fs.symlink(path.resolve(src, 'a', 'missing', 'd.txt'), path.resolve(src, 'a', 'dangling'));
-        const dstPath = path.resolve(tmpRoot, 'dangling.zip');
-        await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-        await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'dangling-out'));
-        assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'dangling-out', 'a', 'dangling')), 'missing/d.txt');
+        assert.strictEqual(await fs.readlink(await roundTrip('dangling', 'a/dangling')), 'missing/d.txt');
       },
     );
 
@@ -1230,10 +1236,7 @@ describe('#zip', function () {
       await fs.writeFile(path.resolve(src, 'other', 'target.txt'), 'lexical');
       await fs.symlink('../real/nested', path.resolve(src, 'other', 'via'));
       await fs.symlink('via/../target.txt', path.resolve(src, 'other', 'link'));
-      const dstPath = path.resolve(tmpRoot, 'rel-link.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'rel-out'));
-      const extracted = path.resolve(tmpRoot, 'rel-out', 'other', 'link');
+      const extracted = await roundTrip('rel-link', 'other/link');
       assert.strictEqual(await fs.readlink(extracted), 'via/../target.txt');
       assert.strictEqual(await fs.readFile(extracted, 'utf8'), 'through-link');
     });
@@ -1245,13 +1248,30 @@ describe('#zip', function () {
       await fs.writeFile(path.resolve(src, 'other', 'target.txt'), 'lexical');
       await fs.symlink('../real/nested', path.resolve(src, 'other', 'via'));
       await fs.symlink(`${path.resolve(src, 'other')}/via/../target.txt`, path.resolve(src, 'other', 'abs-via'));
-      const dstPath = path.resolve(tmpRoot, 'abs-via.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'abs-via-out'));
-      const extracted = path.resolve(tmpRoot, 'abs-via-out', 'other', 'abs-via');
+      const extracted = await roundTrip('abs-via', 'other/abs-via');
       assert.strictEqual(await fs.readlink(extracted), 'via/../target.txt');
       assert.strictEqual(await fs.readFile(extracted, 'utf8'), 'through-link');
     });
+
+    it(
+      'should keep an absolute symlink that climbs out through a shorter link',
+      {skip: isWindows()},
+      async function () {
+        await fs.mkdirp(path.resolve(src, 'a', 'b', 'c'));
+        await fs.mkdirp(path.resolve(src, 'd'));
+        await fs.symlink(path.resolve(src, 'd'), path.resolve(src, 'a', 'b', 'c', 'deep'));
+        const target = [path.resolve(src, 'a', 'b', 'c'), 'deep', '..', '..', '..', 'x.txt'].join(path.sep);
+        await fs.symlink(target, path.resolve(src, 'a', 'b', 'c', 'climb'));
+        await assert.rejects(
+          zip.extractAllTo(await writtenZip('climb'), path.resolve(tmpRoot, 'climb-out')),
+          (err: unknown) => {
+            assert.ok(err instanceof Error);
+            assert.ok(err.message.includes(`Out of bound symlink target "${target}"`));
+            return true;
+          },
+        );
+      },
+    );
 
     it('should keep an absolute symlink that steps out through another link', {skip: isWindows()}, async function () {
       await fs.mkdirp(path.resolve(src, 'real', 'nested'));
@@ -1261,13 +1281,14 @@ describe('#zip', function () {
       await fs.writeFile(outside, 'out');
       const target = [path.resolve(src, 'other'), 'via', '..', '..', '..', 'outside.txt'].join(path.sep);
       await fs.symlink(target, path.resolve(src, 'other', 'abs-escape'));
-      const dstPath = path.resolve(tmpRoot, 'abs-escape.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      await assert.rejects(zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'abs-escape-out')), (err: unknown) => {
-        assert.ok(err instanceof Error);
-        assert.ok(err.message.includes(`Out of bound symlink target "${target}"`));
-        return true;
-      });
+      await assert.rejects(
+        zip.extractAllTo(await writtenZip('abs-escape'), path.resolve(tmpRoot, 'abs-escape-out')),
+        (err: unknown) => {
+          assert.ok(err instanceof Error);
+          assert.ok(err.message.includes(`Out of bound symlink target "${target}"`));
+          return true;
+        },
+      );
     });
 
     it('should apply a parent segment that appears before the source', {skip: isWindows()}, async function () {
@@ -1283,10 +1304,7 @@ describe('#zip', function () {
         'c.txt',
       ].join(path.sep);
       await fs.symlink(target, path.resolve(src, 'a', 'up-link'));
-      const dstPath = path.resolve(tmpRoot, 'up-link.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'up-out'));
-      assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'up-out', 'a', 'up-link')), 'b/c.txt');
+      assert.strictEqual(await fs.readlink(await roundTrip('up-link', 'a/up-link')), 'b/c.txt');
     });
 
     it('should keep an absolute symlink that steps out of the source', {skip: isWindows()}, async function () {
@@ -1294,22 +1312,20 @@ describe('#zip', function () {
       await fs.writeFile(outside, 'out');
       const target = [path.dirname(src), path.basename(src), '..', 'outside.txt'].join(path.sep);
       await fs.symlink(target, path.resolve(src, 'step-out'));
-      const dstPath = path.resolve(tmpRoot, 'step-out.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      await assert.rejects(zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'step-out-dir')), (err: unknown) => {
-        assert.ok(err instanceof Error);
-        assert.ok(err.message.includes(`Out of bound symlink target "${target}"`));
-        return true;
-      });
+      await assert.rejects(
+        zip.extractAllTo(await writtenZip('step-out'), path.resolve(tmpRoot, 'step-out-dir')),
+        (err: unknown) => {
+          assert.ok(err instanceof Error);
+          assert.ok(err.message.includes(`Out of bound symlink target "${target}"`));
+          return true;
+        },
+      );
     });
 
     it('should apply a parent segment that leaves the source and comes back', {skip: isWindows()}, async function () {
       const target = [src, '..', path.basename(src), 'a', 'b', 'c.txt'].join(path.sep);
       await fs.symlink(target, path.resolve(src, 'a', 'reenter'));
-      const dstPath = path.resolve(tmpRoot, 'reenter.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'reenter-out'));
-      assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'reenter-out', 'a', 'reenter')), 'b/c.txt');
+      assert.strictEqual(await fs.readlink(await roundTrip('reenter', 'a/reenter')), 'b/c.txt');
     });
 
     it('should follow an alias chain into the source', {skip: isWindows()}, async function () {
@@ -1318,29 +1334,21 @@ describe('#zip', function () {
       await fs.symlink(src, path.resolve(aliases, 'src'));
       await fs.symlink(aliases, path.resolve(tmpRoot, 'alias'));
       await fs.symlink(path.resolve(tmpRoot, 'alias', 'src', 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'chain-link'));
-      const dstPath = path.resolve(tmpRoot, 'chain.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'chain-out'));
-      assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'chain-out', 'a', 'chain-link')), 'b/c.txt');
+      assert.strictEqual(await fs.readlink(await roundTrip('chain', 'a/chain-link')), 'b/c.txt');
     });
 
     it('should keep a trailing dot on an absolute symlink to a file', {skip: isWindows()}, async function () {
       const target = `${path.resolve(src, 'a', 'b', 'c.txt')}${path.sep}.`;
       await fs.symlink(target, path.resolve(src, 'a', 'dot-link'));
-      const dstPath = path.resolve(tmpRoot, 'dot.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'dot-out'));
-      const extracted = path.resolve(tmpRoot, 'dot-out', 'a', 'dot-link');
+      const extracted = await roundTrip('dot', 'a/dot-link');
       assert.strictEqual(await fs.readlink(extracted), 'b/c.txt/.');
       await assert.rejects(fs.readFile(extracted), {code: 'ENOTDIR'});
     });
 
     it('should keep an absolute symlink that points outside the tree', {skip: isWindows()}, async function () {
       await fs.symlink('/etc/passwd', path.resolve(src, 'escape'));
-      const dstPath = path.resolve(tmpRoot, 'escape.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
       await assert.rejects(
-        zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'escape-out')),
+        zip.extractAllTo(await writtenZip('escape'), path.resolve(tmpRoot, 'escape-out')),
         /Out of bound symlink target "\/etc\/passwd"/,
       );
     });
@@ -1352,10 +1360,7 @@ describe('#zip', function () {
         const alias = path.resolve(tmpRoot, 'alias');
         await fs.symlink(src, alias);
         await fs.symlink(path.join(alias, 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'alias-link'));
-        const dstPath = path.resolve(tmpRoot, 'alias-link.zip');
-        await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-        await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'alias-link-out'));
-        assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'alias-link-out', 'a', 'alias-link')), 'b/c.txt');
+        assert.strictEqual(await fs.readlink(await roundTrip('alias-link', 'a/alias-link')), 'b/c.txt');
       },
     );
 
@@ -1366,29 +1371,21 @@ describe('#zip', function () {
         const alias = path.resolve(tmpRoot, 'src-alias');
         await fs.symlink(src, alias);
         await fs.symlink(path.join(alias, 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'alias-link'));
-        const dstPath = path.resolve(tmpRoot, 'src-alias.zip');
-        await fs.writeFile(dstPath, await zip.toInMemoryZip(alias));
-        await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'src-alias-out'));
-        assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'src-alias-out', 'a', 'alias-link')), 'b/c.txt');
+        assert.strictEqual(await fs.readlink(await roundTrip('src-alias', 'a/alias-link', alias)), 'b/c.txt');
       },
     );
 
     it('should keep a trailing slash on an absolute directory link', {skip: isWindows()}, async function () {
       await fs.symlink(`${path.resolve(src, 'empty')}/`, path.resolve(src, 'dir-link'));
-      const dstPath = path.resolve(tmpRoot, 'dir-link.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'dir-link-out'));
-      assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'dir-link-out', 'dir-link')), 'empty/');
+      assert.strictEqual(await fs.readlink(await roundTrip('dir-link', 'dir-link')), 'empty/');
     });
 
     it('should keep the absolute target of a symlink stored on its own', {skip: isWindows()}, async function () {
       const target = path.resolve(src, 'a', 'b', 'c.txt');
       const lone = path.resolve(tmpRoot, 'lone');
       await fs.symlink(target, lone);
-      const dstPath = path.resolve(tmpRoot, 'lone.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(lone));
       await assert.rejects(
-        zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'lone-out')),
+        zip.extractAllTo(await writtenZip('lone', lone), path.resolve(tmpRoot, 'lone-out')),
         new RegExp(`Out of bound symlink target "${util.escapeRegExp(target)}"`),
       );
     });
@@ -1396,9 +1393,7 @@ describe('#zip', function () {
     it('should archive an absolute symlink whose target cannot be looked up', {skip: isWindows()}, async function () {
       await fs.writeFile(path.resolve(tmpRoot, 'plain.txt'), 'p');
       await fs.symlink(path.resolve(tmpRoot, 'plain.txt', 'x'), path.resolve(src, 'through-file'));
-      const dstPath = path.resolve(tmpRoot, 'through-file.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(src));
-      assert.strictEqual((await listEntries(dstPath))['through-file'] & 0o170000, 0o120000);
+      assert.strictEqual((await listEntries(await writtenZip('through-file')))['through-file'] & 0o170000, 0o120000);
     });
 
     it('toArchive should match folder entries with folder globs and skip the destination archive', async function () {
@@ -1410,9 +1405,7 @@ describe('#zip', function () {
     it('should follow a symlinked source folder', {skip: isWindows()}, async function () {
       const link = path.resolve(tmpRoot, 'src-link');
       await fs.symlink(src, link);
-      const dstPath = path.resolve(tmpRoot, 'linked.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(link));
-      assert.ok('a/b/c.txt' in (await listEntries(dstPath)));
+      assert.ok('a/b/c.txt' in (await listEntries(await writtenZip('linked', link))));
     });
 
     it('should archive files dated before the Unix epoch', async function () {

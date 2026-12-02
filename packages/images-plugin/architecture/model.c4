@@ -15,7 +15,7 @@ model {
       metadata { paths 'lib/finder.ts' }
     }
     image-element = component 'image-element.ts' {
-      description 'The image element: its rect, tapping and staleness handling.'
+      description 'The image element: its size, position and click handling.'
       metadata { paths 'lib/image-element.ts' }
     }
     index = component 'index.ts' {

@@ -48,7 +48,7 @@ export class FakeDriver<Thing extends IpcData = null> extends BaseDriver<FakeDri
   /** Next numeric id for new elements; keys in elMap are stringified. */
   maxElId: number;
   /** Map of element id (string) to FakeElement for this session. */
-  elMap: Record<string, FakeElement>;
+  elMap: Record<string, FakeElement<FakeApp>>;
   /** Current document URL; set by bidiNavigate, returned by getUrl. */
   url: string = '';
 

@@ -22,7 +22,7 @@ export class FakeApp {
   activeDom: XMLDocument | null;
   activeWebview: FakeWebView | null;
   activeFrame: XMLDocument | null;
-  activeAlert: FakeElement | null;
+  activeAlert: FakeElement<FakeApp> | null;
   rawXml: string;
   currentOrientation: Orientation;
   actionLog: ActionSequence[][];

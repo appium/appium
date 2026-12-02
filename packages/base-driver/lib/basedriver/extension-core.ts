@@ -31,6 +31,15 @@ export class ExtensionCore {
     this.eventEmitter = new EventEmitter();
   }
 
+  /**
+   * Names of the BiDi events that this extension emits (e.g. `appium:foo.bar`). Override to declare them.
+   * Appium uses it to handle the subscriptions to these events itself when the BiDi connection of the
+   * session is proxied to an upstream BiDi server.
+   */
+  get bidiEventNames(): readonly string[] {
+    return [];
+  }
+
   get log(): AppiumLogger {
     if (!this._log) {
       this.updateLogPrefix(this._logPrefix ?? generateDriverLogPrefix(this));

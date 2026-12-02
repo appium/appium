@@ -6,6 +6,12 @@ import type {InitialOpts} from '@appium/types';
 import {BaseDriver} from '../../../lib/index.js';
 
 describe('ExtensionCore', function () {
+  describe('bidiEventNames', function () {
+    it('should declare no events by default', function () {
+      assert.deepEqual(new BaseDriver().bidiEventNames, []);
+    });
+  });
+
   describe('executeBidiCommand', function () {
     let driver: BaseDriver<any, any, any, any, any>;
 

@@ -143,6 +143,10 @@ export class FakeDriver<Thing extends IpcData = null> extends BaseDriver<FakeDri
     return this._bidiProxyUrl;
   }
 
+  override get bidiEventNames(): readonly string[] {
+    return ['appium:clock.currentTime'];
+  }
+
   static fakeRoute(_req: Request, res: Response): void {
     res.send(JSON.stringify({fakedriver: 'fakeResponse'}));
   }

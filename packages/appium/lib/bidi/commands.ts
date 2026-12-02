@@ -27,6 +27,7 @@ import {
   serializeBiDiEvent,
   trackBiDiEvent,
 } from './flow-control.js';
+import {ForwardedSubscriptions} from './forwarded-subscriptions.js';
 import {BidiUpstreamChannel} from './upstream.js';
 
 type ExtensionPlugin = Plugin & ExtensionCore;
@@ -55,6 +56,8 @@ const RESERVED_CLOSE_CODES: readonly number[] = [
 ];
 const BIDI_EVENTS_MAP: WeakMap<AnyDriver, Record<string, number>> = new WeakMap();
 const BIDI_CONNECTION_CLEANUPS: WeakMap<WebSocket, () => void> = new WeakMap();
+// the session removes all its subscriptions itself, so these connections need no cleanup of their own
+const SESSION_CLOSED_SOCKETS: WeakSet<WebSocket> = new WeakSet();
 const MAX_LOGGED_DATA_LENGTH = 300;
 
 /**
@@ -205,6 +208,7 @@ export function cleanupBidiSockets(this: AppiumDriver, sessionId: string): void 
   try {
     this.log.debug(`Closing bidi socket(s) associated with session ${sessionId}`);
     for (const ws of this.bidiSockets[sessionId]) {
+      SESSION_CLOSED_SOCKETS.add(ws);
       BIDI_CONNECTION_CLEANUPS.get(ws)?.();
       ws.close(WebSocketCloseCode.GOING_AWAY);
     }
@@ -305,13 +309,12 @@ function initBidiSocket(this: AppiumDriver, ws: WebSocket, req: IncomingMessage)
       }
       this.log.info(
         `Bidi connection for ${driverName} will be proxied to ${bidiProxyUrl}. ` +
-          `Plugins will not handle bidi commands`,
+          `Plugins will only handle the events and the subscriptions of Appium itself`,
       );
       proxyClient = new WebSocket(bidiProxyUrl);
       this.bidiProxyClients[sessionId] = proxyClient;
-    } else {
-      bidiHandlerPlugins.push(...(this.pluginsForSession(sessionId) as ExtensionPlugin[]));
     }
+    bidiHandlerPlugins.push(...(this.pluginsForSession(sessionId) as ExtensionPlugin[]));
   } else {
     this.log.info('Bidi websocket connection made to main server');
     // no need to store the socket connection if it's to the main server since it will just
@@ -359,8 +362,6 @@ function initBidiSocket(this: AppiumDriver, ws: WebSocket, req: IncomingMessage)
  * @param proxyClient - the websocket connection to/from the
  * upstream socket (the one we're proxying to/from)
  * @param ws - the websocket connection to/from the client
- * @param send - a method used to send data to the
- * client
  */
 function initBidiProxyHandlers(this: AnyDriver, proxyClient: WebSocket, ws: WebSocket): void {
   // Set up handlers for events that might come from the upstream bidi socket connection if
@@ -415,6 +416,15 @@ function initBidiSocketHandlers(
   logSocketErr: LogSocketError,
 ): void {
   const driverLog = bidiHandlerDriver.log;
+  const subscriptions = upstream
+    ? new ForwardedSubscriptions(
+        upstream,
+        (command) => this.onBidiMessage(Buffer.from(JSON.stringify(command)), bidiHandlerDriver, bidiHandlerPlugins),
+        send,
+        () => [bidiHandlerDriver as ExtensionCore, ...bidiHandlerPlugins],
+        driverLog,
+      )
+    : null;
   // Can't do much with random errors on the connection other than log them
   ws.on('error', logSocketErr);
 
@@ -427,11 +437,14 @@ function initBidiSocketHandlers(
   // First is incoming messages from the client
   ws.on('message', async (data: Buffer) => {
     try {
-      if (upstream) {
-        // if we're meant to proxy to an upstream bidi socket, just do that
-        // TODO trying to determine how this proxying behaviour would interface with plugins is too
-        // complex for now, so just ignore plugins in this case
-        await upstream.forward(data);
+      if (upstream && subscriptions) {
+        // Only the subscriptions to the events of Appium itself are handled here, the rest goes upstream as is
+        const handle = subscriptions.plan(data);
+        if (handle) {
+          await runWithCommandTimeout(bidiHandlerDriver as ExternalDriver, handle);
+        } else {
+          await upstream.forward(data);
+        }
       } else {
         const res = await this.onBidiMessage(data, bidiHandlerDriver, bidiHandlerPlugins);
         await send(JSON.stringify(res));
@@ -444,6 +457,9 @@ function initBidiSocketHandlers(
   // Next consider if the client closes the socket connection on us
   ws.on('close', (code, reason) => {
     upstream?.releaseClientCommands();
+    if (subscriptions && !SESSION_CLOSED_SOCKETS.has(ws)) {
+      void subscriptions.dispose();
+    }
     // Not sure if we need to do anything here if the client closes the websocket connection.
     // Probably if a session was started via the socket, and the socket closes, we should end the
     // associated session to free up resources. But otherwise, for sockets attached to existing

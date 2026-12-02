@@ -83,6 +83,10 @@ export interface Core<C extends Constraints, Settings extends StringRecord = Str
   queueExemptCommands: ReadonlySet<string>;
   eventHistory: EventHistory;
   bidiEventSubs: Record<string, string[]>;
+  /**
+   * Names of the BiDi events that this driver emits itself, see `ExtensionCore.bidiEventNames`
+   */
+  readonly bidiEventNames?: readonly string[];
   updateBidiCommands(cmds: BidiModuleMap): void;
   onUnexpectedShutdown(handler: () => any): void;
   /**

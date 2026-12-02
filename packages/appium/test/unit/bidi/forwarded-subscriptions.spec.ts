@@ -1,0 +1,528 @@
+import assert from 'node:assert/strict';
+import type {IncomingMessage} from 'node:http';
+import {afterEach, describe, it} from 'node:test';
+
+import {BaseDriver} from '@appium/base-driver';
+import {BasePlugin} from '@appium/base-plugin';
+import sinon from 'sinon';
+import {type RawData, WebSocket, WebSocketServer} from 'ws';
+
+import type {AppiumDriver} from '../../../lib/appium.js';
+import {cleanupBidiSockets, onBidiConnection, onBidiMessage} from '../../../lib/bidi/commands.js';
+
+const SESSION_ID = 'forwarded-session';
+const CLOCK = 'appium:clock.currentTime';
+const PLUGIN_EVENT = 'appium:fake.pluginThingRetrieved';
+const NETWORK = 'network.beforeRequestSent';
+const UPSTREAM_EVENTS = new Set([NETWORK, 'log.entryAdded', 'goog:cdp.Network.requestWillBeSent']);
+const UPSTREAM_MODULES = new Set(['network', 'log', 'goog:cdp']);
+
+type Message = Record<string, any>;
+
+class ForwardedDriver extends BaseDriver<any> {
+  constructor(private readonly url: string) {
+    super();
+  }
+  override get bidiProxyUrl(): string {
+    return this.url;
+  }
+  override get bidiEventNames(): readonly string[] {
+    return [CLOCK];
+  }
+}
+
+class EventPlugin extends BasePlugin {
+  override get bidiEventNames(): readonly string[] {
+    return [PLUGIN_EVENT];
+  }
+}
+
+/** Mimics the BiDi server of Chromedriver: unknown events and subscription ids are rejected */
+class FakeUpstream {
+  readonly frames: string[] = [];
+  readonly subscriptions = new Map<string, string[]>();
+  /** Delay the answers to `session.subscribe` until released */
+  holdSubscribe: Promise<void> | null = null;
+  /** Frames sent right after the success response of `session.subscribe` */
+  afterSubscribe: Message[] = [];
+  private counter = 0;
+  private sockets = new Set<WebSocket>();
+
+  private constructor(readonly server: WebSocketServer) {
+    server.on('connection', (socket) => {
+      this.sockets.add(socket);
+      socket.on('message', (data: RawData) => void this.onFrame(socket, data));
+    });
+  }
+
+  static async create(): Promise<FakeUpstream> {
+    const server = new WebSocketServer({port: 0, host: '127.0.0.1'});
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    return new FakeUpstream(server);
+  }
+
+  get url(): string {
+    return `ws://127.0.0.1:${(this.server.address() as {port: number}).port}`;
+  }
+
+  get methods(): string[] {
+    return this.frames.map((f) => JSON.parse(f).method);
+  }
+
+  /** Send an event to the connections, like the real server does only if the event is subscribed */
+  emit(method: string, params: object = {}): void {
+    const names = [method, method.split('.')[0]];
+    if (![...this.subscriptions.values()].some((events) => events.some((e) => names.includes(e)))) {
+      return;
+    }
+    for (const socket of this.sockets) {
+      socket.send(JSON.stringify({type: 'event', method, params}));
+    }
+  }
+
+  async close(): Promise<void> {
+    this.sockets.forEach((socket) => socket.terminate());
+    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+  }
+
+  private async onFrame(socket: WebSocket, data: RawData): Promise<void> {
+    const text = data.toString();
+    this.frames.push(text);
+    let command: Message;
+    try {
+      command = JSON.parse(text);
+    } catch {
+      return;
+    }
+    const {id, method, params} = command;
+    const error = (message: string) =>
+      socket.send(JSON.stringify({type: 'error', id, error: 'invalid argument', message}));
+    if (method === 'session.subscribe') {
+      await this.holdSubscribe;
+      const events = params?.events;
+      if (!Array.isArray(events)) {
+        return error('events must be an array');
+      }
+      const unknown = events.find((e: string) => !UPSTREAM_EVENTS.has(e) && !UPSTREAM_MODULES.has(e));
+      if (unknown) {
+        return error(`unknown event ${unknown}`);
+      }
+      const subscription = `upstream-${++this.counter}`;
+      this.subscriptions.set(subscription, events);
+      socket.send(JSON.stringify({type: 'success', id, result: {subscription}}));
+      this.afterSubscribe.forEach((frame) => socket.send(JSON.stringify(frame)));
+    } else if (method === 'session.unsubscribe' && params?.subscriptions) {
+      const unknown = params.subscriptions.find((s: string) => !this.subscriptions.has(s));
+      if (unknown) {
+        return error(`no such subscription ${unknown}`);
+      }
+      params.subscriptions.forEach((s: string) => this.subscriptions.delete(s));
+      socket.send(JSON.stringify({type: 'success', id, result: {}}));
+    } else {
+      socket.send(JSON.stringify({type: 'success', id, result: {echo: method}}));
+    }
+  }
+}
+
+class Client {
+  readonly messages: Message[] = [];
+  private nextId = 1;
+
+  private constructor(readonly ws: WebSocket) {
+    ws.on('message', (data: RawData) => this.messages.push(JSON.parse(data.toString())));
+  }
+
+  static async connect(port: number): Promise<Client> {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/bidi/${SESSION_ID}`);
+    await new Promise<void>((resolve, reject) => {
+      ws.once('open', resolve);
+      ws.once('error', reject);
+    });
+    return new Client(ws);
+  }
+
+  get events(): Message[] {
+    return this.messages.filter((m) => m.type === 'event');
+  }
+
+  /** Send a command and wait for the response with its id */
+  async request(method: string, params: object = {}): Promise<Message> {
+    const id = this.nextId++;
+    this.sendRaw(JSON.stringify({id, method, params}));
+    return await until(() => this.messages.find((m) => m.id === id));
+  }
+
+  sendRaw(data: string): void {
+    this.ws.send(data);
+  }
+
+  async subscribe(events: string[], extra: object = {}): Promise<Message> {
+    return await this.request('session.subscribe', {events, ...extra});
+  }
+}
+
+async function until<T>(probe: () => T | undefined | false, timeoutMs = 3000): Promise<T> {
+  const start = Date.now();
+  for (;;) {
+    const value = probe();
+    if (value) {
+      return value;
+    }
+    if (Date.now() - start > timeoutMs) {
+      throw new Error('Timed out waiting for the condition');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+const settle = async () => await new Promise((resolve) => setTimeout(resolve, 50));
+
+describe('forwarded connections', function () {
+  const cleanups: (() => Promise<void> | void)[] = [];
+
+  afterEach(async function () {
+    for (const cleanup of cleanups.splice(0).reverse()) {
+      await cleanup();
+    }
+  });
+
+  async function setup() {
+    const upstream = await FakeUpstream.create();
+    const driver = new ForwardedDriver(upstream.url);
+    driver.sessionId = SESSION_ID;
+    const plugin = new EventPlugin('event-plugin');
+    const onBidiMessageSpy = sinon.spy(onBidiMessage);
+    const silent = {debug() {}, info() {}, warn() {}, error() {}};
+    const appium = {
+      log: silent,
+      args: {},
+      sessions: {[SESSION_ID]: driver},
+      bidiSockets: {} as Record<string, WebSocket[]>,
+      bidiProxyClients: {} as Record<string, WebSocket>,
+      pluginsForSession: () => [plugin],
+      onBidiMessage: onBidiMessageSpy,
+    };
+    const appiumServer = new WebSocketServer({port: 0, host: '127.0.0.1'});
+    await new Promise<void>((resolve) => appiumServer.once('listening', resolve));
+    appiumServer.on('connection', (ws, req) =>
+      onBidiConnection.call(appium as unknown as AppiumDriver, ws, req as IncomingMessage),
+    );
+    const clients: Client[] = [];
+    cleanups.push(async () => {
+      clients.forEach((client) => client.ws.terminate());
+      await driver.clearNewCommandTimeout();
+      await upstream.close();
+      await new Promise<void>((resolve) => appiumServer.close(() => resolve()));
+    });
+    const port = (appiumServer.address() as {port: number}).port;
+    return {
+      upstream,
+      driver,
+      plugin,
+      appium,
+      onBidiMessageSpy,
+      async connect(): Promise<Client> {
+        const client = await Client.connect(port);
+        clients.push(client);
+        return client;
+      },
+      emitClock: () => driver.eventEmitter.emit('bidiEvent', {method: CLOCK, params: {time: 1}}),
+    };
+  }
+
+  const subscriptionIdOf = (response: Message): string => response.result.subscription;
+
+  describe('subscribe', function () {
+    it('should forward a subscription to upstream events untouched', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      const frame = `{"id": 5,  "method":"session.subscribe","params":{"events":["${NETWORK}"]}}`;
+      client.sendRaw(frame);
+      const response = await until(() => client.messages.find((m) => m.id === 5));
+
+      assert.equal(response.type, 'success');
+      assert.deepEqual(upstream.frames, [frame]);
+      assert.match(subscriptionIdOf(response), /^upstream-/);
+    });
+
+    it('should forward the commands that cannot be handled as they are', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      const frames = [
+        '{"id":1,"method":"session.subscribe","params":{"events":"nope"}}',
+        '{"id":"x","method":"session.subscribe","params":{"events":["appium:clock.currentTime"]}}',
+        '{"id":3,"method":"session.subscribe","params":{"events":[1]}}',
+        '{"id":4,"method":"session.subscribe","params":{"events":[]}}',
+        'not json but mentions session.subscribe',
+      ];
+      frames.forEach((frame) => client.sendRaw(frame));
+      await until(() => upstream.frames.length === frames.length);
+
+      assert.deepEqual(upstream.frames, frames);
+    });
+
+    it('should handle a subscription to the events of Appium locally', async function () {
+      const {upstream, emitClock, connect} = await setup();
+      const client = await connect();
+      const response = await client.subscribe([CLOCK]);
+
+      assert.equal(response.type, 'success');
+      assert.deepEqual(upstream.frames, []);
+      emitClock();
+      assert.equal((await until(() => client.events[0])).method, CLOCK);
+    });
+
+    it('should split the events between the local and the upstream handling', async function () {
+      const {upstream, emitClock, connect} = await setup();
+      const client = await connect();
+      const response = await client.subscribe([CLOCK, NETWORK]);
+
+      assert.equal(response.type, 'success');
+      assert.deepEqual(
+        upstream.frames.map((f) => JSON.parse(f).params),
+        [{events: [NETWORK]}],
+      );
+      emitClock();
+      upstream.emit(NETWORK);
+      await until(() => client.events.length === 2);
+      assert.deepEqual(
+        client.events.map((e) => e.method).sort((a, b) => a.localeCompare(b)),
+        [CLOCK, NETWORK].sort((a, b) => a.localeCompare(b)),
+      );
+    });
+
+    for (const name of ['log.entryAdded', 'log']) {
+      it(`should handle ${name} on both sides`, async function () {
+        const {upstream, driver, connect} = await setup();
+        const client = await connect();
+        const response = await client.subscribe([name]);
+
+        assert.equal(response.type, 'success');
+        assert.deepEqual(
+          upstream.frames.map((f) => JSON.parse(f).params),
+          [{events: [name]}],
+        );
+        assert.deepEqual(Object.keys(driver.bidiEventSubs), [name]);
+        // the id of the local part is returned
+        assert.ok(!subscriptionIdOf(response).startsWith('upstream-'));
+        driver.eventEmitter.emit('bidiEvent', {method: 'log.entryAdded', params: {type: 'syslog'}, context: ''});
+        upstream.emit('log.entryAdded', {type: 'console'});
+        await until(() => client.events.length === 2);
+        assert.deepEqual(
+          client.events.map((e) => e.params.type).sort((a, b) => a.localeCompare(b)),
+          ['console', 'syslog'],
+        );
+      });
+    }
+
+    it('should deliver the events of plugins', async function () {
+      const {plugin, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([PLUGIN_EVENT]);
+      plugin.eventEmitter.emit('bidiEvent', {method: PLUGIN_EVENT, params: {}});
+
+      assert.equal((await until(() => client.events[0])).method, PLUGIN_EVENT);
+    });
+
+    it('should forward a subscription with user contexts to a shared event as it is', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const frame = '{"id":1,"method":"session.subscribe","params":{"events":["log.entryAdded"],"userContexts":["u"]}}';
+      client.sendRaw(frame);
+      await until(() => client.messages.length);
+
+      assert.deepEqual(upstream.frames, [frame]);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should not send anything upstream if the local part fails', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const response = await client.subscribe([CLOCK, NETWORK], {contexts: 'nope'});
+
+      assert.equal(response.type, 'error');
+      assert.equal(response.error, 'invalid argument');
+      assert.deepEqual(upstream.frames, []);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should roll the local part back if upstream rejects the subscription', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const response = await client.subscribe(['log.entryAdded', 'unknown.event']);
+
+      assert.equal(response.type, 'error');
+      assert.equal(response.error, 'invalid argument');
+      assert.match(response.message, /unknown event unknown.event/);
+      assert.deepEqual(upstream.methods, ['session.subscribe']);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should send the response before the events of the new subscription', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.afterSubscribe = [{type: 'event', method: 'log.entryAdded', params: {type: 'console'}}];
+      const response = await client.subscribe(['log.entryAdded']);
+      await until(() => client.events.length);
+
+      assert.ok(client.messages.indexOf(response) < client.messages.indexOf(client.events[0]));
+    });
+
+    it('should not block the other commands while a subscription is pending', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      let release!: () => void;
+      upstream.holdSubscribe = new Promise<void>((resolve) => (release = resolve));
+      const pending = client.subscribe(['log.entryAdded']);
+      const other = await client.request('browsingContext.getTree');
+
+      assert.deepEqual(other.result, {echo: 'browsingContext.getTree'});
+      release();
+      assert.equal((await pending).type, 'success');
+    });
+  });
+
+  describe('unsubscribe', function () {
+    it('should remove both parts of a merged subscription by its id', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const id = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      const response = await client.request('session.unsubscribe', {subscriptions: [id]});
+
+      assert.equal(response.type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(driver.bidiEventSubs, {});
+      driver.eventEmitter.emit('bidiEvent', {method: 'log.entryAdded', params: {}});
+      upstream.emit('log.entryAdded');
+      await settle();
+      assert.deepEqual(client.events, []);
+    });
+
+    it('should remove a local subscription by its id without involving upstream', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const id = subscriptionIdOf(await client.subscribe([CLOCK]));
+      const response = await client.request('session.unsubscribe', {subscriptions: [id]});
+
+      assert.equal(response.type, 'success');
+      assert.deepEqual(upstream.frames, []);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should forward the unsubscription of an upstream subscription untouched', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      const id = subscriptionIdOf(await client.subscribe([NETWORK]));
+      const frame = `{"id":9,"method":"session.unsubscribe","params":{"subscriptions":["${id}"]}}`;
+      client.sendRaw(frame);
+      const response = await until(() => client.messages.find((m) => m.id === 9));
+
+      assert.equal(response.type, 'success');
+      assert.equal(upstream.frames.at(-1), frame);
+    });
+
+    it('should handle the ids of both kinds in one command', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const merged = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      const remote = subscriptionIdOf(await client.subscribe([NETWORK]));
+      const response = await client.request('session.unsubscribe', {subscriptions: [merged, remote]});
+
+      assert.equal(response.type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should fail on an unknown id and keep the local subscription', async function () {
+      const {upstream, driver, emitClock, connect} = await setup();
+      const client = await connect();
+      const id = subscriptionIdOf(await client.subscribe([CLOCK]));
+      const response = await client.request('session.unsubscribe', {subscriptions: [id, 'unknown']});
+
+      assert.equal(response.type, 'error');
+      assert.match(response.message, /no such subscription unknown/);
+      assert.deepEqual(Object.keys(driver.bidiEventSubs), [CLOCK]);
+      emitClock();
+      assert.equal((await until(() => client.events[0])).method, CLOCK);
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should succeed if the upstream partner is gone already and remove the others', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const first = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      const second = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      // as if another connection of the session had removed it
+      upstream.subscriptions.delete([...upstream.subscriptions.keys()][0]);
+      const response = await client.request('session.unsubscribe', {subscriptions: [first, second]});
+
+      assert.equal(response.type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should remove both parts by the names of the events', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe(['log.entryAdded', CLOCK]);
+      const response = await client.request('session.unsubscribe', {events: ['log.entryAdded', CLOCK]});
+
+      assert.equal(response.type, 'success');
+      assert.deepEqual(upstream.frames.at(-1) && JSON.parse(upstream.frames.at(-1) as string).params, {
+        events: ['log.entryAdded'],
+      });
+      driver.eventEmitter.emit('bidiEvent', {method: CLOCK, params: {}});
+      await settle();
+      assert.deepEqual(client.events, []);
+    });
+
+    it('should forward the unsubscription by the names of upstream events untouched', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([NETWORK]);
+      const frame = `{"id":9,"method":"session.unsubscribe","params":{"events":["${NETWORK}"]}}`;
+      client.sendRaw(frame);
+      await until(() => client.messages.find((m) => m.id === 9));
+
+      assert.equal(upstream.frames.at(-1), frame);
+    });
+  });
+
+  describe('closing', function () {
+    it('should remove the local subscriptions of the closed connection only', async function () {
+      const {driver, connect} = await setup();
+      const closing = await connect();
+      const staying = await connect();
+      await closing.subscribe([CLOCK]);
+      await staying.subscribe(['log.entryAdded']);
+      closing.ws.close();
+
+      await until(() => !(CLOCK in driver.bidiEventSubs));
+      assert.deepEqual(Object.keys(driver.bidiEventSubs), ['log.entryAdded']);
+    });
+
+    it('should remove the local subscription that was being made when the connection closed', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      upstream.holdSubscribe = new Promise(() => {});
+      client.sendRaw(JSON.stringify({id: 1, method: 'session.subscribe', params: {events: ['log.entryAdded']}}));
+      await until(() => Object.keys(driver.bidiEventSubs).length);
+      client.ws.close();
+
+      await until(() => !Object.keys(driver.bidiEventSubs).length);
+    });
+
+    it('should leave the subscriptions to the session when it is deleted', async function () {
+      const {appium, driver, onBidiMessageSpy, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK]);
+      const callsBefore = onBidiMessageSpy.callCount;
+      cleanupBidiSockets.call(appium as unknown as AppiumDriver, SESSION_ID);
+      await until(() => client.ws.readyState === WebSocket.CLOSED);
+      await settle();
+
+      assert.equal(onBidiMessageSpy.callCount, callsBefore);
+      assert.deepEqual(Object.keys(driver.bidiEventSubs), [CLOCK]);
+    });
+  });
+});

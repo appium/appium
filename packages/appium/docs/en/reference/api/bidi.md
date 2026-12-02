@@ -88,3 +88,25 @@ error without removing any subscriptions. Subscription IDs are cleared when the 
 #### Response
 
 `{}`
+
+### Forwarded connections
+
+If the driver of a session proxies its BiDi connection to an upstream server (e.g., Chromedriver in
+a webview context), Appium forwards the commands and the events as they are. The one exception is
+the subscriptions to the events that Appium itself emits (e.g., `appium:mediaStream.started` or
+`log.entryAdded` of the device log): `session.subscribe` and `session.unsubscribe` are split
+between Appium and the upstream server, so both kinds of events arrive on the same connection.
+
+- A subscription that mixes both kinds of events returns a single subscription ID. Pass it to
+  `session.unsubscribe` on the connection that created it to remove both parts. If the upstream
+  server rejects the request, nothing is subscribed.
+- `log.entryAdded` and its module `log` are subscribed on both sides. The events differ in their
+  `params.type`, e.g. `syslog` for the device and `console` for the browser.
+- A subscription to a shared event with `contexts` is sent to both sides unchanged, so it fails if
+  one of them does not know the context. Appium contexts have names like `NATIVE_APP`, so use a
+  global subscription for these events.
+- The events of Appium cover the whole session, not only the connection that subscribed.
+- Appium events may arrive slightly before the response to the `session.subscribe` that enabled them.
+- Appium removes its part of the subscriptions made on a connection when the connection closes.
+- IDs that were returned on another connection, or by `session.subscribe` sent through a different
+  channel, are passed to the upstream server, which rejects them.

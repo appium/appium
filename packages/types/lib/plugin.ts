@@ -69,6 +69,10 @@ export interface Plugin {
    */
   cliArgs: Readonly<Record<string, any>>;
   /**
+   * Names of the BiDi events that this plugin emits itself, see `ExtensionCore.bidiEventNames`
+   */
+  readonly bidiEventNames?: readonly string[];
+  /**
    * Listener for unexpected server shutdown, which allows a plugin to do cleanup or take custom actions.
    */
   onUnexpectedShutdown?: (driver: ExternalDriver, cause: Error | string) => Promise<void>;

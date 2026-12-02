@@ -563,6 +563,23 @@ capability), and then to set an internal field to that value, so that it can be 
 bidiProxyUrl`. Once all this is in place, Appium will proxy BiDi commands from the client straight
 to the upstream connection.
 
+The only exceptions are the `session.subscribe` and `session.unsubscribe` commands for the BiDi
+events that your driver emits itself (e.g., `appium:mediaStream.started`). The upstream server does
+not know these events, so Appium handles the subscriptions to them on its own and sends the events
+to the client through the same connection. To tell Appium which events these are, override `get
+bidiEventNames` on your driver:
+
+```js
+get bidiEventNames() {
+  return ['appium:mediaStream.started', 'appium:mediaStream.ended'];
+}
+```
+
+Events whose module has the `appium:` prefix, and `log.entryAdded`, are recognized without a
+declaration. A name in a module defined by the WebDriver BiDi spec (e.g., `log.entryAdded`) is
+subscribed on both sides, any other declared name only in Appium. See [BiDi
+subscriptions on forwarded connections](../reference/api/bidi.md#forwarded-connections) for how this looks to the client.
+
 ### Understand server-assigned driver properties and security flags
 
 When your driver is running under the main Appium server, Appium assigns a small set of

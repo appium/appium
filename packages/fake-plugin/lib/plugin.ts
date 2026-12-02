@@ -32,6 +32,10 @@ export class FakePlugin extends BasePlugin {
     },
   };
 
+  override get bidiEventNames(): readonly string[] {
+    return ['appium:fake.pluginThingRetrieved'];
+  }
+
   static newBidiCommands: BidiModuleMap = {
     'appium:fake': {
       getPluginThing: {

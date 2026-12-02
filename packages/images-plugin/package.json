@@ -53,7 +53,7 @@
     "@appium/opencv": "6.0.1",
     "@appium/support": "8.0.2",
     "asyncbox": "7.1.0",
-    "lru-cache": "11.5.3",
+    "lru-cache": "11.5.4",
     "sharp": "0.35.5"
   },
   "devDependencies": {

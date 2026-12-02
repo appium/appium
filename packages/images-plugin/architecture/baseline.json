@@ -1,0 +1,56 @@
+{
+  "boundaries": [
+    {
+      "from": "lib/image-element.ts",
+      "to": "lib/finder.ts",
+      "reason": "ImageElement keeps a reference to the finder that created it (type only)"
+    },
+    {
+      "from": "lib/types.ts",
+      "to": "lib/constants.ts",
+      "reason": "the tap strategy types are derived from the constants (type only)"
+    },
+    {
+      "from": "lib/types.ts",
+      "to": "lib/finder.ts",
+      "reason": "ImageElementOpts refers to the ImageElementFinder type (type only)"
+    }
+  ],
+  "cycles": {
+    "runtime": [],
+    "typeOnly": [
+      {
+        "cycle": ["lib/compare.ts", "lib/constants.ts", "lib/types.ts", "lib/finder.ts"],
+        "reason": "closed by the type-only back-edges baselined as boundaries above"
+      },
+      {
+        "cycle": ["lib/compare.ts", "lib/types.ts", "lib/finder.ts"],
+        "reason": "closed by the type-only back-edges baselined as boundaries above"
+      },
+      {
+        "cycle": ["lib/constants.ts", "lib/types.ts"],
+        "reason": "closed by the type-only back-edges baselined as boundaries above"
+      },
+      {
+        "cycle": ["lib/constants.ts", "lib/types.ts", "lib/finder.ts"],
+        "reason": "closed by the type-only back-edges baselined as boundaries above"
+      },
+      {
+        "cycle": ["lib/constants.ts", "lib/types.ts", "lib/finder.ts", "lib/image-element.ts"],
+        "reason": "closed by the type-only back-edges baselined as boundaries above"
+      },
+      {
+        "cycle": ["lib/finder.ts", "lib/image-element.ts"],
+        "reason": "closed by the type-only back-edges baselined as boundaries above"
+      },
+      {
+        "cycle": ["lib/finder.ts", "lib/image-element.ts", "lib/types.ts"],
+        "reason": "closed by the type-only back-edges baselined as boundaries above"
+      },
+      {
+        "cycle": ["lib/finder.ts", "lib/types.ts"],
+        "reason": "closed by the type-only back-edges baselined as boundaries above"
+      }
+    ]
+  }
+}

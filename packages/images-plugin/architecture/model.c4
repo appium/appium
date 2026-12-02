@@ -1,0 +1,60 @@
+// Architecture of @appium/images-plugin.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  appium-images-plugin = container '@appium/images-plugin' {
+    compare = component 'compare.ts' {
+      description 'Image comparison: features, template and similarity modes.'
+      metadata { paths 'lib/compare.ts' }
+    }
+    constants = component 'constants.ts' {
+      description 'Strategy names, comparison modes and default image settings.'
+      metadata { paths 'lib/constants.ts' }
+    }
+    finder = component 'finder.ts' {
+      description 'Finds an image inside a screenshot and creates the matching image element.'
+      metadata { paths 'lib/finder.ts' }
+    }
+    image-element = component 'image-element.ts' {
+      description 'The image element: its rect, tapping and staleness handling.'
+      metadata { paths 'lib/image-element.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point of the plugin.'
+      metadata { paths 'lib/index.ts' }
+    }
+    logger = component 'logger.ts' {
+      description 'The plugin logger.'
+      metadata { paths 'lib/logger.ts' }
+    }
+    plugin = component 'plugin.ts' {
+      description 'The plugin class: routes element commands and find strategies to the finder and image elements.'
+      metadata { paths 'lib/plugin.ts' }
+    }
+    types = component 'types.ts' {
+      description 'Option, setting and result types shared by the other modules.'
+      metadata { paths 'lib/types.ts' }
+    }
+  }
+
+  appium-images-plugin.compare -> appium-images-plugin.constants
+  appium-images-plugin.compare -> appium-images-plugin.types
+  appium-images-plugin.constants -> appium-images-plugin.types
+  appium-images-plugin.finder -> appium-images-plugin.compare
+  appium-images-plugin.finder -> appium-images-plugin.constants
+  appium-images-plugin.finder -> appium-images-plugin.image-element
+  appium-images-plugin.finder -> appium-images-plugin.logger
+  appium-images-plugin.finder -> appium-images-plugin.types
+  appium-images-plugin.image-element -> appium-images-plugin.constants
+  appium-images-plugin.image-element -> appium-images-plugin.logger
+  appium-images-plugin.image-element -> appium-images-plugin.types
+  appium-images-plugin.index -> appium-images-plugin.compare
+  appium-images-plugin.index -> appium-images-plugin.constants
+  appium-images-plugin.index -> appium-images-plugin.finder
+  appium-images-plugin.index -> appium-images-plugin.image-element
+  appium-images-plugin.index -> appium-images-plugin.plugin
+  appium-images-plugin.index -> appium-images-plugin.types
+  appium-images-plugin.plugin -> appium-images-plugin.compare
+  appium-images-plugin.plugin -> appium-images-plugin.constants
+  appium-images-plugin.plugin -> appium-images-plugin.finder
+  appium-images-plugin.plugin -> appium-images-plugin.image-element
+}

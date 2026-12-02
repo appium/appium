@@ -15,5 +15,6 @@ export {
 } from './constants.js';
 export {ImageElementFinder} from './finder.js';
 export {ImageElement} from './image-element.js';
+export type {ImageElementOpts, ImageFinder} from './image-element.js';
 export {getImgElFromArgs, ImageElementPlugin} from './plugin.js';
 export type * from './types.js';

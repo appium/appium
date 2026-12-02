@@ -1,5 +1,6 @@
 import type {
   AppiumServer,
+  BidiEventMap,
   BidiModuleMap,
   ExecuteMethodMap,
   ExternalDriver,
@@ -32,9 +33,9 @@ export class FakePlugin extends BasePlugin {
     },
   };
 
-  override get bidiEventNames(): readonly string[] {
-    return ['appium:fake.pluginThingRetrieved'];
-  }
+  static newBidiEvents: BidiEventMap = {
+    'appium:fake': {pluginThingRetrieved: {}},
+  };
 
   static newBidiCommands: BidiModuleMap = {
     'appium:fake': {

@@ -45,19 +45,27 @@ describe('event-routing', function () {
   });
 
   describe('declaredEvents', function () {
-    it('should collect the names of all extensions', function () {
-      assert.deepEqual(declaredEvents([{bidiEventNames: ['a:b.c']}, {bidiEventNames: ['d:e.f', 'd:e.g']}]), [
-        'a:b.c',
-        'd:e.f',
-        'd:e.g',
-      ]);
+    it('should collect the names of the events of all extensions', function () {
+      class First {
+        static newBidiEvents = {'a:b': {c: {}}};
+      }
+      class Second {
+        static newBidiEvents = {'d:e': {f: {}, g: {params: {required: ['x']}}}, log: {entryAdded: {}}};
+      }
+      assert.deepEqual(declaredEvents([new First(), new Second()]), ['a:b.c', 'd:e.f', 'd:e.g', 'log.entryAdded']);
     });
 
     it('should ignore extensions without a valid declaration', function () {
-      assert.deepEqual(
-        declaredEvents([{}, {bidiEventNames: null}, {bidiEventNames: 'a:b.c'}, {bidiEventNames: ['a:b.c', 1, null]}]),
-        ['a:b.c'],
-      );
+      class Without {}
+      class NotAMap {
+        static newBidiEvents = 'a:b.c';
+      }
+      class BadModule {
+        static newBidiEvents = {'a:b': ['c'], 'd:e': null, 'f:g': {h: {}}};
+      }
+      assert.deepEqual(declaredEvents([new Without(), new NotAMap(), new BadModule(), {}, Object.create(null)]), [
+        'f:g.h',
+      ]);
     });
   });
 });

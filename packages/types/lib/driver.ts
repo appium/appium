@@ -2,7 +2,7 @@ import type {EventEmitter} from 'node:events';
 import type internal from 'node:stream';
 
 import type {Capabilities, DriverCaps, W3CCapabilities} from './capabilities.js';
-import type {BidiModuleMap, BiDiResultData, ExecuteMethodMap, MethodMap} from './command-maps.js';
+import type {BidiEventMap, BidiModuleMap, BiDiResultData, ExecuteMethodMap, MethodMap} from './command-maps.js';
 import type {
   DefaultCreateSessionResult,
   DefaultDeleteSessionResult,
@@ -83,10 +83,6 @@ export interface Core<C extends Constraints, Settings extends StringRecord = Str
   queueExemptCommands: ReadonlySet<string>;
   eventHistory: EventHistory;
   bidiEventSubs: Record<string, string[]>;
-  /**
-   * Names of the BiDi events that this driver emits itself, see `ExtensionCore.bidiEventNames`
-   */
-  readonly bidiEventNames?: readonly string[];
   updateBidiCommands(cmds: BidiModuleMap): void;
   onUnexpectedShutdown(handler: () => any): void;
   /**
@@ -354,6 +350,18 @@ export interface DriverStatic<T extends Driver> {
    * }
    */
   newBidiCommands?: BidiModuleMap;
+  /**
+   * The BiDi events that the driver emits itself. Appium uses their names to handle the subscriptions
+   * to them when the BiDi connection of the session is proxied to an upstream server. Events of the
+   * `appium:` module don't need to be listed. For example:
+   * @example
+   * static newBidiEvents = {
+   *   'appium:mediaStream': {
+   *     started: {params: {required: ['streamId']}},
+   *   },
+   * }
+   */
+  newBidiEvents?: BidiEventMap;
   executeMethodMap?: ExecuteMethodMap<T>;
 }
 

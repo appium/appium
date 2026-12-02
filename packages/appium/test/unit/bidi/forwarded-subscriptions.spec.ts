@@ -35,15 +35,11 @@ class ForwardedDriver extends BaseDriver<any> {
   override get bidiProxyUrl(): string {
     return this.url;
   }
-  override get bidiEventNames(): readonly string[] {
-    return [CLOCK, 'log.entryAdded'];
-  }
+  static newBidiEvents = {'appium:clock': {currentTime: {}}, log: {entryAdded: {}}};
 }
 
 class EventPlugin extends BasePlugin {
-  override get bidiEventNames(): readonly string[] {
-    return [PLUGIN_EVENT];
-  }
+  static newBidiEvents = {'appium:fake': {pluginThingRetrieved: {}}};
 }
 
 /** Mimics the BiDi server of Chromedriver: unknown events and subscription ids are rejected */

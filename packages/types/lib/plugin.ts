@@ -1,4 +1,4 @@
-import type {BidiModuleMap, ExecuteMethodMap, MethodMap} from './command-maps.js';
+import type {BidiEventMap, BidiModuleMap, ExecuteMethodMap, MethodMap} from './command-maps.js';
 import type {DriverCommand, ExternalDriver} from './driver.js';
 import type {UpdateServerCallback} from './server.js';
 import type {Class, StringRecord} from './util.js';
@@ -26,6 +26,8 @@ export interface PluginStatic<P extends Plugin> {
   newMethodMap?: MethodMap<P>;
   executeMethodMap?: ExecuteMethodMap<P>;
   newBidiCommands?: BidiModuleMap;
+  /** The BiDi events that the plugin emits itself, see `DriverStatic.newBidiEvents` */
+  newBidiEvents?: BidiEventMap;
 }
 
 /**
@@ -68,10 +70,6 @@ export interface Plugin {
    * CLI args for this plugin (if any are accepted and provided).
    */
   cliArgs: Readonly<Record<string, any>>;
-  /**
-   * Names of the BiDi events that this plugin emits itself, see `ExtensionCore.bidiEventNames`
-   */
-  readonly bidiEventNames?: readonly string[];
   /**
    * Listener for unexpected server shutdown, which allows a plugin to do cleanup or take custom actions.
    */

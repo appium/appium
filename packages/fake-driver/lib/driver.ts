@@ -1,6 +1,6 @@
 import type {Server as HttpServer} from 'node:http';
 
-import type {IIpcSubscription, InitialOpts, IpcData, IpcMessage} from '@appium/types';
+import type {BidiEventMap, IIpcSubscription, InitialOpts, IpcData, IpcMessage} from '@appium/types';
 import {BaseDriver, runWithCommandTimeout} from 'appium/driver.js';
 import {sleep} from 'asyncbox';
 import type {Express, Request, Response} from 'express';
@@ -26,6 +26,9 @@ export type ClockStatus = {running: boolean};
 /** Driver supporting a generic "fake thing" value (getFakeThing / setFakeThing). */
 export class FakeDriver<Thing extends IpcData = null> extends BaseDriver<FakeDriverConstraints> {
   static newBidiCommands = NEW_BIDI_COMMANDS;
+  static newBidiEvents = {
+    'appium:clock': {currentTime: {params: {required: ['time']}}},
+  } as const satisfies BidiEventMap;
   static newMethodMap = NEW_METHOD_MAP;
   static executeMethodMap = EXECUTE_METHOD_MAP;
 
@@ -141,10 +144,6 @@ export class FakeDriver<Thing extends IpcData = null> extends BaseDriver<FakeDri
 
   override get bidiProxyUrl(): string | null {
     return this._bidiProxyUrl;
-  }
-
-  override get bidiEventNames(): readonly string[] {
-    return ['appium:clock.currentTime'];
   }
 
   static fakeRoute(_req: Request, res: Response): void {

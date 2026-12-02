@@ -6,7 +6,7 @@ Before changing code, read and follow the
 ## Architecture
 
 `packages/<name>/architecture/*.c4` is the source of truth for the component boundaries of
-`packages/<name>/lib`, for `appium` and `base-driver`. CI runs `npm run arch:check`
+`packages/<name>/lib` of every package that has an `architecture/` folder. CI runs `npm run arch:check`
 ([`@appium/archward`](packages/archward)).
 
 - Before adding or moving code, find the owning component (`metadata.paths`) and respect its

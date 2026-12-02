@@ -109,6 +109,33 @@ export APPIUM_WORKSPACE=@appium/base-driver
 npm run test:unit -w $APPIUM_WORKSPACE
 ```
 
+### Architecture Check
+
+The source of `packages/appium` (`lib`) is split into components, and the allowed dependencies
+between them are written down as a [C4](https://c4model.com/) model in
+[`packages/appium/architecture`](https://github.com/appium/appium/tree/master/packages/appium/architecture)
+(`*.c4` files, [LikeC4](https://likec4.dev/) syntax). CI checks the real imports against that model
+with [`@appium/archward`](https://github.com/appium/appium/tree/master/packages/archward) and fails
+on:
+
+- an import between components that the model does not allow
+- an import cycle
+- a file that no component owns
+- a package that is imported but not declared in `package.json`
+- a dependency in the model that nothing uses, or a relative import that cannot be resolved
+
+Run the check, and browse the diagrams, with:
+
+```sh
+npm run arch:check
+npm run arch:preview
+```
+
+To fix a failure, change the code (for example, move the shared code to a lower component). If the
+new dependency is intended, edit the model in the same pull request and explain why in the
+description. `architecture/baseline.json` lists tolerated violations; it is empty now, so please do
+not add to it.
+
 ### Code Style
 
 #### JSDoc

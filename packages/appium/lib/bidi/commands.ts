@@ -620,10 +620,11 @@ async function assertIsOpen(ws: WebSocket, timeoutMs: number = 5000): Promise<We
 
   let errorListener;
   let openListener;
+  let timer: NodeJS.Timeout | undefined;
   // The socket is in CONNECTING state. Wait up to `timeoutMs` until it is open
   try {
     await new Promise((resolve, reject) => {
-      setTimeout(
+      timer = setTimeout(
         () => reject(new Error(`The BiDi web socket at ${ws.url} did not ` + `open after ${timeoutMs}ms timeout`)),
         timeoutMs,
       );
@@ -633,6 +634,7 @@ async function assertIsOpen(ws: WebSocket, timeoutMs: number = 5000): Promise<We
       openListener = resolve;
     });
   } finally {
+    clearTimeout(timer);
     if (errorListener) {
       ws.off('error', errorListener);
     }

@@ -119,34 +119,27 @@ export class ForwardedSubscriptions {
     } catch (err) {
       return await this.reply(toErrorResponse(cmd.id, err));
     }
-    const localRes = await this.runLocal({id: cmd.id, method: 'session.unsubscribe', params: {subscriptions: local}});
-    if (localRes.type === 'success') {
-      const partners = local.map((id) => this.owned.get(id)).filter((id): id is string => Boolean(id));
-      local.forEach((id) => this.owned.delete(id));
-      await this.removeUpstream(partners);
-      return await this.reply(localRes);
-    }
-    await this.unsubscribeStale(cmd.id, local);
-  }
-
-  // The local part may have expired (the driver releases the emptied subscriptions at its limit), while
-  // its upstream partner is still active. Such a partner must not stay behind.
-  private async unsubscribeStale(id: number, local: string[]): Promise<void> {
-    let error: BiDiResponse | undefined;
-    const partners: string[] = [];
-    for (const localId of local) {
-      const res = await this.runLocal({id, method: 'session.unsubscribe', params: {subscriptions: [localId]}});
-      const partner = this.owned.get(localId);
-      this.owned.delete(localId);
-      if (partner) {
-        partners.push(partner);
-      }
-      if (res.type === 'error' && !partner) {
-        error ??= res;
+    // an id without an upstream partner must be known to the driver, or nothing is removed
+    const localOnly = local.filter((id) => !this.owned.get(id));
+    if (localOnly.length) {
+      const strict = await this.runLocal({
+        id: cmd.id,
+        method: 'session.unsubscribe',
+        params: {subscriptions: localOnly},
+      });
+      if (strict.type === 'error') {
+        return await this.reply(strict);
       }
     }
+    // the local part of a merged subscription may have expired in the driver, its partner must still go
+    const merged = local.filter((id) => this.owned.get(id));
+    for (const id of merged) {
+      await this.removeLocal(id);
+    }
+    const partners = merged.map((id) => this.owned.get(id)) as string[];
+    local.forEach((id) => this.owned.delete(id));
     await this.removeUpstream(partners);
-    await this.reply(error ?? ({id, type: 'success', result: {}} as SuccessBiDiCommandResponse));
+    await this.reply({id: cmd.id, type: 'success', result: {}} as SuccessBiDiCommandResponse);
   }
 
   private async unsubscribeEvents(cmd: Unsubscribe, local: string[], remote: string[]): Promise<void> {

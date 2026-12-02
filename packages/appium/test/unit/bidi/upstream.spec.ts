@@ -16,6 +16,13 @@ interface Frame {
   isBinary: boolean;
 }
 
+// no idle timer, which would keep the test process alive for a minute after the tests
+function newDriver(): BaseDriver<any> {
+  const driver = new BaseDriver<any>();
+  driver.newCommandTimeoutMs = 0;
+  return driver;
+}
+
 describe('BidiUpstreamChannel', function () {
   const cleanups: (() => Promise<void> | void)[] = [];
 
@@ -25,7 +32,7 @@ describe('BidiUpstreamChannel', function () {
     }
   });
 
-  async function setup(driver: BaseDriver<any> = new BaseDriver(), sendDelayMs = 0) {
+  async function setup(driver: BaseDriver<any> = newDriver(), sendDelayMs = 0) {
     driver.sessionId = SESSION_ID;
     const server = new WebSocketServer({port: 0, host: '127.0.0.1'});
     await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -216,7 +223,7 @@ describe('BidiUpstreamChannel', function () {
       const onUnhandled = (reason: unknown) => unhandled.push(reason);
       process.on('unhandledRejection', onUnhandled);
       cleanups.push(() => void process.off('unhandledRejection', onUnhandled));
-      const {channel, socket, received} = await setup(new BaseDriver(), 50);
+      const {channel, socket, received} = await setup(newDriver(), 50);
       const rejected = assert.rejects(
         channel.execute('session.subscribe', {events: ['log.entryAdded']}),
         /has been closed/,
@@ -276,12 +283,14 @@ describe('BidiUpstreamChannel', function () {
   describe('idle timeout', function () {
     it('should keep the idle timer suspended until a forwarded command is answered', async function () {
       const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
-      cleanups.push(() => clock.restore());
       const driver = new BaseDriver<any>();
       driver.sessionId = SESSION_ID;
       driver.newCommandTimeoutMs = 1000;
       await driver.startNewCommandTimeout();
-      cleanups.push(() => driver.clearNewCommandTimeout());
+      cleanups.push(() => {
+        clock.restore();
+        return driver.clearNewCommandTimeout();
+      });
       const {channel, socket, received} = await setup(driver);
       const forwarded = channel.forward(Buffer.from(JSON.stringify({id: 1, method: 'a.b', params: {}})));
       await received(1);
@@ -294,6 +303,7 @@ describe('BidiUpstreamChannel', function () {
       assert.equal(driver.sessionId, SESSION_ID);
       await clock.tickAsync(1);
       assert.equal(driver.sessionId, null);
+      clock.restore();
     });
   });
 });

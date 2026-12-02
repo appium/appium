@@ -195,6 +195,8 @@ describe('forwarded connections', function () {
     const upstream = await FakeUpstream.create();
     const driver = new ForwardedDriver(upstream.url);
     driver.sessionId = SESSION_ID;
+    // no idle timer, which would keep the test process alive for a minute after the tests
+    driver.newCommandTimeoutMs = 0;
     const plugin = new EventPlugin('event-plugin');
     const onBidiMessageSpy = sinon.spy(onBidiMessage);
     const silent = {debug() {}, info() {}, warn() {}, error() {}};
@@ -463,6 +465,22 @@ describe('forwarded connections', function () {
 
       assert.equal(response.type, 'success');
       assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should not remove active subscriptions if another id of the request has expired', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      const expired = subscriptionIdOf(await client.subscribe([CLOCK]));
+      await client.request('session.unsubscribe', {events: [CLOCK]});
+      let active = '';
+      for (let i = 0; i < MAX_SUBSCRIPTIONS; i++) {
+        active = subscriptionIdOf(await client.subscribe([CLOCK]));
+      }
+      const response = await client.request('session.unsubscribe', {subscriptions: [expired, active]});
+
+      assert.equal(response.type, 'error');
+      assert.deepEqual(Object.keys(driver.bidiEventSubs), [CLOCK]);
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [active]})).type, 'success');
     });
 
     it('should not remove anything if the ids are combined with contexts', async function () {

@@ -379,6 +379,27 @@ describe('finding elements by image', function () {
       const {width} = await sharp(compareStub.lastCall.args[2]).metadata();
       assert.strictEqual(width, 300);
     });
+    it('should size the template again when the visible part of a native container changes', async function () {
+      (d as any).setImplicitWait(2000);
+      await (d as any).settings.update({fixImageFindScreenshotDims: false, fixImageTemplateSize: true});
+      const png = (width: number, height: number) =>
+        sharp({create: {width, height, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer();
+      useScreenshot(await png(size.width * 3, size.height * 3));
+      // first only 20 of 100 points (60px) are visible, then the whole container
+      const getContainerRect = sandbox.stub();
+      getContainerRect.onFirstCall().resolves({x: 80, y: 0, width: 100, height: 50});
+      getContainerRect.resolves({x: 0, y: 0, width: 100, height: 50});
+      compareStub.reset();
+      compareStub.onFirstCall().throws(new NoImageOccurrencesError('Cannot find any occurrences'));
+      compareStub.onSecondCall().resolves({rect, score});
+      await f.findByImage(await png(240, 100), d as any, {multiple: false, getContainerRect});
+      const widths = await Promise.all(
+        compareStub.getCalls().map(async (c) => (await sharp(c.args[2]).metadata()).width),
+      );
+      assert.deepStrictEqual(widths, [60, 240]);
+    });
     it('should not add element to cache and return it directly when checking staleness', async function () {
       const imgEl = (await f.findByImage(template, d as any, {
         multiple: false,

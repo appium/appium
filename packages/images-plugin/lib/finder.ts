@@ -452,7 +452,9 @@ export class ImageElementFinder {
     {multiple, ignoreDefaultImageTemplateScale, containerRect, getContainerRect}: WaitForMatchesOptions,
   ): Promise<{matches: OccurrenceResultWithVisualization[]; template: Buffer}> {
     const matches: OccurrenceResultWithVisualization[] = [];
-    let didFixTemplateImageScale = false;
+    // The prepared template is cached per crop size, and always derived from the original one
+    const originalTemplate = template;
+    let preparedKey: string | null = null;
     const performLookup = async (): Promise<boolean> => {
       try {
         // the best match on the whole screen may be outside the container, so only search inside it.
@@ -468,19 +470,20 @@ export class ImageElementFinder {
           return false;
         }
 
-        if (!didFixTemplateImageScale) {
+        // A native container may change its visible size between attempts
+        const key = nativeRect && crop ? `${crop.width}x${crop.height}` : '';
+        if (preparedKey !== key) {
+          let prepared = originalTemplate;
           if (nativeRect && settings.fixImageTemplateSize && crop) {
-            template = await this.ensureTemplateSize(template, crop);
+            prepared = await this.ensureTemplateSize(prepared, crop);
           }
-          template = await this.fixImageTemplateScale(template, {
+          template = await this.fixImageTemplateScale(prepared, {
             defaultImageTemplateScale: settings.defaultImageTemplateScale,
             ignoreDefaultImageTemplateScale,
             fixImageTemplateScale: settings.fixImageTemplateScale,
             ...scale,
           });
-          // We do not want `template` to be mutated multiple times when the
-          // wrapping lambda is retried
-          didFixTemplateImageScale = true;
+          preparedKey = key;
         }
 
         const comparisonOpts: any = {

@@ -602,8 +602,82 @@ describe('forwarded connections', function () {
     });
   });
 
+  describe('unsubscribe by the names of the events', function () {
+    it('should leave the subscriptions of the other connections alone', async function () {
+      const {driver, emitClock, connect} = await setup();
+      const first = await connect();
+      const second = await connect();
+      await first.subscribe([CLOCK]);
+      await second.subscribe([CLOCK]);
+      await first.request('session.unsubscribe', {events: [CLOCK]});
+      emitClock();
+      await until(() => second.events[0]);
+      await settle();
+
+      assert.equal(first.events.length, 0);
+      assert.deepEqual(Object.keys(driver.bidiEventSubs), [CLOCK]);
+    });
+
+    it('should leave the subscriptions of the other channels alone, and send the channel upstream', async function () {
+      const {upstream, emitClock, connect} = await setup();
+      const client = await connect();
+      await client.requestOnChannel('session.subscribe', {events: [CLOCK, 'log.entryAdded']}, 'a');
+      await client.requestOnChannel('session.subscribe', {events: [CLOCK]}, 'b');
+      await client.requestOnChannel('session.unsubscribe', {events: [CLOCK, 'log.entryAdded']}, 'a');
+      emitClock();
+      await until(() => client.events[0]);
+      await settle();
+
+      assert.deepEqual(
+        client.events.map((e) => e['goog:channel']),
+        ['b'],
+      );
+      assert.equal(JSON.parse(upstream.frames.at(-1) as string)['goog:channel'], 'a');
+    });
+
+    it('should keep the contexts that are not removed, and the other events of the subscription', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts: ['NATIVE_APP', 'WEBVIEW']});
+      await client.request('session.unsubscribe', {events: [CLOCK], contexts: ['NATIVE_APP']});
+
+      assert.deepEqual(driver.bidiEventSubs, {[CLOCK]: ['WEBVIEW'], [PLUGIN_EVENT]: ['NATIVE_APP', 'WEBVIEW']});
+    });
+
+    it('should not accumulate the emptied subscriptions', async function () {
+      const {connect} = await setup();
+      const client = await connect();
+      const first = subscriptionIdOf(await client.subscribe([CLOCK]));
+      await client.request('session.unsubscribe', {events: [CLOCK]});
+      for (let i = 0; i < MAX_SUBSCRIPTIONS; i++) {
+        await client.subscribe([CLOCK]);
+        await client.request('session.unsubscribe', {events: [CLOCK]});
+      }
+
+      // the oldest emptied subscription has given way, as in the driver
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [first]})).type, 'error');
+    });
+  });
+
   describe('channels', function () {
     const CHANNEL = 'my-channel';
+
+    it('should keep the order of the events on every channel', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      await client.requestOnChannel('session.subscribe', {events: [CLOCK]}, 'a');
+      await client.requestOnChannel('session.subscribe', {events: ['appium:clock']}, 'b');
+      // the first one is written to two channels, the second one to the channel b only
+      driver.eventEmitter.emit('bidiEvent', {method: CLOCK, params: {}});
+      driver.eventEmitter.emit('bidiEvent', {method: 'appium:clock.other', params: {}});
+      await until(() => client.events.length >= 3);
+      await settle();
+
+      assert.deepEqual(
+        client.events.filter((e) => e['goog:channel'] === 'b').map((e) => e.method),
+        [CLOCK, 'appium:clock.other'],
+      );
+    });
 
     it('should keep goog:channel on the upstream command, the responses and the events', async function () {
       const {upstream, emitClock, connect} = await setup();

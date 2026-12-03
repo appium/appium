@@ -22,16 +22,21 @@ interface Owned {
   // id of the upstream partner (null: there is none)
   partner: string | null;
   channel?: string;
-  // the local part of the subscription: event -> contexts, as the driver keeps it
+  // the ids of the parts of the subscription in the driver; they are made anew when the events change
+  driverIds: string[];
+  // the local part of the subscription: event -> contexts
   events: Map<string, string[]>;
 }
+
+// the limit of the subscriptions that the driver keeps
+const MAX_SUBSCRIPTIONS = 100;
 
 /**
  * Handles `session.subscribe`/`session.unsubscribe` of a forwarded connection for the events that
  * Appium emits itself, and leaves everything else to the upstream server.
  */
 export class ForwardedSubscriptions {
-  // the subscriptions of this connection by their local id; the driver's own store is shared by the session
+  // the subscriptions of this connection by their public id; the store of the driver is shared by the session
   private readonly owned = new Map<string, Owned>();
   private closed = false;
 
@@ -97,13 +102,14 @@ export class ForwardedSubscriptions {
   /** Remove the local subscriptions that this connection has made, one by one */
   async dispose(): Promise<void> {
     this.closed = true;
-    for (const id of this.owned.keys()) {
-      this.owned.delete(id);
-      await this.removeLocal(id);
+    for (const entry of this.owned.values()) {
+      await this.removeLocal(entry);
     }
+    this.owned.clear();
   }
 
   private async subscribe(cmd: Subscribe, local: string[], remote: string[]): Promise<void> {
+    this.pruneEmptied();
     const localRes = await this.runLocal({
       id: cmd.id,
       method: 'session.subscribe',
@@ -113,16 +119,17 @@ export class ForwardedSubscriptions {
       return await this.reply(cmd, localRes);
     }
     const localId = (localRes.result as {subscription: string}).subscription;
-    if (this.closed) {
-      // the connection has gone while the subscription was being made, and dispose() has not seen it
-      return await this.removeLocal(localId);
-    }
     const contexts = Array.isArray(cmd.params.contexts) ? (cmd.params.contexts as string[]) : [''];
     const owned: Owned = {
       partner: null,
       channel: cmd.channel,
+      driverIds: [localId],
       events: new Map(local.map((event) => [event, [...new Set(contexts)]])),
     };
+    if (this.closed) {
+      // the connection has gone while the subscription was being made, and dispose() has not seen it
+      return await this.removeLocal(owned);
+    }
     this.owned.set(localId, owned);
     if (!remote.length) {
       return await this.reply(cmd, localRes);
@@ -145,7 +152,7 @@ export class ForwardedSubscriptions {
       await replied;
     } catch (err) {
       this.owned.delete(localId);
-      await this.removeLocal(localId);
+      await this.removeLocal(owned);
       await this.reply(cmd, toErrorResponse(cmd.id, err));
     }
   }
@@ -160,26 +167,16 @@ export class ForwardedSubscriptions {
     } catch (err) {
       return await this.reply(cmd, toErrorResponse(cmd.id, err));
     }
-    // an id without an upstream partner must be known to the driver, or nothing is removed
-    const localOnly = local.filter((id) => !this.owned.get(id)?.partner);
-    if (localOnly.length) {
-      const strict = await this.runLocal({
-        id: cmd.id,
-        method: 'session.unsubscribe',
-        params: {subscriptions: localOnly},
-      });
-      if (strict.type === 'error') {
-        return await this.reply(cmd, strict);
+    // the local part of a subscription is bookkept here, so there is nothing that could fail
+    for (const id of local) {
+      const entry = this.owned.get(id) as Owned;
+      await this.removeLocal(entry);
+      entry.events.clear();
+      if (!entry.partner) {
+        this.owned.delete(id);
       }
-      localOnly.forEach((id) => this.owned.delete(id));
     }
-    // the local part of a merged subscription may have expired in the driver, its partner must still go
-    const merged = local.filter((id) => this.owned.get(id)?.partner);
-    for (const id of merged) {
-      await this.removeLocal(id);
-      this.owned.get(id)?.events.clear();
-    }
-    const failure = await this.removeUpstream(merged);
+    const failure = await this.removeUpstream(local.filter((id) => this.owned.get(id)?.partner));
     await this.reply(
       cmd,
       failure
@@ -191,40 +188,79 @@ export class ForwardedSubscriptions {
   private async unsubscribeEvents(cmd: Unsubscribe, local: string[], remote: string[]): Promise<void> {
     try {
       if (remote.length) {
-        await this.upstream.execute('session.unsubscribe', {...cmd.params, events: remote});
+        await this.upstream.execute('session.unsubscribe', {...cmd.params, events: remote}, undefined, cmd.channel);
       }
     } catch (err) {
       return await this.reply(cmd, toErrorResponse(cmd.id, err));
     }
-    const res = await this.runLocal({
-      id: cmd.id,
-      method: 'session.unsubscribe',
-      params: {...cmd.params, events: local},
-    });
-    if (res.type === 'success') {
-      this.forgetEvents(local, cmd.params.contexts ?? ['']);
+    // only the subscriptions of this connection and channel are touched, the store of the driver is shared
+    const contexts = cmd.params.contexts ?? [''];
+    for (const entry of this.owned.values()) {
+      if (entry.channel !== cmd.channel) {
+        continue;
+      }
+      let changed = false;
+      for (const event of local) {
+        const subscribed = entry.events.get(event);
+        if (!subscribed) {
+          continue;
+        }
+        const remaining = subscribed.filter((context) => !contexts.includes(context));
+        if (remaining.length) {
+          entry.events.set(event, remaining);
+        } else {
+          entry.events.delete(event);
+        }
+        changed = true;
+      }
+      if (changed) {
+        await this.resync(entry);
+      }
     }
-    await this.reply(cmd, res);
+    await this.reply(cmd, {id: cmd.id, type: 'success', result: {}} as SuccessBiDiCommandResponse);
   }
 
-  // mirrors what the driver does to its own subscriptions
-  private forgetEvents(events: string[], contexts: string[]): void {
-    for (const {events: subscribed} of this.owned.values()) {
-      for (const event of events) {
-        const remaining = subscribed.get(event)?.filter((context) => !contexts.includes(context));
-        if (remaining?.length) {
-          subscribed.set(event, remaining);
-        } else {
-          subscribed.delete(event);
-        }
+  // replaces the parts of the subscription in the driver with the ones that its events need now
+  private async resync(entry: Owned): Promise<void> {
+    await this.removeLocal(entry);
+    const groups = new Map<string, string[]>();
+    for (const [event, contexts] of entry.events) {
+      const key = JSON.stringify(contexts);
+      groups.set(key, [...(groups.get(key) ?? []), event]);
+    }
+    for (const [key, events] of groups) {
+      const res = await this.runLocal({
+        id: 0,
+        method: 'session.subscribe',
+        params: {events, contexts: JSON.parse(key)},
+      });
+      if (res.type === 'success') {
+        entry.driverIds.push((res.result as {subscription: string}).subscription);
+      } else {
+        this.log.warn(`Could not keep the subscription to ${events.join(', ')}: ${res.message}`);
       }
     }
   }
 
-  private async removeLocal(id: string): Promise<void> {
-    const res = await this.runLocal({id: 0, method: 'session.unsubscribe', params: {subscriptions: [id]}});
-    if (res.type === 'error') {
-      this.log.debug(`Could not remove subscription ${id}: ${res.message}`);
+  // the driver evicts its emptied subscriptions when it needs the slot, so does this
+  private pruneEmptied(): void {
+    if (this.owned.size < MAX_SUBSCRIPTIONS) {
+      return;
+    }
+    for (const [id, entry] of this.owned) {
+      if (!entry.events.size && !entry.partner) {
+        this.owned.delete(id);
+        return;
+      }
+    }
+  }
+
+  private async removeLocal(entry: Owned): Promise<void> {
+    for (const id of entry.driverIds.splice(0)) {
+      const res = await this.runLocal({id: 0, method: 'session.unsubscribe', params: {subscriptions: [id]}});
+      if (res.type === 'error') {
+        this.log.debug(`Could not remove subscription ${id}: ${res.message}`);
+      }
     }
   }
 
@@ -289,7 +325,9 @@ export class ForwardedSubscriptions {
     if (
       msg.method === 'session.unsubscribe' &&
       (params.subscriptions === undefined
-        ? isStrings(params.events)
+        ? isStrings(params.events) &&
+          (params.contexts === undefined ||
+            (Array.isArray(params.contexts) && params.contexts.every((c: unknown) => typeof c === 'string')))
         : isStrings(params.subscriptions) && params.events === undefined && params.contexts === undefined)
     ) {
       return {kind: 'unsubscribe', id: msg.id, channel, params};

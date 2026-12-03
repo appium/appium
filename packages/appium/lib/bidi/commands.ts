@@ -591,14 +591,18 @@ function initBidiEventListeners(
         // now we can send the event onto the socket
         // serialized once for all connections; sent as a text frame
         const ev = {type: 'event', context, method, params};
-        for (const channel of channels) {
-          // the serialized default form is shared by all the connections
-          const frame =
-            channel === undefined
-              ? serializeBiDiEvent(emitRecord, ev)
-              : Buffer.from(JSON.stringify({...ev, 'goog:channel': channel}));
-          await send(frame, {binary: false});
-        }
+        // all the writes are queued before any is awaited, so that the events keep their order on every channel
+        await Promise.all(
+          channels.map((channel) =>
+            send(
+              // the default form is serialized once for all the connections
+              channel === undefined
+                ? serializeBiDiEvent(emitRecord, ev)
+                : Buffer.from(JSON.stringify({...ev, 'goog:channel': channel})),
+              {binary: false},
+            ),
+          ),
+        );
       }
     };
     registrations.push({emitter: ext.eventEmitter, eventListener, gate});

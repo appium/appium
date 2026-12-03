@@ -53,6 +53,8 @@ export {WebDriverProxy} from './wd-proxy/proxy.js';
 
 // W3C capabilities parser
 export {
+  diagnoseCaps,
+  getMergedConstraints,
   isStandardCap,
   PREFIXED_APPIUM_OPTS_CAP,
   processCapabilities,
@@ -60,6 +62,14 @@ export {
   promoteAppiumOptionsForObject,
   STANDARD_CAPS,
   validateCaps,
+} from './basedriver/capabilities.js';
+export type {
+  CapDiagnostics,
+  CapValidationError,
+  CapValidationWarning,
+  CapWarningCode,
+  UnknownCap,
+  ValidateCapsOpts,
 } from './basedriver/capabilities.js';
 
 export {isW3cCaps} from './helpers/capabilities.js';

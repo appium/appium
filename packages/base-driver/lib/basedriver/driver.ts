@@ -1,20 +1,19 @@
 import {logger, util} from '@appium/support';
-import {
-  type AppiumServer,
-  BASE_DESIRED_CAP_CONSTRAINTS,
-  type BaseDriverCapConstraints,
-  type Capabilities,
-  type Constraints,
-  type DefaultCreateSessionResult,
-  type DefaultDeleteSessionResult,
-  type Driver,
-  type DriverCaps,
-  type DriverOpts,
-  type LogDefRecord,
-  type ServerArgs,
-  type SessionCapabilities,
-  type StringRecord,
-  type W3CDriverCaps,
+import type {
+  AppiumServer,
+  BaseDriverCapConstraints,
+  Capabilities,
+  Constraints,
+  DefaultCreateSessionResult,
+  DefaultDeleteSessionResult,
+  Driver,
+  DriverCaps,
+  DriverOpts,
+  LogDefRecord,
+  ServerArgs,
+  SessionCapabilities,
+  StringRecord,
+  W3CDriverCaps,
 } from '@appium/types';
 
 import {fixCaps, isW3cCaps} from '../helpers/capabilities.js';
@@ -22,8 +21,7 @@ import {resolveExecuteExtensionName} from '../helpers/extension-command-name.js'
 import {getLevenshteinSuggestion} from '../helpers/levenshtein-match.js';
 import {calcSignature} from '../helpers/session.js';
 import {DELETE_SESSION_COMMAND, errors, isErrorType} from '../protocol/index.js';
-import {mergePlainObjects} from '../utils.js';
-import {processCapabilities, validateCaps} from './capabilities.js';
+import {getMergedConstraints, processCapabilities, validateCaps} from './capabilities.js';
 import {hasRunningCommands, runWithCommandTimeout} from './command-timeout.js';
 // oxlint-disable import/no-duplicates -- see comment below
 import {bidiStatus, bidiSubscribe, bidiUnsubscribe, clearBidiSubscriptions} from './commands/bidi.js';
@@ -445,9 +443,7 @@ export class BaseDriver<
    * @see {@link https://github.com/appium/appium/issues/new}
    */
   protected get _desiredCapConstraints(): Readonly<BaseDriverCapConstraints & C> {
-    return Object.freeze(
-      mergePlainObjects({}, BASE_DESIRED_CAP_CONSTRAINTS, this.desiredCapConstraints) as BaseDriverCapConstraints & C,
-    );
+    return getMergedConstraints(this);
   }
 
   /**

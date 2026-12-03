@@ -105,7 +105,15 @@ export function onBidiConnection(this: AppiumDriver, ws: WebSocket, req: Incomin
       proxyClient && sendToProxy
         ? new BidiUpstreamChannel(proxyClient, sendToProxy, send, bidiHandlerDriver as ExternalDriver)
         : null;
-    initBidiSocketHandlersFunc(ws, proxyClient, upstream, send, bidiHandlerDriver, bidiHandlerPlugins, logSocketErr);
+    const subscriptions = initBidiSocketHandlersFunc(
+      ws,
+      proxyClient,
+      upstream,
+      send,
+      bidiHandlerDriver,
+      bidiHandlerPlugins,
+      logSocketErr,
+    );
     if (proxyClient) {
       const initBidiProxyHandlersFunc: OmitThisParameter<typeof initBidiProxyHandlers> =
         initBidiProxyHandlers.bind(bidiHandlerDriver);
@@ -113,7 +121,7 @@ export function onBidiConnection(this: AppiumDriver, ws: WebSocket, req: Incomin
     }
     const initBidiEventListenersFunc: OmitThisParameter<typeof initBidiEventListeners> =
       initBidiEventListeners.bind(this);
-    initBidiEventListenersFunc(ws, bidiHandlerDriver, bidiHandlerPlugins, send, guard);
+    initBidiEventListenersFunc(ws, bidiHandlerDriver, bidiHandlerPlugins, send, guard, subscriptions);
   } catch (err) {
     this.log.error(err);
     try {
@@ -404,6 +412,7 @@ function initBidiProxyHandlers(this: AnyDriver, proxyClient: WebSocket, ws: WebS
  * handling the bidi commands
  * @param bidiHandlerPlugins - plugins that might also handle bidi commands
  * @param logSocketErr - a special prefixed logger
+ * @returns The subscriptions of the connection, if it is forwarded
  */
 function initBidiSocketHandlers(
   this: AppiumDriver,
@@ -414,7 +423,7 @@ function initBidiSocketHandlers(
   bidiHandlerDriver: AnyDriver,
   bidiHandlerPlugins: ExtensionPlugin[],
   logSocketErr: LogSocketError,
-): void {
+): ForwardedSubscriptions | null {
   const driverLog = bidiHandlerDriver.log;
   const subscriptions = upstream
     ? new ForwardedSubscriptions(
@@ -477,6 +486,7 @@ function initBidiSocketHandlers(
       driverLog.debug(`BiDi events statistics: ${JSON.stringify(eventLogCounts, null, 2)}`);
     }
   });
+  return subscriptions;
 }
 
 /**
@@ -488,6 +498,8 @@ function initBidiSocketHandlers(
  * @param send - a method used to send data to the
  * client
  * @param guard - enforces the send buffer limits of the connection
+ * @param subscriptions - the subscriptions of a forwarded connection; its events are delivered only to
+ * the connection that has subscribed to them
  */
 function initBidiEventListeners(
   this: AppiumDriver,
@@ -496,6 +508,7 @@ function initBidiEventListeners(
   bidiHandlerPlugins: ExtensionPlugin[],
   send: SendData,
   guard: BiDiConnectionGuard,
+  subscriptions: ForwardedSubscriptions | null,
 ): void {
   // If the driver emits a bidi event that should maybe get sent to the client, check to make
   // sure the client is subscribed and then pass it on
@@ -548,9 +561,14 @@ function initBidiEventListeners(
         const contexts = bidiHandlerDriver.bidiEventSubs[event];
         return Array.isArray(contexts) && (contexts.includes('') || contexts.includes(context));
       });
-      if (!isSubscribed) {
+      // the store of the driver is shared by all the connections of the session
+      const channels = subscriptions && isSubscribed ? subscriptions.channelsOf(method, context) : [undefined];
+      if (!isSubscribed || !channels.length) {
         // other contexts of the method may still be subscribed
-        if (!hasSubscription(bidiHandlerDriver, method, moduleName)) {
+        const stillWanted = subscriptions
+          ? subscriptions.hasSubscription(method)
+          : hasSubscription(bidiHandlerDriver, method, moduleName);
+        if (!stillWanted) {
           gate.forget(method);
         }
       } else {
@@ -573,7 +591,14 @@ function initBidiEventListeners(
         // now we can send the event onto the socket
         // serialized once for all connections; sent as a text frame
         const ev = {type: 'event', context, method, params};
-        await send(serializeBiDiEvent(emitRecord, ev), {binary: false});
+        for (const channel of channels) {
+          // the serialized default form is shared by all the connections
+          const frame =
+            channel === undefined
+              ? serializeBiDiEvent(emitRecord, ev)
+              : Buffer.from(JSON.stringify({...ev, 'goog:channel': channel}));
+          await send(frame, {binary: false});
+        }
       }
     };
     registrations.push({emitter: ext.eventEmitter, eventListener, gate});

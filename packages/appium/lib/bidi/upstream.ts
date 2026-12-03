@@ -92,12 +92,14 @@ export class BidiUpstreamChannel {
    * Send a command of Appium itself.
    *
    * @param onResponse Called synchronously with the result, before the next upstream frame is handled
+   * @param channel The `goog:channel` of the command, if any
    * @throws {BidiUpstreamError} If the upstream server answers with an error
    */
   async execute(
     method: string,
     params: object,
     onResponse?: (result: BiDiResultData) => void,
+    channel?: string,
   ): Promise<BiDiResultData> {
     const id = this.allocateId();
     const settle = Promise.withResolvers<void>();
@@ -107,7 +109,9 @@ export class BidiUpstreamChannel {
     // the socket may close while sending, before anyone awaits the result
     // oxlint-disable-next-line promise/prefer-await-to-then, promise/catch-or-return -- only marks the rejection as handled
     result.catch(() => {});
-    await this.sendUpstream(JSON.stringify({id, method, params}));
+    await this.sendUpstream(
+      JSON.stringify({id, method, params, ...(channel === undefined ? {} : {'goog:channel': channel})}),
+    );
     if (this.upstream.readyState !== WebSocket.OPEN) {
       this.terminate();
     }

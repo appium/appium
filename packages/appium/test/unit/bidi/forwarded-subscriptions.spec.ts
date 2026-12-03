@@ -50,6 +50,8 @@ class FakeUpstream {
   holdSubscribe: Promise<void> | null = null;
   /** Frames sent right after the success response of `session.subscribe` */
   afterSubscribe: Message[] = [];
+  /** Answer `session.unsubscribe` with a transient error and keep the subscriptions */
+  failUnsubscribe = false;
   private counter = 0;
   private sockets = new Set<WebSocket>();
 
@@ -120,6 +122,8 @@ class FakeUpstream {
       this.subscriptions.set(subscription, events);
       socket.send(JSON.stringify({type: 'success', id, result: {subscription}}));
       this.afterSubscribe.forEach((frame) => socket.send(JSON.stringify(frame)));
+    } else if (method === 'session.unsubscribe' && this.failUnsubscribe) {
+      socket.send(JSON.stringify({type: 'error', id, error: 'unknown error', message: 'try later'}));
     } else if (method === 'session.unsubscribe' && params?.subscriptions) {
       const unknown = params.subscriptions.find((s: string) => !this.subscriptions.has(s));
       if (unknown) {
@@ -160,6 +164,13 @@ class Client {
   async request(method: string, params: object = {}): Promise<Message> {
     const id = this.nextId++;
     this.sendRaw(JSON.stringify({id, method, params}));
+    return await until(() => this.messages.find((m) => m.id === id));
+  }
+
+  /** Send a command with the given `goog:channel` and wait for the response with its id */
+  async requestOnChannel(method: string, params: object, channel: string): Promise<Message> {
+    const id = this.nextId++;
+    this.sendRaw(JSON.stringify({id, method, params, 'goog:channel': channel}));
     return await until(() => this.messages.find((m) => m.id === id));
   }
 
@@ -530,6 +541,22 @@ describe('forwarded connections', function () {
       assert.deepEqual(driver.bidiEventSubs, {});
     });
 
+    it('should keep the upstream partner mapped if its removal fails, so that the id can be retried', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const id = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      upstream.failUnsubscribe = true;
+      const failed = await client.request('session.unsubscribe', {subscriptions: [id]});
+      upstream.failUnsubscribe = false;
+
+      assert.equal(failed.type, 'error');
+      assert.match(failed.message, /try later/);
+      assert.equal(upstream.subscriptions.size, 1);
+      assert.deepEqual(driver.bidiEventSubs, {});
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [id]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
     it('should remove both parts by the names of the events', async function () {
       const {upstream, driver, connect} = await setup();
       const client = await connect();
@@ -554,6 +581,58 @@ describe('forwarded connections', function () {
       await until(() => client.messages.find((m) => m.id === 9));
 
       assert.equal(upstream.frames.at(-1), frame);
+    });
+  });
+
+  describe('connections of one session', function () {
+    it('should deliver the events of Appium only to the connections that have subscribed', async function () {
+      const {emitClock, connect} = await setup();
+      const subscribed = await connect();
+      const other = await connect();
+      await subscribed.subscribe([CLOCK]);
+      emitClock();
+      await until(() => subscribed.events[0]);
+      await settle();
+
+      assert.equal(other.events.length, 0);
+      await other.subscribe([CLOCK]);
+      emitClock();
+      await until(() => other.events[0]);
+      assert.equal(subscribed.events.length, 2);
+    });
+  });
+
+  describe('channels', function () {
+    const CHANNEL = 'my-channel';
+
+    it('should keep goog:channel on the upstream command, the responses and the events', async function () {
+      const {upstream, emitClock, connect} = await setup();
+      const client = await connect();
+      const response = await client.requestOnChannel('session.subscribe', {events: ['log.entryAdded', CLOCK]}, CHANNEL);
+      emitClock();
+      await until(() => client.events[0]);
+
+      assert.equal(JSON.parse(upstream.frames[0])['goog:channel'], CHANNEL);
+      assert.equal(response['goog:channel'], CHANNEL);
+      assert.equal(client.events[0]['goog:channel'], CHANNEL);
+      const unsubscribed = await client.requestOnChannel(
+        'session.unsubscribe',
+        {subscriptions: [subscriptionIdOf(response)]},
+        CHANNEL,
+      );
+      assert.equal(unsubscribed['goog:channel'], CHANNEL);
+    });
+
+    it('should deliver an event once per channel of the matching subscriptions', async function () {
+      const {emitClock, connect} = await setup();
+      const client = await connect();
+      await client.requestOnChannel('session.subscribe', {events: [CLOCK]}, 'a');
+      await client.requestOnChannel('session.subscribe', {events: [CLOCK]}, 'b');
+      await client.subscribe([CLOCK]);
+      emitClock();
+      await until(() => client.events.length >= 3);
+
+      assert.deepEqual(new Set(client.events.map((e) => e['goog:channel'])), new Set(['a', 'b', undefined]));
     });
   });
 

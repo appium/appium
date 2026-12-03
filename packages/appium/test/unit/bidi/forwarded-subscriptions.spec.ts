@@ -187,7 +187,7 @@ class Client {
 
 async function until<T>(probe: () => T | undefined | false, timeoutMs = 3000): Promise<T> {
   const start = Date.now();
-  for (;;) {
+  for (let attempt = 0; ; attempt++) {
     const value = probe();
     if (value) {
       return value;
@@ -195,7 +195,8 @@ async function until<T>(probe: () => T | undefined | false, timeoutMs = 3000): P
     if (Date.now() - start > timeoutMs) {
       throw new Error('Timed out waiting for the condition');
     }
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    // the first polls are quick, so that long sequences of requests stay fast
+    await new Promise((resolve) => (attempt < 50 ? setImmediate(resolve) : setTimeout(resolve, 5)));
   }
 }
 

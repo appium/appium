@@ -354,6 +354,31 @@ describe('finding elements by image', function () {
       // once for the find and once for the staleness check
       assert.strictEqual(getContainerRect.callCount, 2);
     });
+    it('should size the template against the pixel crop of a native container', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false, fixImageTemplateSize: true});
+      const png = (width: number, height: number) =>
+        sharp({create: {width, height, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer();
+      // 3x screenshot of a 100x200 point screen
+      useScreenshot(await png(size.width * 3, size.height * 3));
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 0, width: 100, height: 50});
+      await f.findByImage(await png(240, 100), d as any, {multiple: false, getContainerRect});
+      const {width, height} = await sharp(compareStub.lastCall.args[2]).metadata();
+      assert.deepStrictEqual({width, height}, {width: 240, height: 100});
+    });
+    it('should shrink a template larger than the pixel crop of a native container', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false, fixImageTemplateSize: true});
+      const png = (width: number, height: number) =>
+        sharp({create: {width, height, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer();
+      useScreenshot(await png(size.width * 3, size.height * 3));
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 0, width: 100, height: 50});
+      await f.findByImage(await png(600, 100), d as any, {multiple: false, getContainerRect});
+      const {width} = await sharp(compareStub.lastCall.args[2]).metadata();
+      assert.strictEqual(width, 300);
+    });
     it('should not add element to cache and return it directly when checking staleness', async function () {
       const imgEl = (await f.findByImage(template, d as any, {
         multiple: false,

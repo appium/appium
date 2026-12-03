@@ -111,11 +111,11 @@ export class ImageElementFinder {
     // dimensions. If so let's check and cut it down to size since the algorithm
     // will not work unless we do. But because it requires some potentially
     // expensive commands, only do this if the user has requested it in settings.
-    if (settings.fixImageTemplateSize) {
-      const bounds = containerRect ?? (getContainerRect ? await getContainerRect() : null);
+    // A native container is sized later against its crop, as its bounds are in points.
+    if (settings.fixImageTemplateSize && !getContainerRect) {
       template = await this.ensureTemplateSize(template, {
-        width: bounds ? bounds.width : screenSize.width,
-        height: bounds ? bounds.height : screenSize.height,
+        width: containerRect ? containerRect.width : screenSize.width,
+        height: containerRect ? containerRect.height : screenSize.height,
       });
     }
 
@@ -469,6 +469,9 @@ export class ImageElementFinder {
         }
 
         if (!didFixTemplateImageScale) {
+          if (nativeRect && settings.fixImageTemplateSize && crop) {
+            template = await this.ensureTemplateSize(template, crop);
+          }
           template = await this.fixImageTemplateScale(template, {
             defaultImageTemplateScale: settings.defaultImageTemplateScale,
             ignoreDefaultImageTemplateScale,

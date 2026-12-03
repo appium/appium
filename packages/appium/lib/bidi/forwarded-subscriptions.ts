@@ -245,12 +245,7 @@ export class ForwardedSubscriptions {
   // driver has no slots for them, a single one with all the contexts, since the events are matched here as well.
   private async resync(entry: Owned): Promise<string | undefined> {
     await this.removeLocal(entry);
-    const groups = new Map<string, string[]>();
-    for (const [event, contexts] of entry.events) {
-      const key = JSON.stringify(contexts);
-      groups.set(key, [...(groups.get(key) ?? []), event]);
-    }
-    const requests = [...groups].map(([key, events]) => ({events, contexts: JSON.parse(key) as string[]}));
+    const requests = partsOf(entry);
     let failure = await this.subscribeParts(entry, requests);
     if (failure && requests.length > 1) {
       await this.removeLocal(entry);
@@ -266,21 +261,31 @@ export class ForwardedSubscriptions {
     return failure;
   }
 
-  // Merges the parts of the subscriptions that have been split into one each; returns whether there were any
+  // Merges the parts of a split subscription, one at a time until a slot is free; returns whether one was
   private async collapse(): Promise<boolean> {
-    let collapsed = false;
     for (const entry of this.owned.values()) {
-      if (entry.driverIds.length > 1) {
+      if (entry.driverIds.length < 2) {
+        continue;
+      }
+      const parts = partsOf(entry);
+      await this.removeLocal(entry);
+      const merged = !(await this.subscribeParts(entry, [mergeRequests(parts)]));
+      if (!merged) {
+        // the union may not fit the limits of the driver, the subscription stays as it was
         await this.removeLocal(entry);
-        const requests = [...entry.events].map(([event, contexts]) => ({events: [event], contexts}));
-        const failure = await this.subscribeParts(entry, [mergeRequests(requests)]);
+        const failure = await this.subscribeParts(entry, parts);
         if (failure) {
-          this.log.warn(`Could not merge the parts of a subscription: ${failure}`);
+          this.log.warn(`Could not restore the parts of a subscription: ${failure}`);
         }
-        collapsed = true;
+      }
+      if (this.closed) {
+        await this.removeLocal(entry);
+      }
+      if (merged) {
+        return true;
       }
     }
-    return collapsed;
+    return false;
   }
 
   private async subscribeParts(
@@ -429,4 +434,14 @@ function mergeRequests(requests: {events: string[]; contexts: string[]}[]): {eve
     events: requests.flatMap((r) => r.events),
     contexts: [...new Set(requests.flatMap((r) => r.contexts))],
   };
+}
+
+// the parts of the subscription in the driver: one per set of contexts
+function partsOf(entry: Owned): {events: string[]; contexts: string[]}[] {
+  const groups = new Map<string, string[]>();
+  for (const [event, contexts] of entry.events) {
+    const key = JSON.stringify(contexts);
+    groups.set(key, [...(groups.get(key) ?? []), event]);
+  }
+  return [...groups].map(([key, events]) => ({events, contexts: JSON.parse(key) as string[]}));
 }

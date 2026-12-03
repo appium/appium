@@ -24,6 +24,10 @@ type Message = Record<string, any>;
 class ForwardedDriver extends BaseDriver<any> {
   /** Delay the local `session.subscribe` until resolved */
   holdLocalSubscribe: Promise<void> | null = null;
+  /** The number of the local `session.subscribe` calls so far */
+  localSubscribeCalls = 0;
+  /** Delay only the calls from this number on */
+  holdFromCall = 0;
   /** Reject the local `session.subscribe` */
   failLocalSubscribe = false;
 
@@ -31,7 +35,9 @@ class ForwardedDriver extends BaseDriver<any> {
     super();
   }
   override async bidiSubscribe(...args: Parameters<BaseDriver<any>['bidiSubscribe']>) {
-    await this.holdLocalSubscribe;
+    if (++this.localSubscribeCalls >= this.holdFromCall) {
+      await this.holdLocalSubscribe;
+    }
     if (this.failLocalSubscribe) {
       throw new Error('no slot');
     }
@@ -720,6 +726,46 @@ describe('forwarded connections', function () {
       await client.request('session.unsubscribe', {events: [CLOCK], contexts: contexts.slice(0, 399)});
 
       assert.equal((await client.subscribe([CLOCK])).type, 'success');
+    });
+
+    it('should keep the split parts of a subscription if their merge does not fit the driver', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      for (let i = 0; i < MAX_SUBSCRIPTIONS - 3; i++) {
+        await client.subscribe([CLOCK]);
+      }
+      const names = (n: number) => Array.from({length: n}, (_, i) => `c${i}`);
+      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts: names(450)});
+      await client.request('session.unsubscribe', {events: [CLOCK], contexts: names(449)});
+      await client.subscribe([PLUGIN_EVENT], {contexts: names(400)});
+      const response = await client.subscribe([CLOCK]);
+      driver.eventEmitter.emit('bidiEvent', {method: PLUGIN_EVENT, context: 'c5', params: {}});
+
+      assert.equal(response.type, 'error');
+      await until(() => client.events[0]);
+    });
+
+    it('should remove the merged part of a subscription that completes after the connection had closed', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      for (let i = 0; i < MAX_SUBSCRIPTIONS - 2; i++) {
+        await client.subscribe([CLOCK]);
+      }
+      const contexts = Array.from({length: 400}, (_, i) => `c${i}`);
+      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts});
+      await client.request('session.unsubscribe', {events: [CLOCK], contexts: contexts.slice(0, 399)});
+      let release!: () => void;
+      driver.holdLocalSubscribe = new Promise<void>((resolve) => (release = resolve));
+      // the second call is the merge, the first one is refused
+      driver.holdFromCall = driver.localSubscribeCalls + 2;
+      client.sendRaw(JSON.stringify({id: 99, method: 'session.subscribe', params: {events: [CLOCK]}}));
+      await until(() => driver.localSubscribeCalls >= driver.holdFromCall);
+      client.ws.close();
+      await settle();
+      release();
+      await settle();
+
+      assert.deepEqual(driver.bidiEventSubs, {});
     });
 
     it('should not change anything if the request does not pass the checks of the driver', async function () {

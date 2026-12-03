@@ -30,6 +30,7 @@ interface Owned {
 
 // the limit of the subscriptions that the driver keeps
 const MAX_SUBSCRIPTIONS = 100;
+const SLOT_LIMIT = /Cannot create more than \d+ subscriptions/;
 
 /**
  * Handles `session.subscribe`/`session.unsubscribe` of a forwarded connection for the events that
@@ -109,11 +110,12 @@ export class ForwardedSubscriptions {
   }
 
   private async subscribe(cmd: Subscribe, local: string[], remote: string[]): Promise<void> {
-    const localRes = await this.runLocal({
-      id: cmd.id,
-      method: 'session.subscribe',
-      params: {...cmd.params, events: local},
-    });
+    const request = {id: cmd.id, method: 'session.subscribe', params: {...cmd.params, events: local}};
+    let localRes = await this.runLocal(request);
+    // the parts that a partial unsubscription has split off must not cost the client its slots
+    if (localRes.type === 'error' && SLOT_LIMIT.test(localRes.message) && (await this.collapse())) {
+      localRes = await this.runLocal(request);
+    }
     if (localRes.type === 'error') {
       return await this.reply(cmd, localRes);
     }
@@ -252,8 +254,7 @@ export class ForwardedSubscriptions {
     let failure = await this.subscribeParts(entry, requests);
     if (failure && requests.length > 1) {
       await this.removeLocal(entry);
-      const contexts = [...new Set(requests.flatMap((r) => r.contexts))];
-      failure = await this.subscribeParts(entry, [{events: requests.flatMap((r) => r.events), contexts}]);
+      failure = await this.subscribeParts(entry, [mergeRequests(requests)]);
     }
     if (failure) {
       this.log.warn(`Could not keep the subscriptions of ${entry.channel ?? 'the default channel'}: ${failure}`);
@@ -263,6 +264,23 @@ export class ForwardedSubscriptions {
       await this.removeLocal(entry);
     }
     return failure;
+  }
+
+  // Merges the parts of the subscriptions that have been split into one each; returns whether there were any
+  private async collapse(): Promise<boolean> {
+    let collapsed = false;
+    for (const entry of this.owned.values()) {
+      if (entry.driverIds.length > 1) {
+        await this.removeLocal(entry);
+        const requests = [...entry.events].map(([event, contexts]) => ({events: [event], contexts}));
+        const failure = await this.subscribeParts(entry, [mergeRequests(requests)]);
+        if (failure) {
+          this.log.warn(`Could not merge the parts of a subscription: ${failure}`);
+        }
+        collapsed = true;
+      }
+    }
+    return collapsed;
   }
 
   private async subscribeParts(
@@ -404,4 +422,11 @@ function checkNames({events, contexts}: {events?: string[]; contexts?: string[]}
     return `contexts must be strings of at most ${MAX_NAME_LENGTH} characters, ${MAX_ITEMS} at most`;
   }
   return undefined;
+}
+
+function mergeRequests(requests: {events: string[]; contexts: string[]}[]): {events: string[]; contexts: string[]} {
+  return {
+    events: requests.flatMap((r) => r.events),
+    contexts: [...new Set(requests.flatMap((r) => r.contexts))],
+  };
 }

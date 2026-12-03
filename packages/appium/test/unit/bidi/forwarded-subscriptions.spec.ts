@@ -708,6 +708,20 @@ describe('forwarded connections', function () {
       assert.deepEqual(driver.bidiEventSubs, {});
     });
 
+    it('should merge the split parts of a subscription if the client needs their slots', async function () {
+      const {connect} = await setup();
+      const client = await connect();
+      for (let i = 0; i < MAX_SUBSCRIPTIONS - 2; i++) {
+        await client.subscribe([CLOCK]);
+      }
+      const contexts = Array.from({length: 400}, (_, i) => `c${i}`);
+      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts});
+      // the subscription takes two slots of the driver now
+      await client.request('session.unsubscribe', {events: [CLOCK], contexts: contexts.slice(0, 399)});
+
+      assert.equal((await client.subscribe([CLOCK])).type, 'success');
+    });
+
     it('should not change anything if the request does not pass the checks of the driver', async function () {
       const {emitClock, connect} = await setup();
       const client = await connect();

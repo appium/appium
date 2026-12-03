@@ -35,6 +35,7 @@ const LEGACY_CONDITION_UNMET_PATTERN = /Condition unmet/;
 type ImageMatchOptions = {
   multiple: boolean;
   containerRect: Rect | null;
+  getContainerRect: (() => Promise<Rect>) | null;
 };
 
 type WaitForMatchesOptions = ImageMatchOptions & {
@@ -92,6 +93,7 @@ export class ImageElementFinder {
       multiple = false,
       ignoreDefaultImageTemplateScale = false,
       containerRect = null,
+      getContainerRect = null,
     }: FindByImageOptions = {},
   ): Promise<Element | Element[] | ImageElement> {
     const settings: ImageSettings = {...DEFAULT_SETTINGS, ...driver.settings.getSettings()};
@@ -110,9 +112,10 @@ export class ImageElementFinder {
     // will not work unless we do. But because it requires some potentially
     // expensive commands, only do this if the user has requested it in settings.
     if (settings.fixImageTemplateSize) {
+      const bounds = containerRect ?? (getContainerRect ? await getContainerRect() : null);
       template = await this.ensureTemplateSize(template, {
-        width: containerRect ? containerRect.width : screenSize.width,
-        height: containerRect ? containerRect.height : screenSize.height,
+        width: bounds ? bounds.width : screenSize.width,
+        height: bounds ? bounds.height : screenSize.height,
       });
     }
 
@@ -120,6 +123,7 @@ export class ImageElementFinder {
       multiple,
       ignoreDefaultImageTemplateScale,
       containerRect,
+      getContainerRect,
     });
     if (lookup.matches.length === 0) {
       if (multiple) {
@@ -132,6 +136,7 @@ export class ImageElementFinder {
       shouldCheckStaleness,
       multiple,
       containerRect,
+      getContainerRect,
     });
   }
 
@@ -180,6 +185,7 @@ export class ImageElementFinder {
    * @param driver
    * @param screenSize - The original size of the screen
    * @param containerRect - When set, the screenshot is cropped to this rectangle
+   * @param containerInPoints - Whether `containerRect` is in device points rather than screenshot pixels
    *
    * @returns PNG screenshot, its scale, and the cropped rectangle when `containerRect` is set
    */
@@ -187,6 +193,7 @@ export class ImageElementFinder {
     driver: ExternalDriver,
     screenSize: Size,
     containerRect?: Rect | null,
+    containerInPoints = false,
   ): Promise<ScreenshotForImageFind> {
     if (!driver.getScreenshot) {
       throw new Error("This driver does not support the required 'getScreenshot' command");
@@ -207,7 +214,13 @@ export class ImageElementFinder {
       if (!containerRect) {
         return out;
       }
-      const cropped = await this.cropScreenshot(source?.img ?? sharp(image), containerRect, source?.size);
+      const img = source?.img ?? sharp(image);
+      let rect = containerRect;
+      // Without verification the screenshot may be in pixels while the container is in points
+      if (containerInPoints && !source) {
+        rect = await this.pointsToPixels(img, containerRect, screenSize);
+      }
+      const cropped = await this.cropScreenshot(img, rect, source?.size);
       out.screenshot = cropped?.image ?? image;
       out.crop = cropped?.rect ?? null;
       return out;
@@ -436,14 +449,21 @@ export class ImageElementFinder {
     driver: ExternalDriver,
     screenSize: Size,
     settings: ImageSettings,
-    {multiple, ignoreDefaultImageTemplateScale, containerRect}: WaitForMatchesOptions,
+    {multiple, ignoreDefaultImageTemplateScale, containerRect, getContainerRect}: WaitForMatchesOptions,
   ): Promise<{matches: OccurrenceResultWithVisualization[]; template: Buffer}> {
     const matches: OccurrenceResultWithVisualization[] = [];
     let didFixTemplateImageScale = false;
     const performLookup = async (): Promise<boolean> => {
       try {
-        // the best match on the whole screen may be outside the container, so only search inside it
-        const {screenshot, scale, crop} = await this.getScreenshotForImageFind(driver, screenSize, containerRect);
+        // the best match on the whole screen may be outside the container, so only search inside it.
+        // A native container may have moved since the previous attempt, so resolve its bounds again.
+        const nativeRect = !containerRect && getContainerRect ? await getContainerRect() : null;
+        const {screenshot, scale, crop} = await this.getScreenshotForImageFind(
+          driver,
+          screenSize,
+          containerRect ?? nativeRect,
+          Boolean(nativeRect),
+        );
         if (crop === null) {
           return false;
         }
@@ -510,7 +530,7 @@ export class ImageElementFinder {
   private createImageElements(
     matches: OccurrenceResultWithVisualization[],
     template: Buffer,
-    {shouldCheckStaleness, multiple, containerRect}: CreateImageElementsOptions,
+    {shouldCheckStaleness, multiple, containerRect, getContainerRect}: CreateImageElementsOptions,
   ): Element | Element[] | ImageElement {
     const elements = matches.map(({rect, score, visualization}) => {
       log.info(`Image template matched: ${JSON.stringify(rect)}`);
@@ -521,6 +541,7 @@ export class ImageElementFinder {
         match: visualization ? Buffer.from(visualization, 'base64') : null,
         finder: this,
         containerRect,
+        getContainerRect,
       });
     });
 
@@ -533,6 +554,29 @@ export class ImageElementFinder {
 
     const registeredElements = elements.map((imgEl) => this.registerImageElement(imgEl));
     return multiple ? registeredElements : registeredElements[0];
+  }
+
+  /**
+   * Converts a rectangle from device points to the pixels of the given screenshot.
+   * The rectangle is returned as is if the sizes cannot be compared.
+   */
+  private async pointsToPixels(imgObj: Sharp, rect: Rect, screenSize: Size): Promise<Rect> {
+    if (screenSize.width < 1 || screenSize.height < 1) {
+      return rect;
+    }
+    let width: number | undefined;
+    let height: number | undefined;
+    try {
+      ({width, height} = await imgObj.metadata());
+    } catch (err) {
+      throw invalidScreenshotError(err);
+    }
+    if (!width || !height) {
+      throw invalidScreenshotError();
+    }
+    const xScale = width / screenSize.width;
+    const yScale = height / screenSize.height;
+    return {x: rect.x * xScale, y: rect.y * yScale, width: rect.width * xScale, height: rect.height * yScale};
   }
 
   /**

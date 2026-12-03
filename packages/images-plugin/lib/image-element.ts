@@ -38,8 +38,10 @@ export interface ImageElementOpts {
   match?: Buffer | null;
   /** the finder we can use to re-check stale elements */
   finder?: ImageFinder | null;
-  /** The bounding rectangle to limit the search in */
+  /** The bounding rectangle to limit the search in (screenshot coordinates) */
   containerRect?: Rect | null;
+  /** Resolves the bounds of a native container in device points */
+  getContainerRect?: (() => Promise<Rect>) | null;
 }
 
 /**
@@ -54,8 +56,17 @@ export class ImageElement {
   readonly score: number;
   readonly finder: ImageFinder | null;
   readonly containerRect: Rect | null;
+  readonly getContainerRect: (() => Promise<Rect>) | null;
 
-  constructor({template, rect, score, match = null, finder = null, containerRect = null}: ImageElementOpts) {
+  constructor({
+    template,
+    rect,
+    score,
+    match = null,
+    finder = null,
+    containerRect = null,
+    getContainerRect = null,
+  }: ImageElementOpts) {
     this.template = template;
     this.rect = rect;
     this.id = `${IMAGE_ELEMENT_PREFIX}${util.uuidV4()}`;
@@ -63,6 +74,7 @@ export class ImageElement {
     this.score = score;
     this.finder = finder;
     this.containerRect = containerRect;
+    this.getContainerRect = getContainerRect;
   }
 
   /**
@@ -208,6 +220,7 @@ export class ImageElement {
           // managed inside Appium after finidng image by template which managed by a user
           ignoreDefaultImageTemplateScale: true,
           containerRect: this.containerRect,
+          getContainerRect: this.getContainerRect,
         })) as ImageElement;
       } catch {
         throw new errors.StaleElementReferenceError();

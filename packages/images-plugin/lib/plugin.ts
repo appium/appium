@@ -160,8 +160,10 @@ export class ImageElementPlugin extends BasePlugin {
     if (!driver.getElementRect) {
       throw new errors.NotImplementedError("This driver does not support the required 'getElementRect' command");
     }
-    const containerRect = await driver.getElementRect(elementId);
-    return await this.finder.findByImage(Buffer.from(selector, 'base64'), driver, {multiple, containerRect});
+    // Bounds are resolved per lookup attempt because the container may move
+    const getElementRect = driver.getElementRect.bind(driver);
+    const getContainerRect = async () => await getElementRect(elementId);
+    return await this.finder.findByImage(Buffer.from(selector, 'base64'), driver, {multiple, getContainerRect});
   }
 }
 

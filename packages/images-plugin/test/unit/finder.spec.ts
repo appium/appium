@@ -328,6 +328,32 @@ describe('finding elements by image', function () {
       basicImgElVerify(imgElProto, f);
       assert.strictEqual(compareStub.calledTwice, true);
     });
+    it('should resolve the native container bounds again on every lookup attempt', async function () {
+      (d as any).setImplicitWait(2000);
+      useScreenshot(await screenImage());
+      const bounds = [
+        {x: 0, y: 0, width: 100, height: 50},
+        {x: 0, y: 100, width: 100, height: 50},
+      ];
+      const getContainerRect = sandbox.stub();
+      getContainerRect.onFirstCall().resolves(bounds[0]);
+      getContainerRect.onSecondCall().resolves(bounds[1]);
+      compareStub.reset();
+      compareStub.onFirstCall().throws(new NoImageOccurrencesError('Cannot find any occurrences'));
+      compareStub.onSecondCall().resolves({rect, score});
+      const el = (await f.findByImage(template, d as any, {multiple: false, getContainerRect})) as Element;
+      assert.strictEqual(getContainerRect.callCount, 2);
+      assert.deepStrictEqual(f.getImageElement(util.unwrapElement(el))!.rect, {...rect, y: rect.y + 100});
+    });
+    it('should resolve the native container bounds again when checking staleness before a click', async function () {
+      useScreenshot(await screenImage());
+      (d as any).performActions = async () => {};
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 0, width: 100, height: 100});
+      const el = (await f.findByImage(template, d as any, {multiple: false, getContainerRect})) as Element;
+      await f.getImageElement(util.unwrapElement(el))!.click(d as any);
+      // once for the find and once for the staleness check
+      assert.strictEqual(getContainerRect.callCount, 2);
+    });
     it('should not add element to cache and return it directly when checking staleness', async function () {
       const imgEl = (await f.findByImage(template, d as any, {
         multiple: false,
@@ -530,6 +556,36 @@ describe('finding elements by image', function () {
       assert.deepStrictEqual(crop, containerRect);
       assert.deepStrictEqual({width, height, format}, {width: 4, height: 4, format: 'png'});
       assert.deepStrictEqual(scale, {xScale: 2, yScale: 2});
+    });
+    it('should convert a container in points to screenshot pixels when verification is off', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false});
+      const png = await sharp({create: {width: 12, height: 12, channels: 3, background: '#fff'}})
+        .png()
+        .toBuffer();
+      (d.getScreenshot as any).resolves(png.toString('base64'));
+      const {screenshot, crop} = await f.getScreenshotForImageFind(
+        d as any,
+        {width: 4, height: 4} as any,
+        {x: 1, y: 0, width: 2, height: 2},
+        true,
+      );
+      const {width, height} = await sharp(screenshot).metadata();
+      assert.deepStrictEqual(crop, {x: 3, y: 0, width: 6, height: 6});
+      assert.deepStrictEqual({width, height}, {width: 6, height: 6});
+    });
+    it('should not convert a container in pixels when verification is off', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false});
+      const png = await sharp({create: {width: 12, height: 12, channels: 3, background: '#fff'}})
+        .png()
+        .toBuffer();
+      (d.getScreenshot as any).resolves(png.toString('base64'));
+      const {crop} = await f.getScreenshotForImageFind(d as any, {width: 4, height: 4} as any, {
+        x: 3,
+        y: 0,
+        width: 6,
+        height: 6,
+      });
+      assert.deepStrictEqual(crop, {x: 3, y: 0, width: 6, height: 6});
     });
     it('should return no crop when the container is outside the screenshot', async function () {
       const {crop} = await f.getScreenshotForImageFind(d as any, {width: 4, height: 4} as any, {

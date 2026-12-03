@@ -436,6 +436,16 @@ describe('forwarded connections', function () {
       assert.deepEqual(client.events, []);
     });
 
+    it('should accept an id that is repeated', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      const id = subscriptionIdOf(await client.subscribe([CLOCK]));
+      const response = await client.request('session.unsubscribe', {subscriptions: [id, id]});
+
+      assert.equal(response.type, 'success');
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
     it('should remove a local subscription by its id without involving upstream', async function () {
       const {upstream, driver, connect} = await setup();
       const client = await connect();
@@ -640,8 +650,67 @@ describe('forwarded connections', function () {
       const client = await connect();
       await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts: ['NATIVE_APP', 'WEBVIEW']});
       await client.request('session.unsubscribe', {events: [CLOCK], contexts: ['NATIVE_APP']});
+      const emit = (method: string, context: string) =>
+        driver.eventEmitter.emit('bidiEvent', {method, context, params: {}});
+      emit(CLOCK, 'NATIVE_APP');
+      emit(CLOCK, 'WEBVIEW');
+      emit(PLUGIN_EVENT, 'NATIVE_APP');
+      await until(() => client.events.length >= 2);
+      await settle();
 
-      assert.deepEqual(driver.bidiEventSubs, {[CLOCK]: ['WEBVIEW'], [PLUGIN_EVENT]: ['NATIVE_APP', 'WEBVIEW']});
+      assert.deepEqual(
+        client.events.map((e) => [e.method, e.context]),
+        [
+          [CLOCK, 'WEBVIEW'],
+          [PLUGIN_EVENT, 'NATIVE_APP'],
+        ],
+      );
+    });
+
+    it('should keep the remaining events when the driver has no free slot besides the one it gets back', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      for (let i = 0; i < MAX_SUBSCRIPTIONS - 1; i++) {
+        await client.subscribe([CLOCK]);
+      }
+      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts: ['NATIVE_APP', 'WEBVIEW']});
+      const response = await client.request('session.unsubscribe', {events: [CLOCK], contexts: ['NATIVE_APP']});
+
+      assert.equal(response.type, 'success');
+      assert.ok(driver.bidiEventSubs[PLUGIN_EVENT]);
+    });
+
+    it('should not change anything if the request does not pass the checks of the driver', async function () {
+      const {emitClock, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK]);
+      const response = await client.request('session.unsubscribe', {
+        events: [CLOCK],
+        contexts: Array.from({length: 1001}, () => ''),
+      });
+      emitClock();
+
+      assert.equal(response.type, 'error');
+      assert.equal(response.error, 'invalid argument');
+      await until(() => client.events[0]);
+    });
+
+    it('should remove the replacement of a subscription that completes after the connection had closed', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts: ['NATIVE_APP', 'WEBVIEW']});
+      let release!: () => void;
+      driver.holdLocalSubscribe = new Promise<void>((resolve) => (release = resolve));
+      client.sendRaw(
+        JSON.stringify({id: 9, method: 'session.unsubscribe', params: {events: [CLOCK], contexts: ['NATIVE_APP']}}),
+      );
+      await until(() => !Object.keys(driver.bidiEventSubs).length);
+      client.ws.close();
+      await settle();
+      release();
+      await settle();
+
+      assert.deepEqual(driver.bidiEventSubs, {});
     });
 
     it('should not accumulate the emptied subscriptions', async function () {
@@ -656,6 +725,20 @@ describe('forwarded connections', function () {
 
       // the oldest emptied subscription has given way, as in the driver
       assert.equal((await client.request('session.unsubscribe', {subscriptions: [first]})).type, 'error');
+    });
+
+    it('should not release an emptied subscription for a request that fails', async function () {
+      const {connect} = await setup();
+      const client = await connect();
+      const first = subscriptionIdOf(await client.subscribe([CLOCK]));
+      await client.request('session.unsubscribe', {events: [CLOCK]});
+      for (let i = 0; i < MAX_SUBSCRIPTIONS - 1; i++) {
+        await client.subscribe([CLOCK]);
+        await client.request('session.unsubscribe', {events: [CLOCK]});
+      }
+      assert.equal((await client.subscribe([CLOCK], {contexts: 'no'})).type, 'error');
+
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [first]})).type, 'success');
     });
   });
 

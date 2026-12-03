@@ -1,7 +1,10 @@
 import XMLDom from '@xmldom/xmldom';
 import type {Document as XMLDocument, Node as XMLNode} from '@xmldom/xmldom';
 
-import type {FakeApp} from './fake-app.js';
+/** The part of the fake app an element needs: showing the alert it triggers. */
+export interface AlertHost {
+  showAlert(alertId: string): void;
+}
 
 export interface XmlNodeLike {
   tagName: string;
@@ -9,15 +12,15 @@ export interface XmlNodeLike {
 }
 
 /** Wrapper around an XML node from the fake app DOM; supports attrs, css, visibility, click, alerts. */
-export class FakeElement {
-  readonly app: FakeApp;
+export class FakeElement<App extends AlertHost = AlertHost> {
+  readonly app: App;
   readonly type: string;
   readonly nodeAttrs: Record<string, string>;
   readonly node: XmlNodeLike;
   attrs: Record<string, string>;
   css: Record<string, string>;
 
-  constructor(xmlNode: XmlNodeLike, app: FakeApp) {
+  constructor(xmlNode: XmlNodeLike, app: App) {
     this.app = app;
     this.node = xmlNode;
     this.nodeAttrs = {};

@@ -227,7 +227,8 @@ export class ForwardedSubscriptions {
         changed = true;
       }
       if (changed) {
-        failure ??= await this.resync(entry);
+        const failed = await this.resync(entry);
+        failure ??= failed;
       }
     }
     await this.reply(
@@ -238,26 +239,42 @@ export class ForwardedSubscriptions {
     );
   }
 
-  // Replaces the part in the driver with one for the remaining events. It spans the contexts of all of them,
-  // which is fine because the events are matched against the entry as well. Returns a failure message.
+  // Replaces the parts in the driver with ones for the remaining events: one per set of contexts, or if the
+  // driver has no slots for them, a single one with all the contexts, since the events are matched here as well.
   private async resync(entry: Owned): Promise<string | undefined> {
     await this.removeLocal(entry);
-    if (!entry.events.size) {
-      return undefined;
+    const groups = new Map<string, string[]>();
+    for (const [event, contexts] of entry.events) {
+      const key = JSON.stringify(contexts);
+      groups.set(key, [...(groups.get(key) ?? []), event]);
     }
-    const res = await this.runLocal({
-      id: 0,
-      method: 'session.subscribe',
-      params: {events: [...entry.events.keys()], contexts: [...new Set([...entry.events.values()].flat())]},
-    });
-    if (res.type === 'error') {
-      this.log.warn(`Could not keep the subscriptions of ${entry.channel ?? 'the default channel'}: ${res.message}`);
-      return res.message;
-    }
-    entry.driverIds.push((res.result as {subscription: string}).subscription);
-    if (this.closed) {
-      // the connection has gone meanwhile, and dispose() has not seen the new part
+    const requests = [...groups].map(([key, events]) => ({events, contexts: JSON.parse(key) as string[]}));
+    let failure = await this.subscribeParts(entry, requests);
+    if (failure && requests.length > 1) {
       await this.removeLocal(entry);
+      const contexts = [...new Set(requests.flatMap((r) => r.contexts))];
+      failure = await this.subscribeParts(entry, [{events: requests.flatMap((r) => r.events), contexts}]);
+    }
+    if (failure) {
+      this.log.warn(`Could not keep the subscriptions of ${entry.channel ?? 'the default channel'}: ${failure}`);
+    }
+    if (this.closed) {
+      // the connection has gone meanwhile, and dispose() has not seen the new parts
+      await this.removeLocal(entry);
+    }
+    return failure;
+  }
+
+  private async subscribeParts(
+    entry: Owned,
+    requests: {events: string[]; contexts: string[]}[],
+  ): Promise<string | undefined> {
+    for (const params of requests) {
+      const res = await this.runLocal({id: 0, method: 'session.subscribe', params});
+      if (res.type === 'error') {
+        return res.message;
+      }
+      entry.driverIds.push((res.result as {subscription: string}).subscription);
     }
     return undefined;
   }

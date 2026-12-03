@@ -24,12 +24,17 @@ type Message = Record<string, any>;
 class ForwardedDriver extends BaseDriver<any> {
   /** Delay the local `session.subscribe` until resolved */
   holdLocalSubscribe: Promise<void> | null = null;
+  /** Reject the local `session.subscribe` */
+  failLocalSubscribe = false;
 
   constructor(private readonly url: string) {
     super();
   }
   override async bidiSubscribe(...args: Parameters<BaseDriver<any>['bidiSubscribe']>) {
     await this.holdLocalSubscribe;
+    if (this.failLocalSubscribe) {
+      throw new Error('no slot');
+    }
     return await super.bidiSubscribe(...args);
   }
   override get bidiProxyUrl(): string {
@@ -679,6 +684,28 @@ describe('forwarded connections', function () {
 
       assert.equal(response.type, 'success');
       assert.ok(driver.bidiEventSubs[PLUGIN_EVENT]);
+    });
+
+    it('should not charge the removed pairs of an event and a context to the driver', async function () {
+      const {connect} = await setup();
+      const client = await connect();
+      const contexts = Array.from({length: 500}, (_, i) => `c${i}`);
+      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts});
+      await client.request('session.unsubscribe', {events: [CLOCK], contexts: contexts.slice(0, 499)});
+
+      assert.equal((await client.subscribe([CLOCK])).type, 'success');
+    });
+
+    it('should replace the parts of all the subscriptions even if one replacement fails', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK, PLUGIN_EVENT]);
+      await client.subscribe([CLOCK, PLUGIN_EVENT]);
+      driver.failLocalSubscribe = true;
+      const response = await client.request('session.unsubscribe', {events: [CLOCK]});
+
+      assert.equal(response.type, 'error');
+      assert.deepEqual(driver.bidiEventSubs, {});
     });
 
     it('should not change anything if the request does not pass the checks of the driver', async function () {

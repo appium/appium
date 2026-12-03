@@ -558,7 +558,8 @@ export class ImageElementFinder {
 
   /**
    * Converts a rectangle from device points to the pixels of the given screenshot.
-   * The rectangle is returned as is if the sizes cannot be compared.
+   * The rectangle is returned as is unless the screenshot is a uniformly scaled screen,
+   * since extra areas (like system bars) in it are not a change of the pixel density.
    */
   private async pointsToPixels(imgObj: Sharp, rect: Rect, screenSize: Size): Promise<Rect> {
     if (screenSize.width < 1 || screenSize.height < 1) {
@@ -573,6 +574,11 @@ export class ImageElementFinder {
     }
     if (!width || !height) {
       throw invalidScreenshotError();
+    }
+    const screenAR = screenSize.width / screenSize.height;
+    const shotAR = width / height;
+    if (Math.round(screenAR * FLOAT_PRECISION) !== Math.round(shotAR * FLOAT_PRECISION)) {
+      return rect;
     }
     const xScale = width / screenSize.width;
     const yScale = height / screenSize.height;

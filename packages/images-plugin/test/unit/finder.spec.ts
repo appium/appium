@@ -573,6 +573,20 @@ describe('finding elements by image', function () {
       assert.deepStrictEqual(crop, {x: 3, y: 0, width: 6, height: 6});
       assert.deepStrictEqual({width, height}, {width: 6, height: 6});
     });
+    it('should not scale a container in points if the screenshot has extra areas', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false});
+      const png = await sharp({create: {width: 12, height: 16, channels: 3, background: '#fff'}})
+        .png()
+        .toBuffer();
+      (d.getScreenshot as any).resolves(png.toString('base64'));
+      const {crop} = await f.getScreenshotForImageFind(
+        d as any,
+        {width: 12, height: 14} as any,
+        {x: 3, y: 2, width: 6, height: 6},
+        true,
+      );
+      assert.deepStrictEqual(crop, {x: 3, y: 2, width: 6, height: 6});
+    });
     it('should not convert a container in pixels when verification is off', async function () {
       await (d as any).settings.update({fixImageFindScreenshotDims: false});
       const png = await sharp({create: {width: 12, height: 12, channels: 3, background: '#fff'}})

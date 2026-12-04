@@ -668,6 +668,35 @@ describe('forwarded connections', function () {
       assert.deepEqual(driver.bidiEventSubs, {});
     });
 
+    it('should not remove the upstream partner if another id of the request is unknown', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const merged = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      const response = await client.request('session.unsubscribe', {subscriptions: [merged, 'unknown']});
+
+      assert.equal(response.type, 'error');
+      assert.equal(upstream.subscriptions.size, 1);
+      assert.ok(driver.bidiEventSubs['log.entryAdded']);
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [merged]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should be retryable as submitted with a browser id if the driver fails for the local one', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const browser = subscriptionIdOf(await client.subscribe([NETWORK]));
+      const local = subscriptionIdOf(await client.subscribe([CLOCK]));
+      driver.failLocalUnsubscribe = true;
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [browser, local]})).type, 'error');
+      driver.failLocalUnsubscribe = false;
+
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [browser, local]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(driver.bidiEventSubs, {});
+      // the id is not remembered once the request has succeeded
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [browser]})).type, 'error');
+    });
+
     it('should answer both of two overlapping commands', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();
@@ -796,6 +825,18 @@ describe('forwarded connections', function () {
       );
     });
 
+    it('should release the quota of the driver for what is removed', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      const contexts = Array.from({length: 500}, (_, i) => `context-${i}`);
+      assert.equal((await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts})).type, 'success');
+      await client.request('session.unsubscribe', {events: [CLOCK], contexts});
+
+      // 500 pairs are left, so 1 more fits
+      assert.equal((await client.subscribe([CLOCK])).type, 'success');
+      assert.deepEqual(Object.keys(driver.bidiEventSubs).sort(), [CLOCK, PLUGIN_EVENT].sort());
+    });
+
     it('should not change anything if the request does not pass the checks of the driver', async function () {
       const {emitClock, connect} = await setup();
       const client = await connect();
@@ -902,6 +943,19 @@ describe('forwarded connections', function () {
 
       await until(() => !(CLOCK in driver.bidiEventSubs));
       assert.deepEqual(Object.keys(driver.bidiEventSubs), ['log.entryAdded']);
+    });
+
+    it('should remove a subscription whose rollback has failed', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      driver.failLocalUnsubscribe = true;
+      const response = await client.subscribe([CLOCK, 'network.unknown']);
+      driver.failLocalUnsubscribe = false;
+      assert.equal(response.type, 'error');
+      assert.deepEqual(Object.keys(driver.bidiEventSubs), [CLOCK]);
+      client.ws.close();
+
+      await until(() => !Object.keys(driver.bidiEventSubs).length);
     });
 
     it('should remove the local subscription that was being made when the connection closed', async function () {

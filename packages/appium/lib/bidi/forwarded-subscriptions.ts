@@ -42,6 +42,10 @@ export class ForwardedSubscriptions {
   private readonly owned = new Map<string, Owned>();
   // the commands change the same entries, so they run one after another
   private tail: Promise<void> = Promise.resolve();
+  // subscriptions whose rollback has failed; they are removed again when the connection closes
+  private readonly orphans: Owned[] = [];
+  // browser ids that a failed command has removed upstream already, so that it can be sent again
+  private readonly removedUpstream = new Set<string>();
   private closed = false;
 
   constructor(
@@ -108,10 +112,11 @@ export class ForwardedSubscriptions {
   /** Remove the local subscriptions that this connection has made, one by one */
   async dispose(): Promise<void> {
     this.closed = true;
-    for (const entry of this.owned.values()) {
+    for (const entry of [...this.owned.values(), ...this.orphans]) {
       await this.removeLocal(entry);
     }
     this.owned.clear();
+    this.orphans.length = 0;
   }
 
   private serialized(task: () => Promise<void>): () => Promise<void> {
@@ -180,7 +185,9 @@ export class ForwardedSubscriptions {
       await replied;
     } catch (err) {
       this.owned.delete(localId);
-      await this.removeLocal(owned);
+      if (await this.removeLocal(owned)) {
+        this.orphans.push(owned);
+      }
       await this.reply(cmd, toErrorResponse(cmd.id, err));
     }
   }
@@ -194,16 +201,11 @@ export class ForwardedSubscriptions {
     const ids = [...new Set(requested)];
     const local = ids.filter((id) => this.owned.has(id));
     const rest = ids.filter((id) => !this.owned.has(id));
-    try {
-      const failure = await this.removeUpstream(local.filter((id) => this.owned.get(id)?.partner));
-      if (failure) {
-        throw failure;
-      }
-      if (rest.length) {
-        await this.upstream.execute('session.unsubscribe', {subscriptions: rest});
-      }
-    } catch (err) {
-      return await this.reply(cmd, toErrorResponse(cmd.id, err));
+    const partnered = local.map((id) => this.owned.get(id) as Owned).filter((entry) => entry.partner);
+    const sent = rest.filter((id) => !this.removedUpstream.has(id));
+    const upstreamFailure = await this.removeUpstream(partnered, sent);
+    if (upstreamFailure) {
+      return await this.reply(cmd, toErrorResponse(cmd.id, upstreamFailure));
     }
     let failure: string | undefined;
     for (const id of local) {
@@ -219,8 +221,11 @@ export class ForwardedSubscriptions {
       }
     }
     // the ids stay known until all of them are removed, so that a failed request can be sent again
-    if (!failure) {
+    if (failure) {
+      sent.forEach((id) => this.removedUpstream.add(id));
+    } else {
       local.forEach((id) => this.owned.delete(id));
+      rest.forEach((id) => this.removedUpstream.delete(id));
     }
     await this.reply(cmd, failure ? unknownError(cmd.id, failure) : success(cmd.id));
   }
@@ -239,24 +244,29 @@ export class ForwardedSubscriptions {
       return await this.reply(cmd, toErrorResponse(cmd.id, err));
     }
     // Only the subscriptions of this connection and channel are touched, the store of the driver is shared.
-    // A subscription that is not emptied stays as it is in the driver: it is a superset of what is wanted,
-    // since the events are matched against the records of the connection as well.
+    // A subscription that is not emptied is renewed in the driver, to release the quota of what is removed.
     const contexts = cmd.params.contexts ?? [''];
     let failure: string | undefined;
     for (const entry of this.owned.values()) {
       if (entry.channel !== cmd.channel) {
         continue;
       }
+      let changed = false;
       for (const event of local) {
-        const remaining = entry.events.get(event)?.filter((context) => !contexts.includes(context));
-        if (remaining?.length) {
+        const before = entry.events.get(event);
+        if (!before) {
+          continue;
+        }
+        const remaining = before.filter((context) => !contexts.includes(context));
+        changed ||= remaining.length < before.length;
+        if (remaining.length) {
           entry.events.set(event, remaining);
         } else {
           entry.events.delete(event);
         }
       }
-      if (!entry.events.size) {
-        const failed = await this.removeLocal(entry);
+      if (changed) {
+        const failed = await (entry.events.size ? this.renewLocal(entry) : this.removeLocal(entry));
         failure ??= failed;
       }
     }
@@ -296,22 +306,51 @@ export class ForwardedSubscriptions {
   }
 
   /**
-   * Remove the upstream partners of the subscriptions, which are then local only. A partner that is
-   * unknown to the upstream server is gone already.
+   * Replace the subscription in the driver by one for what the connection still has, which is
+   * matched against its records on delivery anyway. The contexts are the union over the events.
    *
-   * @returns The first failure of another kind, if any
+   * @returns The failure of the driver, if any
    */
-  private async removeUpstream(ids: string[]): Promise<unknown> {
+  private async renewLocal(entry: Owned): Promise<string | undefined> {
+    const failed = await this.removeLocal(entry);
+    if (failed) {
+      return failed;
+    }
+    const lists = [...entry.events.values()];
+    const contexts = lists.some((list) => list.includes('')) ? [] : [...new Set(lists.flat())];
+    const res = await this.runLocal({
+      id: 0,
+      method: 'session.subscribe',
+      params: {events: [...entry.events.keys()], ...(contexts.length ? {contexts} : {})},
+    });
+    if (res.type === 'error') {
+      this.log.debug(`Could not renew a subscription: ${res.message}`);
+      return res.message;
+    }
+    entry.driverId = (res.result as {subscription: string}).subscription;
+    return undefined;
+  }
+
+  /**
+   * Remove the upstream partners of the entries, which are then local only, and the browser ids, in
+   * one request. A partner that is unknown to the upstream server is gone already.
+   *
+   * @returns The failure, if any; nothing is removed for an unknown browser id
+   */
+  private async removeUpstream(entries: Owned[], browserIds: string[]): Promise<unknown> {
+    const ids = [...entries.map((e) => e.partner as string), ...browserIds];
     if (!ids.length) {
       return undefined;
     }
-    const entries = ids.map((id) => this.owned.get(id) as Owned);
     try {
-      await this.upstream.execute('session.unsubscribe', {subscriptions: entries.map((e) => e.partner)});
+      await this.upstream.execute('session.unsubscribe', {subscriptions: ids});
       entries.forEach((entry) => (entry.partner = null));
       return undefined;
-    } catch {
-      // one absent partner fails the whole batch, so the rest is tried one by one
+    } catch (err) {
+      // an unknown id fails the whole request; if the caller supplied some, it is probably theirs
+      if (browserIds.length || !(err instanceof BidiUpstreamError && err.code === 'invalid argument')) {
+        return err;
+      }
     }
     let failure: unknown;
     for (const entry of entries) {

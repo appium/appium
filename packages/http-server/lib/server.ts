@@ -1,6 +1,7 @@
 import http from 'node:http';
 import type {Server as HttpServer} from 'node:http';
 import https from 'node:https';
+import os from 'node:os';
 
 import {DEFAULT_BASE_PATH, METHOD_MAP} from '@appium/base-driver';
 import type {RouteConfiguringFunction} from '@appium/base-driver';
@@ -31,10 +32,14 @@ import {
   handleUpgrade,
   parseJsonBody,
   rejectBrowserOrigin,
+  rejectForeignHosts,
   rejectInvalidJsonOnExtensionRoutes,
+  createHostValidator,
+  ensureAllowedHost,
+  rejectForeignHostUpgrade,
   tryHandleWebSocketUpgrade,
 } from './middleware/index.js';
-import {logServerAddress, V4_BROADCAST_IP} from './network.js';
+import {isBroadcastIp, logServerAddress, V4_BROADCAST_IP} from './network.js';
 import {
   addWebSocketHandler,
   getWebSocketHandlers,
@@ -67,6 +72,15 @@ export interface ConfigureServerOpts {
   extraMethodMap?: MethodMap<ExternalDriver>;
   webSocketsMapping?: StringRecord;
   useLegacyUpgradeHandler?: boolean;
+  /** Hostnames the server expects to be addressed by; accepted in addition to IPs and loopback names. */
+  allowedHostnames?: string[];
+  /**
+   * Reject requests whose Host header is neither an IP address, a loopback name, nor one of
+   * `allowedHostnames` (a DNS-rebinding hardening). Off by default: strict host validation breaks
+   * deployments where the server is addressed by names the server does not know, such as reverse
+   * proxies, Docker service names or mDNS names.
+   */
+  denyForeignHosts?: boolean;
   /** Router mounted before any route is registered; see {@linkcode AppiumServer.frontRouter}. */
   frontRouter: Router;
 }
@@ -80,6 +94,10 @@ export interface ConfigureHttpOpts {
   allowCors?: boolean;
   keepAliveTimeout: number;
   gracefulShutdownTimeout?: number;
+  /** Reject requests (and WebSocket upgrades) whose Host header is foreign */
+  denyForeignHosts?: boolean;
+  /** Hostnames the server expects to be addressed by; accepted in addition to IPs and loopback names */
+  allowedHostnames?: string[];
 }
 
 /** Options for {@linkcode startServer} */
@@ -119,6 +137,16 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
     // configureHttp can still reject via the listener registered below.
     void (async () => {
       try {
+        const denyForeignHosts = cliArgs.denyForeignHosts === true;
+        const allowedHostnames = [hostname, cliArgs.address].filter(
+          (h): h is string => typeof h === 'string' && h.length > 0 && !isBroadcastIp(h),
+        );
+        // BiDi advertises the machine hostname when the server listens on a broadcast
+        // address, so keep that name reachable instead of making the URL the server
+        // hands out unusable
+        if (denyForeignHosts && isBroadcastIp(cliArgs.address ?? '')) {
+          allowedHostnames.push(os.hostname());
+        }
         const appiumServer = configureHttp({
           httpServer,
           basePath: normalizedBasePath,
@@ -126,12 +154,16 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
           allowCors,
           keepAliveTimeout,
           gracefulShutdownTimeout: cliArgs.shutdownTimeout,
+          denyForeignHosts,
+          allowedHostnames,
         });
         const useLegacyUpgradeHandler = !hasShouldUpgradeCallback(httpServer);
         configureServer({
           app,
           addRoutes: routeConfiguringFunction,
           allowCors,
+          allowedHostnames,
+          denyForeignHosts,
           basePath: normalizedBasePath,
           extraMethodMap,
           webSocketsMapping: appiumServer.webSocketsMapping,
@@ -187,6 +219,8 @@ export function configureServer(opts: ConfigureServerOpts): void {
     app,
     addRoutes,
     allowCors = false,
+    allowedHostnames = [],
+    denyForeignHosts = false,
     basePath: rawBasePath = DEFAULT_BASE_PATH,
     extraMethodMap = {},
     webSocketsMapping = {},
@@ -197,6 +231,9 @@ export function configureServer(opts: ConfigureServerOpts): void {
 
   app.use(endLogFormatter);
   app.use(handleLogContext);
+  if (denyForeignHosts) {
+    app.use(rejectForeignHosts(allowedHostnames));
+  }
   // Apply before parsing, routing, and idempotent replay so error and proxy responses are covered too.
   app.use((_req, res, next) => {
     res.setHeader('Cache-Control', 'no-cache');
@@ -285,13 +322,15 @@ async function createServer(app: Express, cliArgs?: Partial<ServerArgs>): Promis
  * @param opts - Configuration options
  * @returns The same server instance typed as AppiumServer
  */
-function configureHttp({
+export function configureHttp({
   httpServer,
   basePath,
   reject,
   allowCors,
   keepAliveTimeout,
   gracefulShutdownTimeout,
+  denyForeignHosts = false,
+  allowedHostnames = [],
 }: ConfigureHttpOpts): AppiumServer {
   const appiumServer = Object.assign(httpServer, {
     webSocketsMapping: {},
@@ -312,7 +351,14 @@ function configureHttp({
     (
       appiumServer as unknown as {shouldUpgradeCallback?: (req: http.IncomingMessage) => boolean}
     ).shouldUpgradeCallback = (req) => String(req.headers?.upgrade ?? '').toLowerCase() === 'websocket';
+    // the native upgrade path bypasses the Express middleware entirely, so the
+    // Host check must be applied here too, before any WebSocket handler runs
+    const isAllowedHost = denyForeignHosts ? createHostValidator(allowedHostnames) : null;
     appiumServer.on('upgrade', (req, socket, head) => {
+      if (isAllowedHost && !ensureAllowedHost(req.headers.host, isAllowedHost, 'WebSocket upgrade')) {
+        rejectForeignHostUpgrade(socket);
+        return;
+      }
       if (
         !tryHandleWebSocketUpgrade({
           req,

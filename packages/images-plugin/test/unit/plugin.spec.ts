@@ -131,6 +131,26 @@ describe('ImageElementPlugin#handle', function () {
       const els = await p.findElementsFromElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64, 'el1');
       assert.strictEqual(els.length, 1);
     });
+    it('should not match a native element that is smaller than the template', async function () {
+      (driver as any).getElementRect = async () => ({x: 0, y: 0, width: 64, height: 64});
+      const found = await p.findElementFromElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64, 'el1');
+      const {x, y, width, height} = (await p.handle(
+        next,
+        driver as any,
+        'getElementRect',
+        util.unwrapElement(found),
+      )) as any;
+      // a visible crop cut from the template itself must not match the (larger) template
+      (driver as any).getElementRect = async () => ({x, y, width: width / 2, height: height / 2});
+      assert.deepStrictEqual(
+        await p.findElementsFromElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64, 'el1'),
+        [],
+      );
+      await assert.rejects(
+        p.findElementFromElement(next, driver as any, IMAGE_STRATEGY, testImg2PartB64, 'el1'),
+        /no such element|could not be located/i,
+      );
+    });
     it('should not find an image outside of the native element', async function () {
       (driver as any).getElementRect = async () => ({x: 300, y: 0, width: 10, height: 10});
       assert.deepStrictEqual(

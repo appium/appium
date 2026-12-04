@@ -488,6 +488,7 @@ export class ImageElementFinder {
     // The prepared template is cached per crop size, and always derived from the original one
     const originalTemplate = template;
     let preparedKey: string | null = null;
+    let templateSize: Size | null = null;
     let matchPixelScale = pixelScale;
     const performLookup = async (): Promise<boolean> => {
       try {
@@ -518,7 +519,15 @@ export class ImageElementFinder {
             fixImageTemplateScale: settings.fixImageTemplateScale,
             ...scale,
           });
+          templateSize = await imageSize(template);
           preparedKey = key;
+        }
+
+        // OpenCV swaps the images when the template is larger than the searched area, so such a
+        // match would be outside of the container
+        if (crop && templateSize && (templateSize.width > crop.width || templateSize.height > crop.height)) {
+          log.debug(`The template ${templateSize.width}x${templateSize.height} is larger than the search area`);
+          return false;
         }
 
         const comparisonOpts: any = {
@@ -691,6 +700,18 @@ function pixelScaleOf(shot: Size, screen: Size): ScreenshotScale | undefined {
     return undefined;
   }
   return {xScale: shot.width / screen.width, yScale: shot.height / screen.height};
+}
+
+/**
+ * @returns Size of the image, or `null` if it cannot be determined
+ */
+async function imageSize(image: Buffer): Promise<Size | null> {
+  try {
+    const {width, height} = await sharp(image).metadata();
+    return width && height ? {width, height} : null;
+  } catch {
+    return null;
+  }
 }
 
 function invalidScreenshotError(cause?: unknown) {

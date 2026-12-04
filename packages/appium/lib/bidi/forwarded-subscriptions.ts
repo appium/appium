@@ -203,9 +203,18 @@ export class ForwardedSubscriptions {
     const rest = ids.filter((id) => !this.owned.has(id));
     const partnered = local.map((id) => this.owned.get(id) as Owned).filter((entry) => entry.partner);
     const sent = rest.filter((id) => !this.removedUpstream.has(id));
-    const upstreamFailure = await this.removeUpstream(partnered, sent);
-    if (upstreamFailure) {
-      return await this.reply(cmd, toErrorResponse(cmd.id, upstreamFailure));
+    try {
+      // first, so that an unknown id leaves the partners alone; it is atomic upstream
+      if (sent.length) {
+        await this.upstream.execute('session.unsubscribe', {subscriptions: sent});
+        sent.forEach((id) => this.removedUpstream.add(id));
+      }
+      const failure = await this.removeUpstream(partnered);
+      if (failure) {
+        throw failure;
+      }
+    } catch (err) {
+      return await this.reply(cmd, toErrorResponse(cmd.id, err));
     }
     let failure: string | undefined;
     for (const id of local) {
@@ -221,9 +230,7 @@ export class ForwardedSubscriptions {
       }
     }
     // the ids stay known until all of them are removed, so that a failed request can be sent again
-    if (failure) {
-      sent.forEach((id) => this.removedUpstream.add(id));
-    } else {
+    if (!failure) {
       local.forEach((id) => this.owned.delete(id));
       rest.forEach((id) => this.removedUpstream.delete(id));
     }
@@ -332,25 +339,21 @@ export class ForwardedSubscriptions {
   }
 
   /**
-   * Remove the upstream partners of the entries, which are then local only, and the browser ids, in
-   * one request. A partner that is unknown to the upstream server is gone already.
+   * Remove the upstream partners of the entries, which are then local only. A partner that is
+   * unknown to the upstream server is gone already.
    *
-   * @returns The failure, if any; nothing is removed for an unknown browser id
+   * @returns The first failure of another kind, if any
    */
-  private async removeUpstream(entries: Owned[], browserIds: string[]): Promise<unknown> {
-    const ids = [...entries.map((e) => e.partner as string), ...browserIds];
-    if (!ids.length) {
+  private async removeUpstream(entries: Owned[]): Promise<unknown> {
+    if (!entries.length) {
       return undefined;
     }
     try {
-      await this.upstream.execute('session.unsubscribe', {subscriptions: ids});
+      await this.upstream.execute('session.unsubscribe', {subscriptions: entries.map((e) => e.partner)});
       entries.forEach((entry) => (entry.partner = null));
       return undefined;
-    } catch (err) {
-      // an unknown id fails the whole request; if the caller supplied some, it is probably theirs
-      if (browserIds.length || !(err instanceof BidiUpstreamError && err.code === 'invalid argument')) {
-        return err;
-      }
+    } catch {
+      // one absent partner fails the whole batch, so the rest is tried one by one
     }
     let failure: unknown;
     for (const entry of entries) {

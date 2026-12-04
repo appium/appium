@@ -697,6 +697,19 @@ describe('forwarded connections', function () {
       assert.equal((await client.request('session.unsubscribe', {subscriptions: [browser]})).type, 'error');
     });
 
+    it('should remove a browser id together with a merged id whose partner is gone already', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const merged = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      const browser = subscriptionIdOf(await client.subscribe([NETWORK]));
+      upstream.subscriptions.delete([...upstream.subscriptions.keys()][0]);
+      const response = await client.request('session.unsubscribe', {subscriptions: [merged, browser]});
+
+      assert.equal(response.type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
     it('should answer both of two overlapping commands', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

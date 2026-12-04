@@ -210,6 +210,36 @@ describe('ImageElement', function () {
       assert.strictEqual(el.pixelScale, null);
       assert.deepStrictEqual(el.center, {x: 30, y: 120});
     });
+    it('should keep the container crop in the units of the rect after an update', async function () {
+      const d = new BaseDriver<Constraints>({} as any);
+      (d as any).performActions = () => {};
+      const f = new ImageElementFinder();
+      const el = new ImageElement({
+        template: defTemplate,
+        rect: {x: 60, y: 330, width: 60, height: 60},
+        score: 1.0,
+        finder: f,
+        containerRect: {x: 30, y: 300, width: 60, height: 60},
+        pixelScale: {xScale: 3, yScale: 3},
+        rectInPixels: true,
+      });
+      // found again after the screenshot got normalized, so the crop is in points now
+      const moved = new ImageElement({
+        template: defTemplate,
+        rect: {x: 20, y: 110, width: 20, height: 20},
+        score: 1.0,
+        finder: f,
+        containerRect: {x: 10, y: 100, width: 20, height: 20},
+        pixelScale: {xScale: 3, yScale: 3},
+      });
+      const findStub = sandbox.stub(f, 'findByImage').returns(moved as any);
+      await d.settings.update({autoUpdateImageElementPosition: true});
+      await el.click(d as any);
+      await el.click(d as any);
+      const second = findStub.secondCall.args[2] as any;
+      assert.deepStrictEqual(second.containerRect, {x: 10, y: 100, width: 20, height: 20});
+      assert.strictEqual(second.containerRectInPixels, false);
+    });
     it('should tap the center of an element using w3c actions by default', async function () {
       const d = new BaseDriver<Constraints>({} as any);
       (d as any).performActions = () => {};

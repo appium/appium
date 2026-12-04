@@ -59,7 +59,7 @@ export class ImageElement {
   readonly match: Buffer | null;
   readonly score: number;
   readonly finder: ImageFinder | null;
-  readonly containerRect: Rect | null;
+  containerRect: Rect | null;
   readonly getContainerRect: (() => Promise<Rect>) | null;
   pixelScale: ScreenshotScale | null;
   rectInPixels: boolean;
@@ -264,6 +264,8 @@ export class ImageElement {
           this.rect = {...newImgEl.rect};
           this.pixelScale = newImgEl.pixelScale;
           this.rectInPixels = newImgEl.rectInPixels;
+          // the crop is kept in the same units as the rect
+          this.containerRect = newImgEl.containerRect;
         } else {
           log.warn(
             'Click will take place at original coordinates. If you ' +

@@ -19,18 +19,19 @@ interface Unsubscribe {
   params: StringRecord & {events?: string[]; subscriptions?: string[]; contexts?: string[]};
 }
 interface Owned {
-  // id of the upstream partner (null: there is none)
+  // id of the upstream partner (null: there is none, or it has been removed)
   partner: string | null;
   channel?: string;
-  // the ids of the parts of the subscription in the driver; they are made anew when the events change
-  driverIds: string[];
-  // the local part of the subscription: event -> contexts
+  // true if the subscription has no upstream part at all
+  localOnly: boolean;
+  // id of the subscription in the driver (null: it has been removed)
+  driverId: string | null;
+  // what the connection is subscribed to: event -> contexts
   events: Map<string, string[]>;
 }
 
 // the limit of the subscriptions that the driver keeps
 const MAX_SUBSCRIPTIONS = 100;
-const SLOT_LIMIT = /Cannot create more than \d+ subscriptions/;
 
 /**
  * Handles `session.subscribe`/`session.unsubscribe` of a forwarded connection for the events that
@@ -39,6 +40,8 @@ const SLOT_LIMIT = /Cannot create more than \d+ subscriptions/;
 export class ForwardedSubscriptions {
   // the subscriptions of this connection by their public id; the store of the driver is shared by the session
   private readonly owned = new Map<string, Owned>();
+  // the commands change the same entries, so they run one after another
+  private tail: Promise<void> = Promise.resolve();
   private closed = false;
 
   constructor(
@@ -69,14 +72,16 @@ export class ForwardedSubscriptions {
     if (command.kind === 'subscribe') {
       // BaseDriver rejects user contexts, so only the upstream server gets the events it shares
       const {local, remote} = split(command.params.events, command.params.userContexts ? ['local'] : undefined);
-      return local.length ? () => this.subscribe(command, local, remote) : null;
+      return local.length ? this.serialized(() => this.subscribe(command, local, remote)) : null;
     }
     const {events, subscriptions} = command.params;
     if (subscriptions) {
-      return subscriptions.some((id) => this.owned.has(id)) ? () => this.unsubscribeIds(command, subscriptions) : null;
+      return subscriptions.some((id) => this.owned.has(id))
+        ? this.serialized(() => this.unsubscribeIds(command, subscriptions))
+        : null;
     }
     const {local, remote} = split(events as string[]);
-    return local.length ? () => this.unsubscribeEvents(command, local, remote) : null;
+    return local.length ? this.serialized(() => this.unsubscribeEvents(command, local, remote)) : null;
   }
 
   /**
@@ -109,13 +114,31 @@ export class ForwardedSubscriptions {
     this.owned.clear();
   }
 
+  private serialized(task: () => Promise<void>): () => Promise<void> {
+    return async () => {
+      const previous = this.tail;
+      let release!: () => void;
+      this.tail = new Promise<void>((resolve) => (release = resolve));
+      await previous;
+      try {
+        await task();
+      } finally {
+        release();
+      }
+    };
+  }
+
   private async subscribe(cmd: Subscribe, local: string[], remote: string[]): Promise<void> {
-    const request = {id: cmd.id, method: 'session.subscribe', params: {...cmd.params, events: local}};
-    let localRes = await this.runLocal(request);
-    // the parts that a partial unsubscription has split off must not cost the client its slots
-    if (localRes.type === 'error' && SLOT_LIMIT.test(localRes.message) && (await this.collapse())) {
-      localRes = await this.runLocal(request);
+    // the driver checks the request as a whole, before it is split
+    const invalid = checkNames({events: cmd.params.events, contexts: stringsOrUndefined(cmd.params.contexts)});
+    if (invalid) {
+      return await this.reply(cmd, invalidArgument(cmd.id, invalid));
     }
+    const localRes = await this.runLocal({
+      id: cmd.id,
+      method: 'session.subscribe',
+      params: {...cmd.params, events: local},
+    });
     if (localRes.type === 'error') {
       return await this.reply(cmd, localRes);
     }
@@ -124,12 +147,14 @@ export class ForwardedSubscriptions {
     const owned: Owned = {
       partner: null,
       channel: cmd.channel,
-      driverIds: [localId],
+      localOnly: !remote.length,
+      driverId: localId,
       events: new Map(local.map((event) => [event, [...new Set(contexts)]])),
     };
     if (this.closed) {
       // the connection has gone while the subscription was being made, and dispose() has not seen it
-      return await this.removeLocal(owned);
+      await this.removeLocal(owned);
+      return;
     }
     this.owned.set(localId, owned);
     if (!remote.length) {
@@ -160,45 +185,48 @@ export class ForwardedSubscriptions {
     }
   }
 
+  // Nothing is removed unless everything can be, and a failed request can be sent again as it was.
   private async unsubscribeIds(cmd: Unsubscribe, requested: string[]): Promise<void> {
+    const invalid = checkNames({subscriptions: requested});
+    if (invalid) {
+      return await this.reply(cmd, invalidArgument(cmd.id, invalid));
+    }
     const ids = [...new Set(requested)];
     const local = ids.filter((id) => this.owned.has(id));
     const rest = ids.filter((id) => !this.owned.has(id));
     try {
+      const failure = await this.removeUpstream(local.filter((id) => this.owned.get(id)?.partner));
+      if (failure) {
+        throw failure;
+      }
       if (rest.length) {
         await this.upstream.execute('session.unsubscribe', {subscriptions: rest});
       }
     } catch (err) {
       return await this.reply(cmd, toErrorResponse(cmd.id, err));
     }
-    // the local part of a subscription is bookkept here, so there is nothing that could fail
+    let failure: string | undefined;
     for (const id of local) {
-      const entry = this.owned.get(id) as Owned;
-      await this.removeLocal(entry);
-      entry.events.clear();
-      if (!entry.partner) {
+      const entry = this.owned.get(id);
+      if (!entry) {
+        continue;
+      }
+      const failed = await this.removeLocal(entry);
+      if (failed) {
+        failure ??= failed;
+      } else {
+        entry.events.clear();
         this.owned.delete(id);
       }
     }
-    const failure = await this.removeUpstream(local.filter((id) => this.owned.get(id)?.partner));
-    await this.reply(
-      cmd,
-      failure
-        ? toErrorResponse(cmd.id, failure)
-        : ({id: cmd.id, type: 'success', result: {}} as SuccessBiDiCommandResponse),
-    );
+    await this.reply(cmd, failure ? unknownError(cmd.id, failure) : success(cmd.id));
   }
 
   private async unsubscribeEvents(cmd: Unsubscribe, local: string[], remote: string[]): Promise<void> {
     // the driver checks the request before it changes anything, and so must this
     const invalid = checkNames(cmd.params);
     if (invalid) {
-      return await this.reply(cmd, {
-        id: cmd.id,
-        type: 'error',
-        error: 'invalid argument',
-        message: invalid,
-      } as ErrorBiDiCommandResponse);
+      return await this.reply(cmd, invalidArgument(cmd.id, invalid));
     }
     try {
       if (remote.length) {
@@ -207,99 +235,29 @@ export class ForwardedSubscriptions {
     } catch (err) {
       return await this.reply(cmd, toErrorResponse(cmd.id, err));
     }
-    // only the subscriptions of this connection and channel are touched, the store of the driver is shared
+    // Only the subscriptions of this connection and channel are touched, the store of the driver is shared.
+    // A subscription that is not emptied stays as it is in the driver: it is a superset of what is wanted,
+    // since the events are matched against the records of the connection as well.
     const contexts = cmd.params.contexts ?? [''];
     let failure: string | undefined;
     for (const entry of this.owned.values()) {
       if (entry.channel !== cmd.channel) {
         continue;
       }
-      let changed = false;
       for (const event of local) {
-        const subscribed = entry.events.get(event);
-        if (!subscribed) {
-          continue;
-        }
-        const remaining = subscribed.filter((context) => !contexts.includes(context));
-        if (remaining.length) {
+        const remaining = entry.events.get(event)?.filter((context) => !contexts.includes(context));
+        if (remaining?.length) {
           entry.events.set(event, remaining);
         } else {
           entry.events.delete(event);
         }
-        changed = true;
       }
-      if (changed) {
-        const failed = await this.resync(entry);
+      if (!entry.events.size) {
+        const failed = await this.removeLocal(entry);
         failure ??= failed;
       }
     }
-    await this.reply(
-      cmd,
-      failure
-        ? ({id: cmd.id, type: 'error', error: 'unknown error', message: failure} as ErrorBiDiCommandResponse)
-        : ({id: cmd.id, type: 'success', result: {}} as SuccessBiDiCommandResponse),
-    );
-  }
-
-  // Replaces the parts in the driver with ones for the remaining events: one per set of contexts, or if the
-  // driver has no slots for them, a single one with all the contexts, since the events are matched here as well.
-  private async resync(entry: Owned): Promise<string | undefined> {
-    await this.removeLocal(entry);
-    const requests = partsOf(entry);
-    let failure = await this.subscribeParts(entry, requests);
-    if (failure && requests.length > 1) {
-      await this.removeLocal(entry);
-      failure = await this.subscribeParts(entry, [mergeRequests(requests)]);
-    }
-    if (failure) {
-      this.log.warn(`Could not keep the subscriptions of ${entry.channel ?? 'the default channel'}: ${failure}`);
-    }
-    if (this.closed) {
-      // the connection has gone meanwhile, and dispose() has not seen the new parts
-      await this.removeLocal(entry);
-    }
-    return failure;
-  }
-
-  // Merges the parts of a split subscription, one at a time until a slot is free; returns whether one was
-  private async collapse(): Promise<boolean> {
-    for (const entry of this.owned.values()) {
-      if (entry.driverIds.length < 2) {
-        continue;
-      }
-      const parts = partsOf(entry);
-      await this.removeLocal(entry);
-      const merged = !(await this.subscribeParts(entry, [mergeRequests(parts)]));
-      if (!merged) {
-        // the union may not fit the limits of the driver, the subscription stays as it was
-        await this.removeLocal(entry);
-        const failure = await this.subscribeParts(entry, parts);
-        if (failure) {
-          this.log.warn(`Could not restore the parts of a subscription: ${failure}`);
-        }
-      }
-      if (this.closed) {
-        await this.removeLocal(entry);
-      }
-      if (merged) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private async subscribeParts(
-    entry: Owned,
-    requests: {events: string[]; contexts: string[]}[],
-  ): Promise<string | undefined> {
-    for (const params of requests) {
-      const res = await this.runLocal({id: 0, method: 'session.subscribe', params});
-      if (res.type === 'error') {
-        return res.message;
-      }
-      entry.driverIds.push((res.result as {subscription: string}).subscription);
-    }
-    return undefined;
+    await this.reply(cmd, failure ? unknownError(cmd.id, failure) : success(cmd.id));
   }
 
   // the driver evicts its emptied subscriptions when it needs the slot, so does this
@@ -308,51 +266,60 @@ export class ForwardedSubscriptions {
       return;
     }
     for (const [id, entry] of this.owned) {
-      if (!entry.events.size && !entry.partner) {
+      if (entry.localOnly && !entry.events.size && !entry.driverId) {
         this.owned.delete(id);
         return;
       }
     }
   }
 
-  private async removeLocal(entry: Owned): Promise<void> {
-    for (const id of entry.driverIds.splice(0)) {
-      const res = await this.runLocal({id: 0, method: 'session.unsubscribe', params: {subscriptions: [id]}});
-      if (res.type === 'error') {
-        this.log.debug(`Could not remove subscription ${id}: ${res.message}`);
-      }
+  /**
+   * @returns The failure of the driver, if it could not remove the subscription; the id is then kept,
+   * so that it can be tried again
+   */
+  private async removeLocal(entry: Owned): Promise<string | undefined> {
+    const id = entry.driverId;
+    if (!id) {
+      return undefined;
     }
+    const res = await this.runLocal({id: 0, method: 'session.unsubscribe', params: {subscriptions: [id]}});
+    // the id is unknown to the driver if it is gone already
+    if (res.type === 'error' && res.error !== 'invalid argument') {
+      this.log.debug(`Could not remove subscription ${id}: ${res.message}`);
+      return res.message;
+    }
+    entry.driverId = null;
+    return undefined;
   }
 
   /**
-   * Remove the upstream partners of the merged subscriptions. A mapping goes only with its partner,
-   * so that the client can retry with the same id after a failure.
+   * Remove the upstream partners of the subscriptions, which are then local only. A partner that is
+   * unknown to the upstream server is gone already.
    *
-   * @returns The first failure that is not an unknown partner, if any
+   * @returns The first failure of another kind, if any
    */
   private async removeUpstream(ids: string[]): Promise<unknown> {
     if (!ids.length) {
       return undefined;
     }
-    const partner = (id: string) => this.owned.get(id)?.partner as string;
+    const entries = ids.map((id) => this.owned.get(id) as Owned);
     try {
-      await this.upstream.execute('session.unsubscribe', {subscriptions: ids.map(partner)});
-      ids.forEach((id) => this.owned.delete(id));
+      await this.upstream.execute('session.unsubscribe', {subscriptions: entries.map((e) => e.partner)});
+      entries.forEach((entry) => (entry.partner = null));
       return undefined;
     } catch {
       // one absent partner fails the whole batch, so the rest is tried one by one
     }
     let failure: unknown;
-    for (const id of ids) {
+    for (const entry of entries) {
       try {
-        await this.upstream.execute('session.unsubscribe', {subscriptions: [partner(id)]});
-        this.owned.delete(id);
+        await this.upstream.execute('session.unsubscribe', {subscriptions: [entry.partner]});
+        entry.partner = null;
       } catch (err) {
         if (err instanceof BidiUpstreamError && err.code === 'invalid argument') {
-          // the partner is gone already
-          this.owned.delete(id);
+          entry.partner = null;
         } else {
-          this.log.debug(`Could not remove the upstream subscription of ${id}: ${(err as Error).message}`);
+          this.log.debug(`Could not remove an upstream subscription: ${(err as Error).message}`);
           failure ??= err;
         }
       }
@@ -376,7 +343,8 @@ export class ForwardedSubscriptions {
       Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string');
     const params = msg?.params;
     const channel = typeof msg?.['goog:channel'] === 'string' ? msg['goog:channel'] : undefined;
-    if (typeof msg?.id !== 'number' || !params || typeof params !== 'object') {
+    // a malformed id is left to the upstream server, which answers with the protocol error
+    if (!Number.isSafeInteger(msg?.id) || msg.id < 0 || !params || typeof params !== 'object') {
       return undefined;
     }
     if (msg.method === 'session.subscribe' && isStrings(params.events)) {
@@ -394,6 +362,22 @@ export class ForwardedSubscriptions {
     }
     return undefined;
   }
+}
+
+function success(id: number): SuccessBiDiCommandResponse {
+  return {id, type: 'success', result: {}} as SuccessBiDiCommandResponse;
+}
+
+function invalidArgument(id: number, message: string): ErrorBiDiCommandResponse {
+  return {id, type: 'error', error: 'invalid argument', message} as ErrorBiDiCommandResponse;
+}
+
+function unknownError(id: number, message: string): ErrorBiDiCommandResponse {
+  return {id, type: 'error', error: 'unknown error', message} as ErrorBiDiCommandResponse;
+}
+
+function stringsOrUndefined(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string') ? value : undefined;
 }
 
 function toErrorResponse(id: number, err: unknown): ErrorBiDiCommandResponse {
@@ -418,30 +402,26 @@ function toErrorResponse(id: number, err: unknown): ErrorBiDiCommandResponse {
 const MAX_ITEMS = 1000;
 const MAX_NAME_LENGTH = 256;
 
-function checkNames({events, contexts}: {events?: string[]; contexts?: string[]}): string | undefined {
+function checkNames({
+  events,
+  contexts,
+  subscriptions,
+}: {
+  events?: string[];
+  contexts?: string[];
+  subscriptions?: string[];
+}): string | undefined {
   const tooLong = (items: string[]) => items.some((item) => item.length > MAX_NAME_LENGTH);
-  if (events && (events.length > MAX_ITEMS || tooLong(events) || events.some((e) => !e.length))) {
-    return `events must be non-empty strings of at most ${MAX_NAME_LENGTH} characters, ${MAX_ITEMS} at most`;
+  for (const [name, items] of [
+    ['events', events],
+    ['subscriptions', subscriptions],
+  ] as const) {
+    if (items && (items.length > MAX_ITEMS || tooLong(items) || items.some((item) => !item.length))) {
+      return `${name} must be non-empty strings of at most ${MAX_NAME_LENGTH} characters, ${MAX_ITEMS} at most`;
+    }
   }
   if (contexts && (contexts.length > MAX_ITEMS || tooLong(contexts))) {
     return `contexts must be strings of at most ${MAX_NAME_LENGTH} characters, ${MAX_ITEMS} at most`;
   }
   return undefined;
-}
-
-function mergeRequests(requests: {events: string[]; contexts: string[]}[]): {events: string[]; contexts: string[]} {
-  return {
-    events: requests.flatMap((r) => r.events),
-    contexts: [...new Set(requests.flatMap((r) => r.contexts))],
-  };
-}
-
-// the parts of the subscription in the driver: one per set of contexts
-function partsOf(entry: Owned): {events: string[]; contexts: string[]}[] {
-  const groups = new Map<string, string[]>();
-  for (const [event, contexts] of entry.events) {
-    const key = JSON.stringify(contexts);
-    groups.set(key, [...(groups.get(key) ?? []), event]);
-  }
-  return [...groups].map(([key, events]) => ({events, contexts: JSON.parse(key) as string[]}));
 }

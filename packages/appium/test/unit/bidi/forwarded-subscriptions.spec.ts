@@ -24,24 +24,21 @@ type Message = Record<string, any>;
 class ForwardedDriver extends BaseDriver<any> {
   /** Delay the local `session.subscribe` until resolved */
   holdLocalSubscribe: Promise<void> | null = null;
-  /** The number of the local `session.subscribe` calls so far */
-  localSubscribeCalls = 0;
-  /** Delay only the calls from this number on */
-  holdFromCall = 0;
-  /** Reject the local `session.subscribe` */
-  failLocalSubscribe = false;
+  /** Reject the local `session.unsubscribe` while set */
+  failLocalUnsubscribe = false;
 
   constructor(private readonly url: string) {
     super();
   }
   override async bidiSubscribe(...args: Parameters<BaseDriver<any>['bidiSubscribe']>) {
-    if (++this.localSubscribeCalls >= this.holdFromCall) {
-      await this.holdLocalSubscribe;
-    }
-    if (this.failLocalSubscribe) {
-      throw new Error('no slot');
-    }
+    await this.holdLocalSubscribe;
     return await super.bidiSubscribe(...args);
+  }
+  override async bidiUnsubscribe(...args: Parameters<BaseDriver<any>['bidiUnsubscribe']>) {
+    if (this.failLocalUnsubscribe) {
+      throw new Error('try later');
+    }
+    return await super.bidiUnsubscribe(...args);
   }
   override get bidiProxyUrl(): string {
     return this.url;
@@ -63,6 +60,8 @@ class FakeUpstream {
   afterSubscribe: Message[] = [];
   /** Answer `session.unsubscribe` with a transient error and keep the subscriptions */
   failUnsubscribe = false;
+  /** Delay the answers to `session.unsubscribe` until released */
+  holdUnsubscribe: Promise<void> | null = null;
   private counter = 0;
   private sockets = new Set<WebSocket>();
 
@@ -133,7 +132,7 @@ class FakeUpstream {
       this.subscriptions.set(subscription, events);
       socket.send(JSON.stringify({type: 'success', id, result: {subscription}}));
       this.afterSubscribe.forEach((frame) => socket.send(JSON.stringify(frame)));
-    } else if (method === 'session.unsubscribe' && this.failUnsubscribe) {
+    } else if (method === 'session.unsubscribe' && (await this.holdUnsubscribe, this.failUnsubscribe)) {
       socket.send(JSON.stringify({type: 'error', id, error: 'unknown error', message: 'try later'}));
     } else if (method === 'session.unsubscribe' && params?.subscriptions) {
       const unknown = params.subscriptions.find((s: string) => !this.subscriptions.has(s));
@@ -418,6 +417,46 @@ describe('forwarded connections', function () {
       assert.ok(client.messages.indexOf(response) < client.messages.indexOf(client.events[0]));
     });
 
+    it('should reject a list of events that is too long before it is split', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const response = await client.subscribe([...Array.from({length: 1000}, () => CLOCK), NETWORK]);
+
+      assert.equal(response.error, 'invalid argument');
+      assert.deepEqual(driver.bidiEventSubs, {});
+      assert.deepEqual(upstream.methods, []);
+    });
+
+    it('should leave a command with a malformed id to the upstream server', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      for (const id of [-1, 1.5]) {
+        client.sendRaw(JSON.stringify({id, method: 'session.subscribe', params: {events: [CLOCK, 'log.entryAdded']}}));
+      }
+      await until(() => upstream.frames.length >= 2);
+
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should run the subscription commands one after another', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      let release!: () => void;
+      upstream.holdSubscribe = new Promise<void>((resolve) => (release = resolve));
+      client.sendRaw(JSON.stringify({id: 1, method: 'session.subscribe', params: {events: ['log.entryAdded']}}));
+      await until(() => upstream.methods.length);
+      client.sendRaw(JSON.stringify({id: 2, method: 'session.unsubscribe', params: {events: ['log.entryAdded']}}));
+      await settle();
+      assert.equal(client.messages.length, 0);
+      release();
+
+      await until(() => client.messages.length >= 2);
+      assert.deepEqual(
+        client.messages.map((m) => m.id),
+        [1, 2],
+      );
+    });
+
     it('should not block the other commands while a subscription is pending', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();
@@ -574,9 +613,67 @@ describe('forwarded connections', function () {
       assert.equal(failed.type, 'error');
       assert.match(failed.message, /try later/);
       assert.equal(upstream.subscriptions.size, 1);
-      assert.deepEqual(driver.bidiEventSubs, {});
+      // nothing has been removed, so the request can be sent again as it was
+      assert.ok(driver.bidiEventSubs['log.entryAdded']);
       assert.equal((await client.request('session.unsubscribe', {subscriptions: [id]})).type, 'success');
       assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should be retryable as submitted if the removal of a merged partner fails', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const local = subscriptionIdOf(await client.subscribe([CLOCK]));
+      const merged = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      upstream.failUnsubscribe = true;
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [local, merged]})).type, 'error');
+      upstream.failUnsubscribe = false;
+
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [local, merged]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should keep the id if the driver fails to remove the subscription, and report it', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      const id = subscriptionIdOf(await client.subscribe([CLOCK]));
+      driver.failLocalUnsubscribe = true;
+      const failed = await client.request('session.unsubscribe', {subscriptions: [id]});
+      driver.failLocalUnsubscribe = false;
+
+      assert.equal(failed.type, 'error');
+      assert.deepEqual(Object.keys(driver.bidiEventSubs), [CLOCK]);
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [id]})).type, 'success');
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should answer both of two overlapping commands', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      const local = subscriptionIdOf(await client.subscribe([CLOCK]));
+      const browser = subscriptionIdOf(await client.subscribe([NETWORK]));
+      let release!: () => void;
+      upstream.holdUnsubscribe = new Promise<void>((resolve) => (release = resolve));
+      const first = client.request('session.unsubscribe', {subscriptions: [local, browser]});
+      await until(() => upstream.methods.includes('session.unsubscribe'));
+      const second = client.request('session.unsubscribe', {subscriptions: [local]});
+      release();
+
+      assert.equal((await first).type, 'success');
+      assert.equal((await second).type, 'error');
+    });
+
+    it('should reject a list of ids that is too long before it is deduplicated', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      const id = subscriptionIdOf(await client.subscribe([CLOCK]));
+      const response = await client.request('session.unsubscribe', {
+        subscriptions: Array.from({length: 1001}, () => id),
+      });
+
+      assert.equal(response.error, 'invalid argument');
+      assert.deepEqual(Object.keys(driver.bidiEventSubs), [CLOCK]);
     });
 
     it('should remove both parts by the names of the events', async function () {
@@ -679,95 +776,6 @@ describe('forwarded connections', function () {
       );
     });
 
-    it('should keep the remaining events when the driver has no free slot besides the one it gets back', async function () {
-      const {driver, connect} = await setup();
-      const client = await connect();
-      for (let i = 0; i < MAX_SUBSCRIPTIONS - 1; i++) {
-        await client.subscribe([CLOCK]);
-      }
-      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts: ['NATIVE_APP', 'WEBVIEW']});
-      const response = await client.request('session.unsubscribe', {events: [CLOCK], contexts: ['NATIVE_APP']});
-
-      assert.equal(response.type, 'success');
-      assert.ok(driver.bidiEventSubs[PLUGIN_EVENT]);
-    });
-
-    it('should not charge the removed pairs of an event and a context to the driver', async function () {
-      const {connect} = await setup();
-      const client = await connect();
-      const contexts = Array.from({length: 500}, (_, i) => `c${i}`);
-      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts});
-      await client.request('session.unsubscribe', {events: [CLOCK], contexts: contexts.slice(0, 499)});
-
-      assert.equal((await client.subscribe([CLOCK])).type, 'success');
-    });
-
-    it('should replace the parts of all the subscriptions even if one replacement fails', async function () {
-      const {driver, connect} = await setup();
-      const client = await connect();
-      await client.subscribe([CLOCK, PLUGIN_EVENT]);
-      await client.subscribe([CLOCK, PLUGIN_EVENT]);
-      driver.failLocalSubscribe = true;
-      const response = await client.request('session.unsubscribe', {events: [CLOCK]});
-
-      assert.equal(response.type, 'error');
-      assert.deepEqual(driver.bidiEventSubs, {});
-    });
-
-    it('should merge the split parts of a subscription if the client needs their slots', async function () {
-      const {connect} = await setup();
-      const client = await connect();
-      for (let i = 0; i < MAX_SUBSCRIPTIONS - 2; i++) {
-        await client.subscribe([CLOCK]);
-      }
-      const contexts = Array.from({length: 400}, (_, i) => `c${i}`);
-      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts});
-      // the subscription takes two slots of the driver now
-      await client.request('session.unsubscribe', {events: [CLOCK], contexts: contexts.slice(0, 399)});
-
-      assert.equal((await client.subscribe([CLOCK])).type, 'success');
-    });
-
-    it('should keep the split parts of a subscription if their merge does not fit the driver', async function () {
-      const {driver, connect} = await setup();
-      const client = await connect();
-      for (let i = 0; i < MAX_SUBSCRIPTIONS - 3; i++) {
-        await client.subscribe([CLOCK]);
-      }
-      const names = (n: number) => Array.from({length: n}, (_, i) => `c${i}`);
-      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts: names(450)});
-      await client.request('session.unsubscribe', {events: [CLOCK], contexts: names(449)});
-      await client.subscribe([PLUGIN_EVENT], {contexts: names(400)});
-      const response = await client.subscribe([CLOCK]);
-      driver.eventEmitter.emit('bidiEvent', {method: PLUGIN_EVENT, context: 'c5', params: {}});
-
-      assert.equal(response.type, 'error');
-      await until(() => client.events[0]);
-    });
-
-    it('should remove the merged part of a subscription that completes after the connection had closed', async function () {
-      const {driver, connect} = await setup();
-      const client = await connect();
-      for (let i = 0; i < MAX_SUBSCRIPTIONS - 2; i++) {
-        await client.subscribe([CLOCK]);
-      }
-      const contexts = Array.from({length: 400}, (_, i) => `c${i}`);
-      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts});
-      await client.request('session.unsubscribe', {events: [CLOCK], contexts: contexts.slice(0, 399)});
-      let release!: () => void;
-      driver.holdLocalSubscribe = new Promise<void>((resolve) => (release = resolve));
-      // the second call is the merge, the first one is refused
-      driver.holdFromCall = driver.localSubscribeCalls + 2;
-      client.sendRaw(JSON.stringify({id: 99, method: 'session.subscribe', params: {events: [CLOCK]}}));
-      await until(() => driver.localSubscribeCalls >= driver.holdFromCall);
-      client.ws.close();
-      await settle();
-      release();
-      await settle();
-
-      assert.deepEqual(driver.bidiEventSubs, {});
-    });
-
     it('should not change anything if the request does not pass the checks of the driver', async function () {
       const {emitClock, connect} = await setup();
       const client = await connect();
@@ -781,24 +789,6 @@ describe('forwarded connections', function () {
       assert.equal(response.type, 'error');
       assert.equal(response.error, 'invalid argument');
       await until(() => client.events[0]);
-    });
-
-    it('should remove the replacement of a subscription that completes after the connection had closed', async function () {
-      const {driver, connect} = await setup();
-      const client = await connect();
-      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts: ['NATIVE_APP', 'WEBVIEW']});
-      let release!: () => void;
-      driver.holdLocalSubscribe = new Promise<void>((resolve) => (release = resolve));
-      client.sendRaw(
-        JSON.stringify({id: 9, method: 'session.unsubscribe', params: {events: [CLOCK], contexts: ['NATIVE_APP']}}),
-      );
-      await until(() => !Object.keys(driver.bidiEventSubs).length);
-      client.ws.close();
-      await settle();
-      release();
-      await settle();
-
-      assert.deepEqual(driver.bidiEventSubs, {});
     });
 
     it('should not accumulate the emptied subscriptions', async function () {

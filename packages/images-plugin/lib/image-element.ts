@@ -42,8 +42,10 @@ export interface ImageElementOpts {
   containerRect?: Rect | null;
   /** Resolves the bounds of a native container in device points */
   getContainerRect?: (() => Promise<Rect>) | null;
-  /** Screenshot pixels per device point, when `rect` is in pixels that differ from device points */
+  /** Screenshot pixels per device point, if known */
   pixelScale?: ScreenshotScale | null;
+  /** Whether `rect` is in screenshot pixels (otherwise in normalized device points) */
+  rectInPixels?: boolean;
 }
 
 /**
@@ -60,6 +62,7 @@ export class ImageElement {
   readonly containerRect: Rect | null;
   readonly getContainerRect: (() => Promise<Rect>) | null;
   pixelScale: ScreenshotScale | null;
+  rectInPixels: boolean;
 
   constructor({
     template,
@@ -70,6 +73,7 @@ export class ImageElement {
     containerRect = null,
     getContainerRect = null,
     pixelScale = null,
+    rectInPixels = false,
   }: ImageElementOpts) {
     this.template = template;
     this.rect = rect;
@@ -80,6 +84,7 @@ export class ImageElement {
     this.containerRect = containerRect;
     this.getContainerRect = getContainerRect;
     this.pixelScale = pixelScale;
+    this.rectInPixels = rectInPixels;
   }
 
   /**
@@ -87,7 +92,7 @@ export class ImageElement {
    * `rect` stays in screenshot pixels, since nested lookups crop the screenshot with it.
    */
   get deviceRect(): Rect {
-    const {xScale, yScale} = this.pixelScale ?? {xScale: 1, yScale: 1};
+    const {xScale, yScale} = (this.rectInPixels && this.pixelScale) || {xScale: 1, yScale: 1};
     return {
       x: this.rect.x / xScale,
       y: this.rect.y / yScale,
@@ -241,6 +246,7 @@ export class ImageElement {
           containerRect: this.containerRect,
           getContainerRect: this.getContainerRect,
           pixelScale: this.pixelScale,
+          containerRectInPixels: this.rectInPixels,
         })) as ImageElement;
       } catch {
         throw new errors.StaleElementReferenceError();
@@ -257,6 +263,7 @@ export class ImageElement {
           log.warn('Click will proceed at new coordinates');
           this.rect = {...newImgEl.rect};
           this.pixelScale = newImgEl.pixelScale;
+          this.rectInPixels = newImgEl.rectInPixels;
         } else {
           log.warn(
             'Click will take place at original coordinates. If you ' +
@@ -334,6 +341,7 @@ export class ImageElement {
       multiple,
       containerRect: this.rect,
       pixelScale: this.pixelScale,
+      containerRectInPixels: this.rectInPixels,
     });
   }
 }

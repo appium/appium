@@ -111,6 +111,7 @@ describe('ImageElement', function () {
       rect: {x: 60, y: 330, width: 60, height: 30},
       score: 1.0,
       pixelScale: {xScale: 3, yScale: 3},
+      rectInPixels: true,
     });
     it('should expose device points to clients and keep the pixel rect internally', async function () {
       const d = new BaseDriver<Constraints>({} as any);
@@ -194,6 +195,7 @@ describe('ImageElement', function () {
         score: 1.0,
         finder: f,
         pixelScale: {xScale: 3, yScale: 3},
+        rectInPixels: true,
       });
       // the screenshot is normalized now, so the new rect is in device points
       const moved = new ImageElement({

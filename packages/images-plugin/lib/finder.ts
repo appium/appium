@@ -45,6 +45,7 @@ type WaitForMatchesOptions = ImageMatchOptions & {
 
 type CreateImageElementsOptions = ImageMatchOptions & {
   shouldCheckStaleness: boolean;
+  rectInPixels: boolean;
 };
 
 type ScreenshotForImageFind = Screenshot & {
@@ -97,25 +98,23 @@ export class ImageElementFinder {
       ignoreDefaultImageTemplateScale = false,
       containerRect: inheritedContainerRect = null,
       getContainerRect = null,
-      pixelScale: inheritedPixelScale = null,
+      pixelScale = null,
+      containerRectInPixels = null,
     }: FindByImageOptions = {},
   ): Promise<Element | Element[] | ImageElement> {
     const settings: ImageSettings = {...DEFAULT_SETTINGS, ...driver.settings.getSettings()};
-    // The inherited pixels are only valid while the screenshot is not normalized.
-    // Otherwise bring the container to the normalized screenshot and drop the ratio.
+    // The inherited container may come from the other normalization mode, so bring it to the current one
+    const inPixels = !settings.fixImageFindScreenshotDims;
     let containerRect = inheritedContainerRect;
-    let pixelScale = inheritedPixelScale;
-    if (settings.fixImageFindScreenshotDims && pixelScale) {
-      if (containerRect) {
-        const {xScale, yScale} = pixelScale;
-        containerRect = {
-          x: containerRect.x / xScale,
-          y: containerRect.y / yScale,
-          width: containerRect.width / xScale,
-          height: containerRect.height / yScale,
-        };
-      }
-      pixelScale = null;
+    if (containerRect && pixelScale && containerRectInPixels !== null && containerRectInPixels !== inPixels) {
+      const {xScale, yScale} = pixelScale;
+      const [kx, ky] = inPixels ? [xScale, yScale] : [1 / xScale, 1 / yScale];
+      containerRect = {
+        x: containerRect.x * kx,
+        y: containerRect.y * ky,
+        width: containerRect.width * kx,
+        height: containerRect.height * ky,
+      };
     }
     log.info(`Finding image element with match threshold ${settings.imageMatchThreshold}`);
     if (!driver.getWindowRect) {
@@ -159,6 +158,7 @@ export class ImageElementFinder {
       containerRect,
       getContainerRect,
       pixelScale: lookup.pixelScale,
+      rectInPixels: inPixels,
     });
   }
 
@@ -224,6 +224,8 @@ export class ImageElementFinder {
     const {fixImageFindScreenshotDims} = settings;
 
     const screenshot = Buffer.from(await driver.getScreenshot(), 'base64');
+    // screenshot pixels per device point of the unmodified screenshot
+    let rawPixelScale: ScreenshotScale | undefined;
     const applyContainer = async (
       image: Buffer,
       scale?: ScreenshotScale,
@@ -242,9 +244,10 @@ export class ImageElementFinder {
       if (containerInPoints && !source) {
         const converted = await this.pointsToPixels(img, containerRect, screenSize);
         rect = converted.rect;
-        if (converted.scale) {
-          out.pixelScale = converted.scale;
-        }
+        rawPixelScale = converted.scale;
+      }
+      if (containerInPoints && rawPixelScale) {
+        out.pixelScale = rawPixelScale;
       }
       const cropped = await this.cropScreenshot(img, rect, source?.size);
       out.screenshot = cropped?.image ?? image;
@@ -292,6 +295,10 @@ export class ImageElementFinder {
           `not seem to be valid. No changes will be applied to the screenshot`,
       );
       return {screenshot};
+    }
+
+    if (containerInPoints) {
+      rawPixelScale = pixelScaleOf({width: shotWidth, height: shotHeight}, screenSize);
     }
 
     if (screenSize.width === shotWidth && screenSize.height === shotHeight) {
@@ -564,7 +571,14 @@ export class ImageElementFinder {
   private createImageElements(
     matches: OccurrenceResultWithVisualization[],
     template: Buffer,
-    {shouldCheckStaleness, multiple, containerRect, getContainerRect, pixelScale}: CreateImageElementsOptions,
+    {
+      shouldCheckStaleness,
+      multiple,
+      containerRect,
+      getContainerRect,
+      pixelScale,
+      rectInPixels,
+    }: CreateImageElementsOptions,
   ): Element | Element[] | ImageElement {
     const elements = matches.map(({rect, score, visualization}) => {
       log.info(`Image template matched: ${JSON.stringify(rect)}`);
@@ -577,6 +591,7 @@ export class ImageElementFinder {
         containerRect,
         getContainerRect,
         pixelScale,
+        rectInPixels,
       });
     });
 
@@ -616,16 +631,14 @@ export class ImageElementFinder {
     if (!width || !height) {
       throw invalidScreenshotError();
     }
-    const screenAR = screenSize.width / screenSize.height;
-    const shotAR = width / height;
-    if (Math.round(screenAR * FLOAT_PRECISION) !== Math.round(shotAR * FLOAT_PRECISION)) {
+    const scale = pixelScaleOf({width, height}, screenSize);
+    if (!scale) {
       return {rect};
     }
-    const xScale = width / screenSize.width;
-    const yScale = height / screenSize.height;
+    const {xScale, yScale} = scale;
     return {
       rect: {x: rect.x * xScale, y: rect.y * yScale, width: rect.width * xScale, height: rect.height * yScale},
-      scale: {xScale, yScale},
+      scale,
     };
   }
 
@@ -663,6 +676,21 @@ export class ImageElementFinder {
       .toBuffer();
     return {image, rect: cropped};
   }
+}
+
+/**
+ * @returns Screenshot pixels per device point, or `undefined` unless the screenshot is a uniformly scaled screen
+ */
+function pixelScaleOf(shot: Size, screen: Size): ScreenshotScale | undefined {
+  if (screen.width < 1 || screen.height < 1) {
+    return undefined;
+  }
+  const screenAR = screen.width / screen.height;
+  const shotAR = shot.width / shot.height;
+  if (Math.round(screenAR * FLOAT_PRECISION) !== Math.round(shotAR * FLOAT_PRECISION)) {
+    return undefined;
+  }
+  return {xScale: shot.width / screen.width, yScale: shot.height / screen.height};
 }
 
 function invalidScreenshotError(cause?: unknown) {

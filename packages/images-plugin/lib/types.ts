@@ -78,6 +78,8 @@ export interface FindByImageOptions {
   getContainerRect?: (() => Promise<Rect>) | null;
   /** Screenshot pixels per device point, inherited from a parent image element */
   pixelScale?: ScreenshotScale | null;
+  /** Whether the inherited `containerRect` is in screenshot pixels (otherwise in normalized device points) */
+  containerRectInPixels?: boolean | null;
 }
 
 /**

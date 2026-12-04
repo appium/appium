@@ -95,12 +95,28 @@ export class ImageElementFinder {
       shouldCheckStaleness = false,
       multiple = false,
       ignoreDefaultImageTemplateScale = false,
-      containerRect = null,
+      containerRect: inheritedContainerRect = null,
       getContainerRect = null,
-      pixelScale = null,
+      pixelScale: inheritedPixelScale = null,
     }: FindByImageOptions = {},
   ): Promise<Element | Element[] | ImageElement> {
     const settings: ImageSettings = {...DEFAULT_SETTINGS, ...driver.settings.getSettings()};
+    // The inherited pixels are only valid while the screenshot is not normalized.
+    // Otherwise bring the container to the normalized screenshot and drop the ratio.
+    let containerRect = inheritedContainerRect;
+    let pixelScale = inheritedPixelScale;
+    if (settings.fixImageFindScreenshotDims && pixelScale) {
+      if (containerRect) {
+        const {xScale, yScale} = pixelScale;
+        containerRect = {
+          x: containerRect.x / xScale,
+          y: containerRect.y / yScale,
+          width: containerRect.width / xScale,
+          height: containerRect.height / yScale,
+        };
+      }
+      pixelScale = null;
+    }
     log.info(`Finding image element with match threshold ${settings.imageMatchThreshold}`);
     if (!driver.getWindowRect) {
       throw new Error("This driver does not support the required 'getWindowRect' command");
@@ -128,8 +144,7 @@ export class ImageElementFinder {
       ignoreDefaultImageTemplateScale,
       containerRect,
       getContainerRect,
-      // the inherited ratio is only valid while the screenshot is not normalized
-      pixelScale: settings.fixImageFindScreenshotDims ? null : pixelScale,
+      pixelScale,
     });
     if (lookup.matches.length === 0) {
       if (multiple) {

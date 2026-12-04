@@ -453,6 +453,25 @@ describe('finding elements by image', function () {
       })) as Element;
       assert.strictEqual(f.getImageElement(util.unwrapElement(el))!.pixelScale, null);
     });
+    it('should crop a parent found in pixels once the screenshot is normalized', async function () {
+      useScreenshot(
+        await sharp({create: {width: 100, height: 200, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer(),
+      );
+      compareStub.callsFake(async (...args: any[]) => {
+        const {width, height} = await sharp(args[1]).metadata();
+        assert.deepStrictEqual({width, height}, {width: 20, height: 20});
+        return {rect: {x: 1, y: 2, width: 3, height: 4}, score};
+      });
+      // the parent was found at y=300 on a 3x screenshot, so it is at y=100 in points
+      const el = (await f.findByImage(template, d as any, {
+        multiple: false,
+        containerRect: {x: 30, y: 300, width: 60, height: 60},
+        pixelScale: {xScale: 3, yScale: 3},
+      })) as Element;
+      assert.deepStrictEqual(f.getImageElement(util.unwrapElement(el))!.rect, {x: 11, y: 102, width: 3, height: 4});
+    });
     it('should not add element to cache and return it directly when checking staleness', async function () {
       const imgEl = (await f.findByImage(template, d as any, {
         multiple: false,

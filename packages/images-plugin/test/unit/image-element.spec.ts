@@ -105,6 +105,24 @@ describe('ImageElement', function () {
     });
   });
 
+  describe('geometry in device points', function () {
+    const el = new ImageElement({
+      template: defTemplate,
+      rect: {x: 60, y: 330, width: 60, height: 30},
+      score: 1.0,
+      pixelScale: {xScale: 3, yScale: 3},
+    });
+    it('should expose device points to clients and keep the pixel rect internally', async function () {
+      const d = new BaseDriver<Constraints>({} as any);
+      const rect = {x: 20, y: 110, width: 20, height: 10};
+      assert.deepStrictEqual(await ImageElement.execute(d as any, el, 'getElementRect'), rect);
+      assert.deepStrictEqual(await ImageElement.execute(d as any, el, 'getSize'), {width: 20, height: 10});
+      assert.deepStrictEqual(await ImageElement.execute(d as any, el, 'getLocation'), {x: 20, y: 110});
+      assert.deepStrictEqual(el.center, {x: 30, y: 115});
+      assert.deepStrictEqual(el.rect, {x: 60, y: 330, width: 60, height: 30});
+    });
+  });
+
   describe('.click', function () {
     it('should reject an invalid tap strategy', async function () {
       const d = new BaseDriver<Constraints>({} as any);

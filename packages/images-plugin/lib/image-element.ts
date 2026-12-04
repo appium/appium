@@ -83,28 +83,41 @@ export class ImageElement {
   }
 
   /**
-   * @returns dimension of element
+   * @returns bounds of the element in device points, as exposed to clients.
+   * `rect` stays in screenshot pixels, since nested lookups crop the screenshot with it.
    */
-  get size(): Dimension {
-    return {width: this.rect.width, height: this.rect.height};
+  get deviceRect(): Rect {
+    const {xScale, yScale} = this.pixelScale ?? {xScale: 1, yScale: 1};
+    return {
+      x: this.rect.x / xScale,
+      y: this.rect.y / yScale,
+      width: this.rect.width / xScale,
+      height: this.rect.height / yScale,
+    };
   }
 
   /**
-   * @returns coordinates of top-left corner of element
+   * @returns dimension of element in device points
+   */
+  get size(): Dimension {
+    const {width, height} = this.deviceRect;
+    return {width, height};
+  }
+
+  /**
+   * @returns coordinates of top-left corner of element in device points
    */
   get location(): Position {
-    return {x: this.rect.x, y: this.rect.y};
+    const {x, y} = this.deviceRect;
+    return {x, y};
   }
 
   /**
    * @returns coordinates of center of element in device points, as expected by actions
    */
   get center(): Position {
-    const {xScale, yScale} = this.pixelScale ?? {xScale: 1, yScale: 1};
-    return {
-      x: (this.rect.x + this.rect.width / 2) / xScale,
-      y: (this.rect.y + this.rect.height / 2) / yScale,
-    };
+    const {x, y, width, height} = this.deviceRect;
+    return {x: x + width / 2, y: y + height / 2};
   }
 
   /**
@@ -147,7 +160,7 @@ export class ImageElement {
       case 'getLocationInView':
         return imgEl.location;
       case 'getElementRect':
-        return imgEl.rect;
+        return imgEl.deviceRect;
       case 'getElementScreenshot':
         return imgEl.originalImage;
       case 'getAttribute':

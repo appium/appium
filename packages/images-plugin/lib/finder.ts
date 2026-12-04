@@ -36,6 +36,7 @@ type ImageMatchOptions = {
   multiple: boolean;
   containerRect: Rect | null;
   getContainerRect: (() => Promise<Rect>) | null;
+  pixelScale: ScreenshotScale | null;
 };
 
 type WaitForMatchesOptions = ImageMatchOptions & {
@@ -49,6 +50,8 @@ type CreateImageElementsOptions = ImageMatchOptions & {
 type ScreenshotForImageFind = Screenshot & {
   scale?: ScreenshotScale;
   crop?: Rect | null;
+  /** Screenshot pixels per device point, set when a native container was converted to pixels */
+  pixelScale?: ScreenshotScale;
 };
 
 export class ImageElementFinder {
@@ -94,6 +97,7 @@ export class ImageElementFinder {
       ignoreDefaultImageTemplateScale = false,
       containerRect = null,
       getContainerRect = null,
+      pixelScale = null,
     }: FindByImageOptions = {},
   ): Promise<Element | Element[] | ImageElement> {
     const settings: ImageSettings = {...DEFAULT_SETTINGS, ...driver.settings.getSettings()};
@@ -124,6 +128,7 @@ export class ImageElementFinder {
       ignoreDefaultImageTemplateScale,
       containerRect,
       getContainerRect,
+      pixelScale,
     });
     if (lookup.matches.length === 0) {
       if (multiple) {
@@ -137,6 +142,7 @@ export class ImageElementFinder {
       multiple,
       containerRect,
       getContainerRect,
+      pixelScale: lookup.pixelScale,
     });
   }
 
@@ -218,7 +224,11 @@ export class ImageElementFinder {
       let rect = containerRect;
       // Without verification the screenshot may be in pixels while the container is in points
       if (containerInPoints && !source) {
-        rect = await this.pointsToPixels(img, containerRect, screenSize);
+        const converted = await this.pointsToPixels(img, containerRect, screenSize);
+        rect = converted.rect;
+        if (converted.scale) {
+          out.pixelScale = converted.scale;
+        }
       }
       const cropped = await this.cropScreenshot(img, rect, source?.size);
       out.screenshot = cropped?.image ?? image;
@@ -449,26 +459,28 @@ export class ImageElementFinder {
     driver: ExternalDriver,
     screenSize: Size,
     settings: ImageSettings,
-    {multiple, ignoreDefaultImageTemplateScale, containerRect, getContainerRect}: WaitForMatchesOptions,
-  ): Promise<{matches: OccurrenceResultWithVisualization[]; template: Buffer}> {
+    {multiple, ignoreDefaultImageTemplateScale, containerRect, getContainerRect, pixelScale}: WaitForMatchesOptions,
+  ): Promise<{matches: OccurrenceResultWithVisualization[]; template: Buffer; pixelScale: ScreenshotScale | null}> {
     const matches: OccurrenceResultWithVisualization[] = [];
     // The prepared template is cached per crop size, and always derived from the original one
     const originalTemplate = template;
     let preparedKey: string | null = null;
+    let matchPixelScale = pixelScale;
     const performLookup = async (): Promise<boolean> => {
       try {
         // the best match on the whole screen may be outside the container, so only search inside it.
         // A native container may have moved since the previous attempt, so resolve its bounds again.
         const nativeRect = !containerRect && getContainerRect ? await getContainerRect() : null;
-        const {screenshot, scale, crop} = await this.getScreenshotForImageFind(
-          driver,
-          screenSize,
-          containerRect ?? nativeRect,
-          Boolean(nativeRect),
-        );
+        const {
+          screenshot,
+          scale,
+          crop,
+          pixelScale: lookupPixelScale,
+        } = await this.getScreenshotForImageFind(driver, screenSize, containerRect ?? nativeRect, Boolean(nativeRect));
         if (crop === null) {
           return false;
         }
+        matchPixelScale = lookupPixelScale ?? matchPixelScale;
 
         // A native container may change its visible size between attempts
         const key = nativeRect && crop ? `${crop.width}x${crop.height}` : '';
@@ -525,7 +537,7 @@ export class ImageElementFinder {
         throw err;
       }
     }
-    return {matches, template};
+    return {matches, template, pixelScale: matchPixelScale};
   }
 
   /**
@@ -536,7 +548,7 @@ export class ImageElementFinder {
   private createImageElements(
     matches: OccurrenceResultWithVisualization[],
     template: Buffer,
-    {shouldCheckStaleness, multiple, containerRect, getContainerRect}: CreateImageElementsOptions,
+    {shouldCheckStaleness, multiple, containerRect, getContainerRect, pixelScale}: CreateImageElementsOptions,
   ): Element | Element[] | ImageElement {
     const elements = matches.map(({rect, score, visualization}) => {
       log.info(`Image template matched: ${JSON.stringify(rect)}`);
@@ -548,6 +560,7 @@ export class ImageElementFinder {
         finder: this,
         containerRect,
         getContainerRect,
+        pixelScale,
       });
     });
 
@@ -566,10 +579,16 @@ export class ImageElementFinder {
    * Converts a rectangle from device points to the pixels of the given screenshot.
    * The rectangle is returned as is unless the screenshot is a uniformly scaled screen,
    * since extra areas (like system bars) in it are not a change of the pixel density.
+   *
+   * @returns The rectangle and the pixels per point it was multiplied by, if any
    */
-  private async pointsToPixels(imgObj: Sharp, rect: Rect, screenSize: Size): Promise<Rect> {
+  private async pointsToPixels(
+    imgObj: Sharp,
+    rect: Rect,
+    screenSize: Size,
+  ): Promise<{rect: Rect; scale?: ScreenshotScale}> {
     if (screenSize.width < 1 || screenSize.height < 1) {
-      return rect;
+      return {rect};
     }
     let width: number | undefined;
     let height: number | undefined;
@@ -584,11 +603,14 @@ export class ImageElementFinder {
     const screenAR = screenSize.width / screenSize.height;
     const shotAR = width / height;
     if (Math.round(screenAR * FLOAT_PRECISION) !== Math.round(shotAR * FLOAT_PRECISION)) {
-      return rect;
+      return {rect};
     }
     const xScale = width / screenSize.width;
     const yScale = height / screenSize.height;
-    return {x: rect.x * xScale, y: rect.y * yScale, width: rect.width * xScale, height: rect.height * yScale};
+    return {
+      rect: {x: rect.x * xScale, y: rect.y * yScale, width: rect.width * xScale, height: rect.height * yScale},
+      scale: {xScale, yScale},
+    };
   }
 
   /**

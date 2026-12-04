@@ -76,6 +76,8 @@ export interface FindByImageOptions {
   containerRect?: Rect | null;
   /** Resolves the bounds of a native container in device points. Called on every lookup attempt. */
   getContainerRect?: (() => Promise<Rect>) | null;
+  /** Screenshot pixels per device point, inherited from a parent image element */
+  pixelScale?: ScreenshotScale | null;
 }
 
 /**
@@ -102,7 +104,7 @@ export interface Screenshot {
 }
 
 /**
- * Screenshot scale interface
+ * Screenshot scale interface. Also used for the number of screenshot pixels per device point.
  */
 export interface ScreenshotScale {
   xScale: number;

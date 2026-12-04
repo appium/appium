@@ -400,6 +400,46 @@ describe('finding elements by image', function () {
       );
       assert.deepStrictEqual(widths, [60, 240]);
     });
+    it('should tap a native container match at device points on a 3x screenshot', async function () {
+      await (d as any).settings.update({
+        fixImageFindScreenshotDims: false,
+        checkForImageElementStaleness: false,
+      });
+      useScreenshot(
+        await sharp({create: {width: 300, height: 600, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer(),
+      );
+      const actions: any[] = [];
+      (d as any).performActions = async (a: any) => actions.push(...a);
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 0, width: 100, height: 200});
+      // the match is centered at 110 points, which is pixel 330
+      compareStub.resolves({rect: {x: 30, y: 300, width: 60, height: 60}, score});
+      const el = (await f.findByImage(template, d as any, {multiple: false, getContainerRect})) as Element;
+      const imgEl = f.getImageElement(util.unwrapElement(el))!;
+      assert.deepStrictEqual(imgEl.rect, {x: 30, y: 300, width: 60, height: 60});
+      await imgEl.click(d as any);
+      const move = actions[0].actions.find((a: any) => a.type === 'pointerMove');
+      assert.deepStrictEqual({x: move.x, y: move.y}, {x: 20, y: 110});
+    });
+    it('should keep the pixel scale for elements found inside a native container match', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false});
+      useScreenshot(
+        await sharp({create: {width: 300, height: 600, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer(),
+      );
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 0, width: 100, height: 200});
+      compareStub.resolves({rect: {x: 30, y: 300, width: 60, height: 60}, score});
+      const parent = (await f.findByImage(template, d as any, {multiple: false, getContainerRect})) as Element;
+      const parentImgEl = f.getImageElement(util.unwrapElement(parent))!;
+      assert.deepStrictEqual(parentImgEl.pixelScale, {xScale: 3, yScale: 3});
+      compareStub.resolves({rect: {x: 0, y: 0, width: 30, height: 30}, score});
+      const child = (await parentImgEl.find(false, d as any, IMAGE_STRATEGY, template.toString('base64'))) as Element;
+      const childImgEl = f.getImageElement(util.unwrapElement(child))!;
+      assert.deepStrictEqual(childImgEl.pixelScale, {xScale: 3, yScale: 3});
+      assert.deepStrictEqual(childImgEl.center, {x: 15, y: 105});
+    });
     it('should not add element to cache and return it directly when checking staleness', async function () {
       const imgEl = (await f.findByImage(template, d as any, {
         multiple: false,

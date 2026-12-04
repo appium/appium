@@ -10,7 +10,7 @@ import {
   IMAGE_TAP_STRATEGIES,
 } from './constants.js';
 import {log} from './logger.js';
-import type {Dimension, FindByImageOptions, ImageSettings, Position} from './types.js';
+import type {Dimension, FindByImageOptions, ImageSettings, Position, ScreenshotScale} from './types.js';
 
 const TAP_DURATION_MS = 125;
 
@@ -42,6 +42,8 @@ export interface ImageElementOpts {
   containerRect?: Rect | null;
   /** Resolves the bounds of a native container in device points */
   getContainerRect?: (() => Promise<Rect>) | null;
+  /** Screenshot pixels per device point, when `rect` is in pixels that differ from device points */
+  pixelScale?: ScreenshotScale | null;
 }
 
 /**
@@ -57,6 +59,7 @@ export class ImageElement {
   readonly finder: ImageFinder | null;
   readonly containerRect: Rect | null;
   readonly getContainerRect: (() => Promise<Rect>) | null;
+  readonly pixelScale: ScreenshotScale | null;
 
   constructor({
     template,
@@ -66,6 +69,7 @@ export class ImageElement {
     finder = null,
     containerRect = null,
     getContainerRect = null,
+    pixelScale = null,
   }: ImageElementOpts) {
     this.template = template;
     this.rect = rect;
@@ -75,6 +79,7 @@ export class ImageElement {
     this.finder = finder;
     this.containerRect = containerRect;
     this.getContainerRect = getContainerRect;
+    this.pixelScale = pixelScale;
   }
 
   /**
@@ -92,12 +97,13 @@ export class ImageElement {
   }
 
   /**
-   * @returns coordinates of center of element
+   * @returns coordinates of center of element in device points, as expected by actions
    */
   get center(): Position {
+    const {xScale, yScale} = this.pixelScale ?? {xScale: 1, yScale: 1};
     return {
-      x: this.rect.x + this.rect.width / 2,
-      y: this.rect.y + this.rect.height / 2,
+      x: (this.rect.x + this.rect.width / 2) / xScale,
+      y: (this.rect.y + this.rect.height / 2) / yScale,
     };
   }
 
@@ -221,6 +227,7 @@ export class ImageElement {
           ignoreDefaultImageTemplateScale: true,
           containerRect: this.containerRect,
           getContainerRect: this.getContainerRect,
+          pixelScale: this.pixelScale,
         })) as ImageElement;
       } catch {
         throw new errors.StaleElementReferenceError();
@@ -312,6 +319,7 @@ export class ImageElement {
     return await this.finder.findByImage(Buffer.from(selector, 'base64'), driver, {
       multiple,
       containerRect: this.rect,
+      pixelScale: this.pixelScale,
     });
   }
 }

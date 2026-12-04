@@ -1,4 +1,5 @@
 import cp from 'node:child_process';
+import {isIP} from 'node:net';
 import {fileURLToPath} from 'node:url';
 
 import {timing, net} from '@appium/support';
@@ -64,16 +65,29 @@ export class ExecuteDriverPlugin extends BasePlugin {
         throw new TypeError('Timeout parameter must be a number');
       }
 
+      if (!driver.server) {
+        this.log.debug('The driver has no server object, so the execute-driver child will use http');
+      }
+
+      const secure = driver.server?.isSecure() === true;
+      // The cert from --ssl-cert-path is not in the child trust store, and its name usually does not
+      // match --address. Checks are skipped only for loopback and wildcard addresses.
+      const skipTlsChecks = secure && isLocalServerHost(driver.serverHost);
+      if (secure && !skipTlsChecks) {
+        this.log.debug(
+          `The execute-driver child verifies the TLS certificate of ${driver.serverHost}, ` +
+            `so it must be trusted by Node.js and match that address`,
+        );
+      }
       const driverOpts = {
         sessionId: driver.sessionId,
         options: {
-          // Appium probably won't be behind ssl locally; if it ever is, might need to update this to
-          // provide a user configurable parameter
-          protocol: 'http',
+          protocol: secure ? 'https' : 'http',
           // webdriverio puts the hostname into its request URLs as is
           hostname: net.formatHostnameForUrl(driver.serverHost),
           port: driver.serverPort,
           path: driver.serverPath,
+          ...(skipTlsChecks ? {strictSSL: false} : {}),
         },
         isW3C: true,
         isMobile: true,
@@ -84,7 +98,7 @@ export class ExecuteDriverPlugin extends BasePlugin {
       // fork the execution script as a child process
       const childScript = fileURLToPath(new URL('./execute-child.js', import.meta.url));
       this.log.info(`Forking process to run webdriver script as child using ${childScript}`);
-      const scriptProc = cp.fork(childScript);
+      const scriptProc = cp.fork(childScript, [], skipTlsChecks ? {env: childEnv(driver.serverHost)} : undefined);
 
       // keep track of whether we have canceled the script timeout, so we can stop
       // waiting for it and allow this process to finish gracefully
@@ -171,4 +185,54 @@ export class ExecuteDriverPlugin extends BasePlugin {
         }
       }
     };
+}
+
+function requestHostname(serverHost: string): string | null {
+  try {
+    return new URL(`https://${net.formatHostnameForUrl(serverHost)}/`).hostname;
+  } catch {
+    return null;
+  }
+}
+
+function bareHostname(hostname: string): string {
+  return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
+}
+
+// Loopback includes 127.0.0.0/8. 0.0.0.0 and :: are the wildcard listen addresses.
+function isLocalServerHost(serverHost: string): boolean {
+  const host = serverHost.toLowerCase();
+  if (host === 'localhost' || host === '::1' || host === '::' || host === '0.0.0.0') {
+    return true;
+  }
+  if (isIP(host) === 4) {
+    return host.split('.')[0] === '127';
+  }
+  const mapped = /^::ffff:(127\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(host);
+  if (mapped && isIP(mapped[1]) === 4) {
+    return true;
+  }
+  const normalized = requestHostname(host);
+  const bare = normalized ? bareHostname(normalized) : '';
+  return bare === '::1' || bare === '::';
+}
+
+// Webdriver reads NO_PROXY when the child starts, and strictSSL: false also covers the proxy.
+function childEnv(serverHost: string): NodeJS.ProcessEnv {
+  const bypass = requestHostname(serverHost) ?? serverHost;
+  const seen = new Set<string>();
+  const entries: string[] = [];
+  for (const part of `${process.env.NO_PROXY ?? ''},${process.env.no_proxy ?? ''}`.split(/[\s,;]+/)) {
+    const key = part.toLowerCase();
+    if (!part || seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    entries.push(part);
+  }
+  if (!seen.has(bypass.toLowerCase())) {
+    entries.push(bypass);
+  }
+  const value = entries.join(',');
+  return {...process.env, NO_PROXY: value, no_proxy: value};
 }

@@ -128,7 +128,8 @@ export class ImageElementFinder {
       ignoreDefaultImageTemplateScale,
       containerRect,
       getContainerRect,
-      pixelScale,
+      // the inherited ratio is only valid while the screenshot is not normalized
+      pixelScale: settings.fixImageFindScreenshotDims ? null : pixelScale,
     });
     if (lookup.matches.length === 0) {
       if (multiple) {

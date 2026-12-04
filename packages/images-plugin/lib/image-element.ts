@@ -59,7 +59,7 @@ export class ImageElement {
   readonly finder: ImageFinder | null;
   readonly containerRect: Rect | null;
   readonly getContainerRect: (() => Promise<Rect>) | null;
-  readonly pixelScale: ScreenshotScale | null;
+  pixelScale: ScreenshotScale | null;
 
   constructor({
     template,
@@ -243,6 +243,7 @@ export class ImageElement {
         if (updatePos) {
           log.warn('Click will proceed at new coordinates');
           this.rect = {...newImgEl.rect};
+          this.pixelScale = newImgEl.pixelScale;
         } else {
           log.warn(
             'Click will take place at original coordinates. If you ' +

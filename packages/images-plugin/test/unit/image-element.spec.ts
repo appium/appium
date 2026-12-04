@@ -166,6 +166,30 @@ describe('ImageElement', function () {
       await el.click(d as any);
       assert.deepStrictEqual(el.rect, newRect);
     });
+    it('should update the pixel scale together with the position', async function () {
+      const d = new BaseDriver<Constraints>({} as any);
+      (d as any).performActions = () => {};
+      const f = new ImageElementFinder();
+      const el = new ImageElement({
+        template: defTemplate,
+        rect: {x: 60, y: 330, width: 60, height: 60},
+        score: 1.0,
+        finder: f,
+        pixelScale: {xScale: 3, yScale: 3},
+      });
+      // the screenshot is normalized now, so the new rect is in device points
+      const moved = new ImageElement({
+        template: defTemplate,
+        rect: {x: 20, y: 110, width: 20, height: 20},
+        score: 1.0,
+        finder: f,
+      });
+      sandbox.stub(f, 'findByImage').returns(moved as any);
+      await d.settings.update({autoUpdateImageElementPosition: true});
+      await el.click(d as any);
+      assert.strictEqual(el.pixelScale, null);
+      assert.deepStrictEqual(el.center, {x: 30, y: 120});
+    });
     it('should tap the center of an element using w3c actions by default', async function () {
       const d = new BaseDriver<Constraints>({} as any);
       (d as any).performActions = () => {};

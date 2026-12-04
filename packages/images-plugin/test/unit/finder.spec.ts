@@ -440,6 +440,19 @@ describe('finding elements by image', function () {
       assert.deepStrictEqual(childImgEl.pixelScale, {xScale: 3, yScale: 3});
       assert.deepStrictEqual(childImgEl.center, {x: 15, y: 105});
     });
+    it('should ignore the inherited pixel scale when the screenshot is normalized', async function () {
+      useScreenshot(
+        await sharp({create: {width: 100, height: 200, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer(),
+      );
+      const el = (await f.findByImage(template, d as any, {
+        multiple: false,
+        containerRect: {x: 0, y: 0, width: 100, height: 200},
+        pixelScale: {xScale: 3, yScale: 3},
+      })) as Element;
+      assert.strictEqual(f.getImageElement(util.unwrapElement(el))!.pixelScale, null);
+    });
     it('should not add element to cache and return it directly when checking staleness', async function () {
       const imgEl = (await f.findByImage(template, d as any, {
         multiple: false,

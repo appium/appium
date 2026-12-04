@@ -49,6 +49,14 @@ export class ImageElementPlugin extends BasePlugin {
     return await this._find(true, next, driver, ...args);
   }
 
+  async findElementFromElement(next: () => Promise<any>, driver: ExternalDriver, ...args: any[]): Promise<any> {
+    return await this._findFromElement(false, next, driver, ...args);
+  }
+
+  async findElementsFromElement(next: () => Promise<any>, driver: ExternalDriver, ...args: any[]): Promise<any> {
+    return await this._findFromElement(true, next, driver, ...args);
+  }
+
   async handle(next: () => Promise<any>, driver: ExternalDriver, cmdName: string, ...args: any[]): Promise<any> {
     // if we have a command that involves an image element id, attempt to find the image element
     // and execute the command on it
@@ -120,6 +128,42 @@ export class ImageElementPlugin extends BasePlugin {
     }
 
     return await this.finder.findByImage(Buffer.from(selector, 'base64'), driver, {multiple});
+  }
+
+  private async _findFromElement(
+    multiple: boolean,
+    next: () => Promise<any>,
+    driver: ExternalDriver,
+    ...args: any[]
+  ): Promise<any> {
+    const [strategy, selector, elementId] = args;
+
+    // A command-specific method replaces `handle`, so keep routing image element containers here
+    if (typeof elementId === 'string' && elementId.startsWith(IMAGE_ELEMENT_PREFIX)) {
+      const imgEl = this.finder.getImageElement(elementId);
+      if (!imgEl) {
+        throw new errors.NoSuchElementError();
+      }
+      return await ImageElement.execute(
+        driver,
+        imgEl,
+        multiple ? 'findElementsFromElement' : 'findElementFromElement',
+        ...args,
+      );
+    }
+
+    if (strategy !== IMAGE_STRATEGY) {
+      return await next();
+    }
+
+    // Native element container: search only inside its rect
+    if (!driver.getElementRect) {
+      throw new errors.NotImplementedError("This driver does not support the required 'getElementRect' command");
+    }
+    // Bounds are resolved per lookup attempt because the container may move
+    const getElementRect = driver.getElementRect.bind(driver);
+    const getContainerRect = async () => await getElementRect(elementId);
+    return await this.finder.findByImage(Buffer.from(selector, 'base64'), driver, {multiple, getContainerRect});
   }
 }
 

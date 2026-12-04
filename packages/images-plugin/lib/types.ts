@@ -72,8 +72,14 @@ export interface FindByImageOptions {
   /** Whether we ignore defaultImageTemplateScale. It can be used when you would like to
    * scale template with defaultImageTemplateScale setting. */
   ignoreDefaultImageTemplateScale?: boolean;
-  /** The bounding rectangle to limit the search in */
+  /** The bounding rectangle to limit the search in (screenshot coordinates) */
   containerRect?: Rect | null;
+  /** Resolves the bounds of a native container in device points. Called on every lookup attempt. */
+  getContainerRect?: (() => Promise<Rect>) | null;
+  /** Screenshot pixels per device point, inherited from a parent image element */
+  pixelScale?: ScreenshotScale | null;
+  /** Whether the inherited `containerRect` is in screenshot pixels (otherwise in normalized device points) */
+  containerRectInPixels?: boolean | null;
 }
 
 /**
@@ -100,7 +106,7 @@ export interface Screenshot {
 }
 
 /**
- * Screenshot scale interface
+ * Screenshot scale interface. Also used for the number of screenshot pixels per device point.
  */
 export interface ScreenshotScale {
   xScale: number;

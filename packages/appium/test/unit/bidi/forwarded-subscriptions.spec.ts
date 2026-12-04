@@ -648,6 +648,26 @@ describe('forwarded connections', function () {
       assert.deepEqual(driver.bidiEventSubs, {});
     });
 
+    it('should be retryable as submitted if the driver fails to remove only one of the ids', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      const first = subscriptionIdOf(await client.subscribe([CLOCK]));
+      const second = subscriptionIdOf(await client.subscribe([PLUGIN_EVENT]));
+      // fails for the first id only
+      const unsubscribe = driver.bidiUnsubscribe.bind(driver);
+      driver.bidiUnsubscribe = async (events, contexts, subscriptions) => {
+        if (subscriptions?.includes(first)) {
+          throw new Error('try later');
+        }
+        return await unsubscribe(events, contexts, subscriptions);
+      };
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [first, second]})).type, 'error');
+      driver.bidiUnsubscribe = unsubscribe;
+
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [first, second]})).type, 'success');
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
     it('should answer both of two overlapping commands', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

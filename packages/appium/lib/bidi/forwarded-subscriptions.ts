@@ -216,8 +216,11 @@ export class ForwardedSubscriptions {
         failure ??= failed;
       } else {
         entry.events.clear();
-        this.owned.delete(id);
       }
+    }
+    // the ids stay known until all of them are removed, so that a failed request can be sent again
+    if (!failure) {
+      local.forEach((id) => this.owned.delete(id));
     }
     await this.reply(cmd, failure ? unknownError(cmd.id, failure) : success(cmd.id));
   }

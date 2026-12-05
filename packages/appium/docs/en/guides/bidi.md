@@ -98,3 +98,9 @@ entries. Do not pass `contexts` to get both kinds of events: subscribe globally 
   them, also for a subscription that is then rejected.
 - `session.unsubscribe` removes the downstream part first. If Appium then finds one of its IDs unknown,
   the error is returned although the downstream part is already gone.
+- A connection can have up to 1000 records of subscriptions that Appium forwards untouched to a
+  downstream server that returns no subscription IDs (e.g., Chromedriver 133), one for each browsing
+  context and set of user contexts. Repeated subscriptions to the same context share a record. A
+  `session.subscribe` that would exceed the limit is rejected with `invalid argument` and not forwarded.
+- If a browsing context of a subscription has been closed, removing the subscription still succeeds
+  and removes it in the remaining contexts.

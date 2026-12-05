@@ -13,6 +13,8 @@ import {cleanupBidiSockets, onBidiConnection, onBidiMessage} from '../../../lib/
 const SESSION_ID = 'forwarded-session';
 // the limit of the subscriptions of a driver
 const MAX_SUBSCRIPTIONS = 100;
+// the limit of the records of the subscriptions that are forwarded untouched
+const MAX_RAW_RECORDS = 1000;
 const CLOCK = 'appium:clock.currentTime';
 const PLUGIN_EVENT = 'appium:fake.pluginThingRetrieved';
 const NETWORK = 'network.beforeRequestSent';
@@ -98,6 +100,7 @@ class FakeUpstream {
   private counter = 0;
   // the contexts that each event of the subscriptions is in; a removal by name only finds the ones of its own
   private readonly contexts = new Map<string, Map<string, string[]>>();
+  private readonly closed = new Set<string>();
   private sockets = new Set<WebSocket>();
 
   private constructor(readonly server: WebSocketServer) {
@@ -139,6 +142,19 @@ class FakeUpstream {
     }
   }
 
+  /** Close a browsing context: its subscriptions go, and the commands for it fail */
+  closeContext(context: string): void {
+    this.closed.add(context);
+    for (const [id, events] of this.contexts) {
+      for (const [name, list] of events) {
+        const left = list.filter((c) => c !== context);
+        left.length ? events.set(name, left) : events.delete(name);
+      }
+      events.size ? this.subscriptions.set(id, [...events.keys()]) : this.subscriptions.delete(id);
+      events.size || this.contexts.delete(id);
+    }
+  }
+
   /** Drop the connections and stop the server */
   async close(): Promise<void> {
     this.sockets.forEach((socket) => socket.terminate());
@@ -157,6 +173,12 @@ class FakeUpstream {
     const {id, method, params} = command;
     const error = (message: string) =>
       socket.send(JSON.stringify({type: 'error', id, error: 'invalid argument', message}));
+    if (
+      ['session.subscribe', 'session.unsubscribe'].includes(method) &&
+      params?.contexts?.some((c: string) => this.closed.has(c))
+    ) {
+      return socket.send(JSON.stringify({type: 'error', id, error: 'no such frame', message: 'no such context'}));
+    }
     if (method === 'session.subscribe') {
       await this.holdSubscribe;
       const events = params?.events;
@@ -755,8 +777,8 @@ describe('forwarded connections', function () {
       const client = await connect();
       upstream.omitSubscriptionId = true;
       await client.subscribe([RESPONSE]);
-      for (let i = 0; i < MAX_SUBSCRIPTIONS + 5; i++) {
-        await client.subscribe([NETWORK]);
+      for (let i = 0; i < MAX_RAW_RECORDS + 5; i++) {
+        await client.subscribe([NETWORK], {'test:nonce': i});
       }
       const mixed = subscriptionIdOf(await client.subscribe([CLOCK, RESPONSE]));
       await client.request('session.unsubscribe', {subscriptions: [mixed]});
@@ -776,6 +798,39 @@ describe('forwarded connections', function () {
       await client.request('session.unsubscribe', {subscriptions: [mixed]});
 
       assert.ok([...upstream.subscriptions.values()].flat().includes(CDP_REQUEST));
+    });
+
+    it('should finish removing an upstream part without an id in the contexts that are left', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const id = subscriptionIdOf(await client.subscribe([CLOCK, RESPONSE], {contexts: ['tab-1', 'tab-2']}));
+      upstream.closeContext('tab-2');
+
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [id]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should reject the subscriptions beyond the limit of records without forwarding them', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe([RESPONSE]);
+      const contexts = Array.from({length: MAX_RAW_RECORDS - 1}, (_, i) => `tab-${i}`);
+      assert.equal((await client.subscribe([NETWORK], {contexts})).type, 'success');
+      const frames = upstream.frames.length;
+      const response = await client.subscribe([NETWORK], {contexts: ['one-more']});
+      const mixed = subscriptionIdOf(await client.subscribe([CLOCK, RESPONSE]));
+      await client.request('session.unsubscribe', {subscriptions: [mixed]});
+      upstream.emit(RESPONSE);
+
+      assert.equal(response.type, 'error');
+      assert.equal(upstream.frames.length > frames, true);
+      assert.equal(
+        upstream.frames.slice(frames).some((f) => f.includes('one-more')),
+        false,
+      );
+      assert.equal((await until(() => client.events[0])).method, RESPONSE);
     });
 
     it('should not restore a browser subscription that the client has removed by name', async function () {

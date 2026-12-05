@@ -90,6 +90,9 @@ export class ForwardedSubscriptions {
       const {local, remote} = split(command.params.events, command.params.userContexts ? ['local'] : undefined);
       if (!local.length) {
         // forwarded as it is, and not waiting for the commands in progress
+        if (this.rawKeys(command).filter((key) => !this.raw.has(key)).length + this.raw.size > MAX_RAW) {
+          return async () => await this.reply(command, invalidArgument(command.id, 'Too many subscriptions'));
+        }
         this.restored(command.params.events);
         return null;
       }
@@ -136,31 +139,31 @@ export class ForwardedSubscriptions {
         if (typeof result?.subscription === 'string') {
           return;
         }
-        // one record per channel, scope and context, so that repeated subscriptions do not pile up
-        const {events, contexts, ...rest} = command.params;
-        const list = Array.isArray(contexts) && contexts.length ? (contexts as string[]) : [''];
-        for (const context of list) {
-          const key = JSON.stringify([command.channel, rest, context]);
+        // one record per channel, user contexts and context, so that repeated subscriptions do not pile up
+        const {events} = command.params;
+        const userContexts = stringsOrUndefined(command.params.userContexts);
+        const contexts = rawContexts(command);
+        this.rawKeys(command).forEach((key, i) => {
           const known = this.raw.get(key);
           if (known?.partnerEvents) {
             known.partnerEvents = [...new Set([...known.partnerEvents, ...events])];
             // subscribing again brings back what was removed from the events and their modules
-            for (const key of known.partnerContexts?.keys() ?? []) {
-              if (events.some((e) => key === e || key.split('.')[0] === e)) {
-                known.partnerContexts?.delete(key);
+            for (const name of known.partnerContexts?.keys() ?? []) {
+              if (events.some((e) => name === e || name.split('.')[0] === e)) {
+                known.partnerContexts?.delete(name);
               }
             }
-            continue;
+            return;
           }
           this.raw.set(key, {
             partner: null,
             partnerEvents: [...new Set(events)],
-            partnerScope: {...rest, ...contextsParam([context])},
+            partnerScope: {...(userContexts ? {userContexts} : {}), ...contextsParam([contexts[i]])},
             channel: command.channel,
             driverIds: [],
             events: new Map(),
           });
-        }
+        });
         while (this.raw.size > MAX_RAW) {
           this.raw.delete(this.raw.keys().next().value as string);
         }
@@ -427,6 +430,11 @@ export class ForwardedSubscriptions {
     }
   }
 
+  private rawKeys(command: Subscribe): string[] {
+    const userContexts = stringsOrUndefined(command.params.userContexts) ?? null;
+    return rawContexts(command).map((context) => JSON.stringify([command.channel, userContexts, context]));
+  }
+
   private upstreamParts(): Owned[] {
     return [...this.owned.values(), ...this.raw.values()];
   }
@@ -586,11 +594,13 @@ export class ForwardedSubscriptions {
     let failure: unknown;
     for (const {events, contexts} of groups.values()) {
       const remove = (list: string[]) =>
-        this.upstream.execute(
-          'session.unsubscribe',
-          {events: list, ...contextsParam(contexts)},
-          undefined,
-          entry.channel,
+        inLiveContexts(contexts, (live) =>
+          this.upstream.execute(
+            'session.unsubscribe',
+            {events: list, ...contextsParam(live)},
+            undefined,
+            entry.channel,
+          ),
         );
       try {
         await remove(events);
@@ -630,11 +640,8 @@ export class ForwardedSubscriptions {
       }
       const missing = contextsOf(entry, module).filter((c) => !contexts.includes(c));
       if (missing.length) {
-        await this.upstream.execute(
-          'session.subscribe',
-          subscribeParams(entry, [member], missing),
-          undefined,
-          entry.channel,
+        await inLiveContexts(missing, (live) =>
+          this.upstream.execute('session.subscribe', subscribeParams(entry, [member], live), undefined, entry.channel),
         );
       }
       entry.partnerContexts?.delete(member);
@@ -652,11 +659,8 @@ export class ForwardedSubscriptions {
       groups.set(JSON.stringify(contexts), group);
     }
     for (const group of groups.values()) {
-      await this.upstream.execute(
-        'session.subscribe',
-        subscribeParams(part, group.events, group.contexts),
-        undefined,
-        part.channel,
+      await inLiveContexts(group.contexts, (live) =>
+        this.upstream.execute('session.subscribe', subscribeParams(part, group.events, live), undefined, part.channel),
       );
     }
     for (const [member, contexts] of part.partnerContexts ?? []) {
@@ -665,20 +669,24 @@ export class ForwardedSubscriptions {
       if (module === member || !back.length) {
         continue;
       }
-      await this.upstream.execute(
-        'session.unsubscribe',
-        {events: [member], ...contextsParam(back)},
-        undefined,
-        part.channel,
+      await inLiveContexts(back, (live) =>
+        this.upstream.execute(
+          'session.unsubscribe',
+          {events: [member], ...contextsParam(live)},
+          undefined,
+          part.channel,
+        ),
       );
       for (const holder of this.upstreamParts()) {
         const given = back.filter((c) => contextsOf(holder, member).includes(c));
         if (holder !== part && holder.partnerEvents?.some((e) => overlap(e, member)) && given.length) {
-          await this.upstream.execute(
-            'session.subscribe',
-            subscribeParams(holder, [member], given),
-            undefined,
-            holder.channel,
+          await inLiveContexts(given, (live) =>
+            this.upstream.execute(
+              'session.subscribe',
+              subscribeParams(holder, [member], live),
+              undefined,
+              holder.channel,
+            ),
           );
         }
       }
@@ -769,6 +777,33 @@ const MAX_RAW = 1000;
 function contextsOf(entry: Owned, event: string, overrides = entry.partnerContexts): string[] {
   const module = event.includes('.') ? event.split('.')[0] : undefined;
   return overrides?.get(event) ?? (module ? overrides?.get(module) : undefined) ?? scopeOf(entry);
+}
+
+// the contexts of a command that is forwarded untouched ('': all of them)
+function rawContexts(command: Subscribe): string[] {
+  const contexts = stringsOrUndefined(command.params.contexts);
+  return contexts?.length ? contexts : [''];
+}
+
+// A browsing context that is gone fails a request with `no such frame`; the others are then done one by one.
+async function inLiveContexts(contexts: string[], run: (contexts: string[]) => Promise<unknown>): Promise<void> {
+  const gone = (err: unknown) => err instanceof BidiUpstreamError && err.code === 'no such frame';
+  try {
+    await run(contexts);
+  } catch (err) {
+    if (!gone(err)) {
+      throw err;
+    }
+    for (const context of contexts) {
+      try {
+        await run([context]);
+      } catch (inner) {
+        if (!gone(inner)) {
+          throw inner;
+        }
+      }
+    }
+  }
 }
 
 function contextsParam(contexts: string[]): {contexts?: string[]} {

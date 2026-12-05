@@ -70,6 +70,10 @@ export class ForwardedSubscriptions {
     if (!command) {
       return null;
     }
+    if (command.kind === 'subscribe') {
+      // a new subscription may bring back what a failed unsubscription has removed upstream
+      this.removedByName.clear();
+    }
     const declared = declaredEvents(this.eventSources());
     const split = (names: string[], localRoutes: EventRoute[] = ['local', 'both']) => ({
       local: names.filter((n) => localRoutes.includes(classifyBidiEvent(n, declared))),

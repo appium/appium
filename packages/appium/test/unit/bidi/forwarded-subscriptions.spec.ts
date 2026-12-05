@@ -922,6 +922,19 @@ describe('forwarded connections', function () {
       assert.deepEqual(driver.bidiEventSubs, {});
     });
 
+    it('should send the upstream part again if the event has been subscribed again meanwhile', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK, NETWORK]);
+      driver.failLocalUnsubscribe = true;
+      assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK]})).type, 'error');
+      driver.failLocalUnsubscribe = false;
+      await client.subscribe([NETWORK]);
+
+      assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
     it('should keep the local subscriptions if upstream rejects the request', async function () {
       const {emitClock, connect} = await setup();
       const client = await connect();

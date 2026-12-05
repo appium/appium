@@ -9,6 +9,7 @@ export {
   type HttpLog,
   type HttpUploadParams,
   type HttpUploadRequest,
+  redactUrlCredentials,
   toAxiosAuth,
   uploadFileToHttp,
 } from './http-upload.js';

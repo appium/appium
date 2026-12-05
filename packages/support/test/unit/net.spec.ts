@@ -7,6 +7,7 @@ import {promisify} from 'node:util';
 import {gzip} from 'node:zlib';
 
 import {fs, tempDir} from '../../lib/index.js';
+import log from '../../lib/logger.js';
 import {
   checkPortStatus,
   downloadFile,
@@ -140,6 +141,55 @@ describe('net', function () {
         assert.strictEqual(received, FILE_BYTES);
         assert.strictEqual(headerLength, FILE_BYTES);
       });
+
+      it('should not mutate caller uploadOptions on raw uploads', async function () {
+        const options = Object.freeze({
+          isMetered: false,
+          fileFieldName: '',
+          headers: Object.freeze({'x-custom': '1'}),
+        });
+        const {headerLength, received} = await receiveUpload((url) => uploadFile(localPath, url, options));
+        assert.strictEqual(received, FILE_BYTES);
+        assert.strictEqual(headerLength, FILE_BYTES);
+        assert.deepEqual(options.headers, {'x-custom': '1'});
+      });
+
+      it('should redact URL credentials, auth, and sensitive headers from upload logs', async function () {
+        const messages: string[] = [];
+        const origInfo = log.info.bind(log);
+        const origDebug = log.debug.bind(log);
+        log.info = ((...args: unknown[]) => {
+          messages.push(args.map(String).join(' '));
+        }) as typeof log.info;
+        log.debug = ((...args: unknown[]) => {
+          messages.push(args.map(String).join(' '));
+        }) as typeof log.debug;
+        try {
+          await receiveUpload((url) => {
+            const withCreds = new URL(url);
+            withCreds.username = 'uploadUser';
+            withCreds.password = 'uploadPassSecret';
+            return uploadFile(localPath, withCreds.href, {
+              auth: {user: 'basicUser', pass: 'basicPassSecret'},
+              headers: {
+                Authorization: 'Bearer bearerTokenSecret',
+                Cookie: 'session=cookieSecret',
+                'X-Trace-Id': 'trace-123',
+              },
+            });
+          });
+        } finally {
+          log.info = origInfo;
+          log.debug = origDebug;
+        }
+        const combined = messages.join('\n');
+        assert.ok(combined.includes('trace-123'));
+        assert.ok(!combined.includes('uploadPassSecret'));
+        assert.ok(!combined.includes('uploadUser'));
+        assert.ok(!combined.includes('basicPassSecret'));
+        assert.ok(!combined.includes('bearerTokenSecret'));
+        assert.ok(!combined.includes('cookieSecret'));
+      });
     });
   });
 
@@ -258,6 +308,57 @@ describe('net', function () {
       assert.strictEqual(writers.length, 1);
       assert.strictEqual(writers[0].closed, true);
       assert.strictEqual(await fs.exists(dstPath), false);
+    });
+
+    it('should redact URL credentials from download error messages and debug logs', async function () {
+      const dstPath = path.join(tmpDir, 'redacted.bin');
+      const messages: string[] = [];
+      const origDebug = log.debug.bind(log);
+      log.debug = ((...args: unknown[]) => {
+        messages.push(args.map(String).join(' '));
+      }) as typeof log.debug;
+      try {
+        await withServer(
+          (res) => {
+            res.writeHead(200, {'Content-Type': 'text/plain'});
+            res.end('ok');
+          },
+          (url) => {
+            const withCreds = new URL(url);
+            withCreds.username = 'dlUser';
+            withCreds.password = 'dlPassSecret';
+            return downloadFile(withCreds.href, dstPath, {isMetered: true});
+          },
+        );
+        const errDstPath = path.join(tmpDir, 'redacted-err.bin');
+        await assert.rejects(
+          withServer(
+            (res) => {
+              res.writeHead(404);
+              res.end('missing');
+            },
+            (url) => {
+              const withCreds = new URL(url);
+              withCreds.username = 'dlErrUser';
+              withCreds.password = 'dlErrSecret';
+              return downloadFile(withCreds.href, errDstPath, {isMetered: false});
+            },
+          ),
+          (err: unknown) => {
+            assert.ok(err instanceof Error);
+            assert.ok(!err.message.includes('dlErrSecret'));
+            assert.ok(!err.message.includes('dlErrUser'));
+            assert.ok(err.message.includes('***:***'));
+            return true;
+          },
+        );
+      } finally {
+        log.debug = origDebug;
+      }
+      const combined = messages.join('\n');
+      assert.ok(!combined.includes('dlPassSecret'));
+      assert.ok(!combined.includes('dlUser'));
+      assert.ok(combined.includes('***:***'));
     });
   });
 });

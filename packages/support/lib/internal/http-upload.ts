@@ -10,6 +10,50 @@ import {isPlainObject} from './plain-object.js';
 export const DEFAULT_TIMEOUT_MS = 4 * 60 * 1000;
 export const DEFAULT_FILE_FIELD_NAME = 'file';
 
+const REDACTED = '***';
+const SENSITIVE_HEADER_NAMES = new Set(['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key']);
+
+/** Masks embedded username/password credentials in a URL before logging or reporting errors */
+export function redactUrlCredentials(remoteUrl: URL | string): string {
+  try {
+    const parsed = typeof remoteUrl === 'string' ? new URL(remoteUrl) : new URL(remoteUrl.href);
+    if (!parsed.username && !parsed.password) {
+      return typeof remoteUrl === 'string' ? remoteUrl : parsed.href;
+    }
+    if (parsed.username) {
+      parsed.username = REDACTED;
+    }
+    if (parsed.password) {
+      parsed.password = REDACTED;
+    }
+    return parsed.href;
+  } catch {
+    return typeof remoteUrl === 'string' ? remoteUrl : remoteUrl.href;
+  }
+}
+
+function sanitizeRequestOptsForLogs(requestOpts: RawAxiosRequestConfig): Record<string, unknown> {
+  const sanitized = {...requestOpts} as Record<string, unknown>;
+  delete sanitized.data;
+  if (typeof requestOpts.url === 'string') {
+    sanitized.url = redactUrlCredentials(requestOpts.url);
+  }
+  if (requestOpts.auth) {
+    sanitized.auth = {
+      username: requestOpts.auth.username ? REDACTED : '',
+      password: requestOpts.auth.password ? REDACTED : '',
+    };
+  }
+  if (isPlainObject(requestOpts.headers)) {
+    const headers: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(requestOpts.headers)) {
+      headers[key] = SENSITIVE_HEADER_NAMES.has(key.toLowerCase()) ? REDACTED : value;
+    }
+    sanitized.headers = headers;
+  }
+  return sanitized;
+}
+
 export type AuthLike = {user?: string; pass?: string; username?: string; password?: string} | AxiosBasicCredentials;
 
 /** The subset of the public `HttpUploadOptions` which the upload needs */
@@ -133,14 +177,8 @@ export async function uploadFileToHttp({localPath, url, options, log}: HttpUploa
     requestOpts.data = createReadStream(localPath);
   }
   log.debug(
-    `Performing ${method} to ${href} with options (excluding data): ` +
-      JSON.stringify(
-        (() => {
-          const requestOptsWithoutData = {...requestOpts} as Record<string, unknown>;
-          delete requestOptsWithoutData.data;
-          return requestOptsWithoutData;
-        })(),
-      ),
+    `Performing ${method} to ${redactUrlCredentials(url)} with options (excluding data): ` +
+      JSON.stringify(sanitizeRequestOptsForLogs(requestOpts)),
   );
 
   const {status, statusText} = await axios(requestOpts);

@@ -591,6 +591,33 @@ describe('forwarded connections', function () {
       assert.equal((await until(() => client.events[0])).method, 'log.entryAdded');
     });
 
+    it('should restore the other subscriptions with their contexts if the server gave no ids', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const first = subscriptionIdOf(await client.subscribe(['log.entryAdded'], {contexts: ['tab-1']}));
+      await client.subscribe(['log.entryAdded'], {contexts: ['tab-1']});
+      await client.request('session.unsubscribe', {subscriptions: [first]});
+
+      assert.deepEqual(JSON.parse(upstream.frames.at(-1) as string).params, {
+        events: ['log.entryAdded'],
+        contexts: ['tab-1'],
+      });
+    });
+
+    it('should not restore what was removed by name if the server gave no ids', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe(['log.entryAdded']);
+      await client.subscribe(['log.entryAdded']);
+      await client.request('session.unsubscribe', {events: ['log.entryAdded']});
+      const third = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      await client.request('session.unsubscribe', {subscriptions: [third]});
+
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
     it('should remove the upstream partner of a local subscription that has expired', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

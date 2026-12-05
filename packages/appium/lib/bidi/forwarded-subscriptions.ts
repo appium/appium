@@ -23,6 +23,8 @@ interface Owned {
   partner: string | null;
   // the events of the upstream part, if the server has not returned an id for it; it is then removed by name
   partnerEvents?: string[];
+  // what else the upstream part was subscribed with (contexts, userContexts)
+  partnerScope?: StringRecord;
   channel?: string;
   // the user contexts that the subscription is scoped to
   userContexts?: string[];
@@ -199,6 +201,7 @@ export class ForwardedSubscriptions {
           owned.partner = res.subscription;
         } else {
           owned.partnerEvents = remote;
+          owned.partnerScope = Object.fromEntries(Object.entries(cmd.params).filter(([key]) => key !== 'events'));
         }
       }
       this.pruneEmptied();
@@ -283,6 +286,7 @@ export class ForwardedSubscriptions {
       const toSend = remote.filter((event) => !done?.has(event));
       if (toSend.length) {
         await this.upstream.execute('session.unsubscribe', {...cmd.params, events: toSend}, undefined, cmd.channel);
+        this.dropPartnerEvents(toSend, cmd.channel, cmd.params.contexts);
       }
       // Only the subscriptions of this connection and channel are touched, the store of the driver is shared;
       // the records change only once the driver does.
@@ -328,6 +332,21 @@ export class ForwardedSubscriptions {
       await this.reply(cmd, toErrorResponse(cmd.id, err));
     } finally {
       this.resubscribed.splice(this.resubscribed.indexOf(resubscribed), 1);
+    }
+  }
+
+  // the upstream parts that have no id lose the events that were removed by name
+  private dropPartnerEvents(names: string[], channel: string | undefined, contexts?: string[]): void {
+    for (const entry of this.owned.values()) {
+      if (entry.channel !== channel || !entry.partnerEvents) {
+        continue;
+      }
+      const scope = (entry.partnerScope?.contexts as string[] | undefined) ?? [''];
+      if (contexts && !scope.every((context) => contexts.includes(context))) {
+        continue;
+      }
+      const left = entry.partnerEvents.filter((e) => !names.some((name) => name === e || name === e.split('.')[0]));
+      entry.partnerEvents = left.length ? left : undefined;
     }
   }
 
@@ -463,7 +482,7 @@ export class ForwardedSubscriptions {
         continue;
       }
       try {
-        await this.upstream.execute('session.subscribe', {events}, undefined, other.channel);
+        await this.upstream.execute('session.subscribe', {...other.partnerScope, events}, undefined, other.channel);
       } catch (err) {
         this.log.warn(`Could not restore the upstream events of another subscription: ${(err as Error).message}`);
       }

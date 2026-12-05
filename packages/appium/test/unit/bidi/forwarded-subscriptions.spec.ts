@@ -688,6 +688,19 @@ describe('forwarded connections', function () {
       assert.equal((await until(() => client.events[0])).method, RESPONSE);
     });
 
+    it('should not bring back the events removed from a module when it is restored', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe(['network']);
+      await client.request('session.unsubscribe', {events: [NETWORK]});
+      const mixed = subscriptionIdOf(await client.subscribe([CLOCK, RESPONSE]));
+      await client.request('session.unsubscribe', {subscriptions: [mixed]});
+      const events = [...upstream.subscriptions.values()].flat();
+
+      assert.deepEqual(events, [RESPONSE]);
+    });
+
     it('should not restore a browser subscription that the client has removed by name', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

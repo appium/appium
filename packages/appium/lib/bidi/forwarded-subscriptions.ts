@@ -559,12 +559,33 @@ export class ForwardedSubscriptions {
         continue;
       }
       try {
-        await this.upstream.execute('session.subscribe', {...other.partnerScope, events}, undefined, other.channel);
+        await this.restoreUpstream(other, events);
       } catch (err) {
         this.log.warn(`Could not restore the upstream events of another subscription: ${(err as Error).message}`);
       }
     }
     return failure;
+  }
+
+  // Subscribing a module brings back its events that were removed from the part, so they are removed
+  // again, and given back to the other parts that have them.
+  private async restoreUpstream(part: Owned, events: string[]): Promise<void> {
+    await this.upstream.execute('session.subscribe', {...part.partnerScope, events}, undefined, part.channel);
+    const scope = part.partnerScope?.contexts ? {contexts: part.partnerScope.contexts} : {};
+    for (const event of (part.partnerExcluded ?? []).filter((e) => events.includes(e.split('.')[0]))) {
+      await this.upstream.execute('session.unsubscribe', {events: [event], ...scope}, undefined, part.channel);
+      for (const holder of this.upstreamParts()) {
+        const has = holder.partnerEvents?.some((e) => overlap(e, event)) && !holder.partnerExcluded?.includes(event);
+        if (holder !== part && has && scopeOf(holder).some((c) => scopeOf(part).includes(c))) {
+          await this.upstream.execute(
+            'session.subscribe',
+            {...holder.partnerScope, events: [event]},
+            undefined,
+            holder.channel,
+          );
+        }
+      }
+    }
   }
 
   private async removePartners(entries: Owned[]): Promise<unknown> {

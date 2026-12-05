@@ -17,9 +17,14 @@ const CLOCK = 'appium:clock.currentTime';
 const PLUGIN_EVENT = 'appium:fake.pluginThingRetrieved';
 const NETWORK = 'network.beforeRequestSent';
 const RESPONSE = 'network.responseCompleted';
-const UPSTREAM_EVENTS = new Set([NETWORK, RESPONSE, 'log.entryAdded', 'goog:cdp.Network.requestWillBeSent']);
+const CDP_REQUEST = 'goog:cdp.Network.requestWillBeSent';
+const CDP_RESPONSE = 'goog:cdp.Network.responseReceived';
+const UPSTREAM_EVENTS = new Set([NETWORK, RESPONSE, 'log.entryAdded', CDP_REQUEST, CDP_RESPONSE]);
 // a subscribed module is stored as its events, as Chromium does
-const MODULE_EVENTS: Record<string, string[]> = {network: [NETWORK, RESPONSE]};
+const MODULE_EVENTS: Record<string, string[]> = {
+  network: [NETWORK, RESPONSE],
+  'goog:cdp': [CDP_REQUEST, CDP_RESPONSE],
+};
 const UPSTREAM_MODULES = new Set(['network', 'log', 'goog:cdp']);
 
 type Message = Record<string, any>;
@@ -758,6 +763,19 @@ describe('forwarded connections', function () {
       upstream.emit(RESPONSE);
 
       assert.equal((await until(() => client.events[0])).method, RESPONSE);
+    });
+
+    it('should bring back the removed events of a module that is subscribed again', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe(['goog:cdp']);
+      await client.request('session.unsubscribe', {events: [CDP_REQUEST]});
+      await client.subscribe(['goog:cdp']);
+      const mixed = subscriptionIdOf(await client.subscribe([CLOCK, CDP_RESPONSE]));
+      await client.request('session.unsubscribe', {subscriptions: [mixed]});
+
+      assert.ok([...upstream.subscriptions.values()].flat().includes(CDP_REQUEST));
     });
 
     it('should not restore a browser subscription that the client has removed by name', async function () {

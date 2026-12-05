@@ -144,7 +144,12 @@ export class ForwardedSubscriptions {
           const known = this.raw.get(key);
           if (known?.partnerEvents) {
             known.partnerEvents = [...new Set([...known.partnerEvents, ...events])];
-            events.forEach((e) => known.partnerContexts?.delete(e));
+            // subscribing again brings back what was removed from the events and their modules
+            for (const key of known.partnerContexts?.keys() ?? []) {
+              if (events.some((e) => key === e || key.split('.')[0] === e)) {
+                known.partnerContexts?.delete(key);
+              }
+            }
             continue;
           }
           this.raw.set(key, {

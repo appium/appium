@@ -442,9 +442,11 @@ export class ForwardedSubscriptions {
    */
   private async removeUpstream(entries: Owned[]): Promise<unknown> {
     let failure = await this.removePartners(entries.filter((entry) => entry.partner));
+    const removed: string[] = [];
     for (const entry of entries.filter((e) => !e.partner && e.partnerEvents)) {
       try {
         await this.upstream.execute('session.unsubscribe', {events: entry.partnerEvents}, undefined, entry.channel);
+        removed.push(...(entry.partnerEvents as string[]));
         entry.partnerEvents = undefined;
       } catch (err) {
         if (err instanceof BidiUpstreamError && err.code === 'invalid argument') {
@@ -452,6 +454,18 @@ export class ForwardedSubscriptions {
         } else {
           failure ??= err;
         }
+      }
+    }
+    // without ids the server removes the events from all the subscriptions, so the others get them back
+    for (const other of this.owned.values()) {
+      const events = other.partnerEvents?.filter((e) => removed.some((name) => overlap(name, e)));
+      if (!events?.length || entries.includes(other)) {
+        continue;
+      }
+      try {
+        await this.upstream.execute('session.subscribe', {events}, undefined, other.channel);
+      } catch (err) {
+        this.log.warn(`Could not restore the upstream events of another subscription: ${(err as Error).message}`);
       }
     }
     return failure;

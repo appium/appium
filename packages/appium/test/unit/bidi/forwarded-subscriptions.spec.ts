@@ -579,6 +579,18 @@ describe('forwarded connections', function () {
       assert.deepEqual(driver.bidiEventSubs, {});
     });
 
+    it('should keep the browser events of the other subscriptions if the server gave no ids', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const first = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      await client.subscribe(['log.entryAdded']);
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [first]})).type, 'success');
+      upstream.emit('log.entryAdded');
+
+      assert.equal((await until(() => client.events[0])).method, 'log.entryAdded');
+    });
+
     it('should remove the upstream partner of a local subscription that has expired', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

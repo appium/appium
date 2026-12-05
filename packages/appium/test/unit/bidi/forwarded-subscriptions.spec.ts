@@ -800,6 +800,17 @@ describe('forwarded connections', function () {
       assert.ok([...upstream.subscriptions.values()].flat().includes(CDP_REQUEST));
     });
 
+    it('should count a context that is repeated in a subscription once against the limit of records', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const contexts = Array.from({length: MAX_RAW_RECORDS - 1}, (_, i) => `tab-${i}`);
+      await client.subscribe([NETWORK], {contexts});
+      const response = await client.subscribe([NETWORK], {contexts: ['one-more', 'one-more']});
+
+      assert.equal(response.type, 'success');
+    });
+
     it('should finish removing an upstream part without an id in the contexts that are left', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

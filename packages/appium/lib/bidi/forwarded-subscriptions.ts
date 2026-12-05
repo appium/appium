@@ -782,7 +782,7 @@ function contextsOf(entry: Owned, event: string, overrides = entry.partnerContex
 // the contexts of a command that is forwarded untouched ('': all of them)
 function rawContexts(command: Subscribe): string[] {
   const contexts = stringsOrUndefined(command.params.contexts);
-  return contexts?.length ? contexts : [''];
+  return contexts?.length ? [...new Set(contexts)] : [''];
 }
 
 // A browsing context that is gone fails a request with `no such frame`; the others are then done one by one.

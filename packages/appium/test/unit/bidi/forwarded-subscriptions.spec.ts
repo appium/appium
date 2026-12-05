@@ -832,6 +832,24 @@ describe('forwarded connections', function () {
       assert.equal((await first).type, 'success');
     });
 
+    it('should keep counting a record whose subscription is in flight while it is unsubscribed', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe([NETWORK], {contexts: Array.from({length: MAX_RAW_RECORDS}, (_, i) => `tab-${i}`)});
+      let release!: () => void;
+      upstream.holdSubscribe = new Promise<void>((resolve) => (release = resolve));
+      const repeated = client.subscribe([RESPONSE], {contexts: ['tab-0']});
+      await until(() => upstream.frames.length > 1);
+      await client.request('session.unsubscribe', {events: [NETWORK], contexts: ['tab-0']});
+      upstream.holdSubscribe = null;
+      const other = await client.subscribe([NETWORK], {contexts: ['other']});
+      release();
+
+      assert.equal(other.type, 'error');
+      assert.equal((await repeated).type, 'success');
+    });
+
     it('should count a record that is saved and reserved once', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

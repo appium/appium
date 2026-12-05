@@ -102,7 +102,9 @@ entries. Do not pass `contexts` to get both kinds of events: subscribe globally 
   downstream server that returns no subscription IDs (e.g., Chromedriver 133), one for each browsing
   context and set of user contexts. Repeated subscriptions to the same context share a record, and the
   records of closed browsing contexts are freed when the limit is reached. A `session.subscribe`
-  that would exceed the limit is rejected with `invalid argument` and not forwarded. Servers that
-  return IDs are not limited by Appium.
+  that would exceed the limit is rejected with `invalid argument` and not forwarded. The limit
+  applies until the first subscription ID of the connection is seen, so a first request for more
+  than 1000 contexts is rejected even if the server would return IDs. Servers that return IDs are
+  not limited by Appium after that.
 - If a browsing context of a subscription has been closed, removing the subscription still succeeds
   and removes it in the remaining contexts.

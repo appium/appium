@@ -401,15 +401,14 @@ export class ForwardedSubscriptions {
   // Forwards a subscription as it is. If the server gives no id, it is remembered, so that the removal of
   // another subscription can give it its events back; the records of a connection are limited.
   private async forwardSubscribe(command: Subscribe, data: Buffer): Promise<void> {
-    let keys = this.rawKeys(command);
+    const keys = this.rawKeys(command);
     if (this.exceeds(keys)) {
       await this.reclaimRaw();
       if (this.exceeds(keys)) {
         return await this.reply(command, invalidArgument(command.id, 'Too many subscriptions'));
       }
     }
-    // the keys are held until the response, so that concurrent subscriptions cannot take the same slots
-    keys = keys.filter((key) => !this.raw.has(key));
+    // the keys are held until the response, also the saved ones, which an unsubscription may remove meanwhile
     keys.forEach((key) => this.reserved.set(key, (this.reserved.get(key) ?? 0) + 1));
     try {
       await this.upstream.forward(data, (result) => {

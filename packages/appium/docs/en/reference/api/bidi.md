@@ -13,6 +13,10 @@ commands supported in Appium.
 Unlike other protocols that specify URL endpoints, the WebDriver BiDi protocol specifies commands
 sent as a websocket event, that both drivers and clients can emit or listen to.
 
+When a driver proxies the BiDi connection of a session to another server (e.g., Chromedriver in a
+webview context), Appium still handles the subscriptions to the events that it emits itself. See
+[BiDi Subscriptions on Forwarded Connections](../../guides/bidi.md) for the details.
+
 ### bidiStatus
 
 ```
@@ -88,9 +92,3 @@ error without removing any subscriptions. Subscription IDs are cleared when the 
 #### Response
 
 `{}`
-
-### Forwarded connections
-
-When a driver proxies the BiDi connection of a session to another server (e.g., Chromedriver in a
-webview context), Appium still handles the subscriptions to the events that it emits itself. See
-[BiDi Subscriptions on Forwarded Connections](../../guides/bidi.md) for the details.

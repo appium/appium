@@ -8,7 +8,7 @@ import zlib from 'node:zlib';
 
 import * as yauzl from 'yauzl';
 
-import {fs, tempDir} from '../../lib/index.js';
+import {fs, tempDir, util} from '../../lib/index.js';
 import {isWindows} from '../../lib/system.js';
 import * as zip from '../../lib/zip.js';
 import {type BuildEntry, buildZip} from '../zip-builder.js';
@@ -1139,6 +1139,18 @@ describe('#zip', function () {
       return entries;
     }
 
+    async function writtenZip(name: string, srcDir = src): Promise<string> {
+      const zipPath = path.resolve(tmpRoot, `${name}.zip`);
+      await fs.writeFile(zipPath, await zip.toInMemoryZip(srcDir));
+      return zipPath;
+    }
+
+    async function roundTrip(name: string, linkRel: string, srcDir = src): Promise<string> {
+      const outDir = path.resolve(tmpRoot, `${name}-out`);
+      await zip.extractAllTo(await writtenZip(name, srcDir), outDir);
+      return path.resolve(outDir, linkRel);
+    }
+
     beforeEach(async function () {
       src = path.resolve(tmpRoot, 'src');
       await fs.mkdirp(path.resolve(src, 'a', 'b'));
@@ -1203,6 +1215,187 @@ describe('#zip', function () {
       assert.strictEqual(await fs.readlink(path.resolve(tmpRoot, 'out', 'a', 'link')), 'b/c.txt');
     });
 
+    it('should store an absolute symlink relative to the link', {skip: isWindows()}, async function () {
+      await fs.symlink(path.resolve(src, 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'abs-link'));
+      assert.strictEqual(await fs.readlink(await roundTrip('abs-link', 'a/abs-link')), 'b/c.txt');
+    });
+
+    it(
+      'should store a dangling absolute symlink inside the tree relative to the link',
+      {skip: isWindows()},
+      async function () {
+        await fs.symlink(path.resolve(src, 'a', 'missing', 'd.txt'), path.resolve(src, 'a', 'dangling'));
+        assert.strictEqual(await fs.readlink(await roundTrip('dangling', 'a/dangling')), 'missing/d.txt');
+      },
+    );
+
+    it('should keep a relative symlink that steps through another link', {skip: isWindows()}, async function () {
+      await fs.mkdirp(path.resolve(src, 'real', 'nested'));
+      await fs.mkdirp(path.resolve(src, 'other'));
+      await fs.writeFile(path.resolve(src, 'real', 'target.txt'), 'through-link');
+      await fs.writeFile(path.resolve(src, 'other', 'target.txt'), 'lexical');
+      await fs.symlink('../real/nested', path.resolve(src, 'other', 'via'));
+      await fs.symlink('via/../target.txt', path.resolve(src, 'other', 'link'));
+      const extracted = await roundTrip('rel-link', 'other/link');
+      assert.strictEqual(await fs.readlink(extracted), 'via/../target.txt');
+      assert.strictEqual(await fs.readFile(extracted, 'utf8'), 'through-link');
+    });
+
+    it('should keep an absolute symlink that steps through another link', {skip: isWindows()}, async function () {
+      await fs.mkdirp(path.resolve(src, 'real', 'nested'));
+      await fs.mkdirp(path.resolve(src, 'other'));
+      await fs.writeFile(path.resolve(src, 'real', 'target.txt'), 'through-link');
+      await fs.writeFile(path.resolve(src, 'other', 'target.txt'), 'lexical');
+      await fs.symlink('../real/nested', path.resolve(src, 'other', 'via'));
+      await fs.symlink(`${path.resolve(src, 'other')}/via/../target.txt`, path.resolve(src, 'other', 'abs-via'));
+      const extracted = await roundTrip('abs-via', 'other/abs-via');
+      assert.strictEqual(await fs.readlink(extracted), 'via/../target.txt');
+      assert.strictEqual(await fs.readFile(extracted, 'utf8'), 'through-link');
+    });
+
+    it(
+      'should keep an absolute symlink that climbs out through a shorter link',
+      {skip: isWindows()},
+      async function () {
+        await fs.mkdirp(path.resolve(src, 'a', 'b', 'c'));
+        await fs.mkdirp(path.resolve(src, 'd'));
+        await fs.symlink(path.resolve(src, 'd'), path.resolve(src, 'a', 'b', 'c', 'deep'));
+        const target = [path.resolve(src, 'a', 'b', 'c'), 'deep', '..', '..', '..', 'x.txt'].join(path.sep);
+        await fs.symlink(target, path.resolve(src, 'a', 'b', 'c', 'climb'));
+        await assert.rejects(
+          zip.extractAllTo(await writtenZip('climb'), path.resolve(tmpRoot, 'climb-out')),
+          (err: unknown) => {
+            assert.ok(err instanceof Error);
+            assert.ok(err.message.includes(`Out of bound symlink target "${target}"`));
+            return true;
+          },
+        );
+      },
+    );
+
+    it('should keep an absolute symlink that steps out through another link', {skip: isWindows()}, async function () {
+      await fs.mkdirp(path.resolve(src, 'real', 'nested'));
+      await fs.mkdirp(path.resolve(src, 'other'));
+      await fs.symlink('../real/nested', path.resolve(src, 'other', 'via'));
+      const outside = path.resolve(tmpRoot, 'outside.txt');
+      await fs.writeFile(outside, 'out');
+      const target = [path.resolve(src, 'other'), 'via', '..', '..', '..', 'outside.txt'].join(path.sep);
+      await fs.symlink(target, path.resolve(src, 'other', 'abs-escape'));
+      await assert.rejects(
+        zip.extractAllTo(await writtenZip('abs-escape'), path.resolve(tmpRoot, 'abs-escape-out')),
+        (err: unknown) => {
+          assert.ok(err instanceof Error);
+          assert.ok(err.message.includes(`Out of bound symlink target "${target}"`));
+          return true;
+        },
+      );
+    });
+
+    it('should apply a parent segment that appears before the source', {skip: isWindows()}, async function () {
+      const parent = path.dirname(src);
+      const target = [
+        path.dirname(parent),
+        path.basename(parent),
+        '..',
+        path.basename(parent),
+        path.basename(src),
+        'a',
+        'b',
+        'c.txt',
+      ].join(path.sep);
+      await fs.symlink(target, path.resolve(src, 'a', 'up-link'));
+      assert.strictEqual(await fs.readlink(await roundTrip('up-link', 'a/up-link')), 'b/c.txt');
+    });
+
+    it('should keep an absolute symlink that steps out of the source', {skip: isWindows()}, async function () {
+      const outside = path.resolve(tmpRoot, 'outside.txt');
+      await fs.writeFile(outside, 'out');
+      const target = [path.dirname(src), path.basename(src), '..', 'outside.txt'].join(path.sep);
+      await fs.symlink(target, path.resolve(src, 'step-out'));
+      await assert.rejects(
+        zip.extractAllTo(await writtenZip('step-out'), path.resolve(tmpRoot, 'step-out-dir')),
+        (err: unknown) => {
+          assert.ok(err instanceof Error);
+          assert.ok(err.message.includes(`Out of bound symlink target "${target}"`));
+          return true;
+        },
+      );
+    });
+
+    it('should apply a parent segment that leaves the source and comes back', {skip: isWindows()}, async function () {
+      const target = [src, '..', path.basename(src), 'a', 'b', 'c.txt'].join(path.sep);
+      await fs.symlink(target, path.resolve(src, 'a', 'reenter'));
+      assert.strictEqual(await fs.readlink(await roundTrip('reenter', 'a/reenter')), 'b/c.txt');
+    });
+
+    it('should follow an alias chain into the source', {skip: isWindows()}, async function () {
+      const aliases = path.resolve(tmpRoot, 'aliases');
+      await fs.mkdir(aliases);
+      await fs.symlink(src, path.resolve(aliases, 'src'));
+      await fs.symlink(aliases, path.resolve(tmpRoot, 'alias'));
+      await fs.symlink(path.resolve(tmpRoot, 'alias', 'src', 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'chain-link'));
+      assert.strictEqual(await fs.readlink(await roundTrip('chain', 'a/chain-link')), 'b/c.txt');
+    });
+
+    it('should keep a trailing dot on an absolute symlink to a file', {skip: isWindows()}, async function () {
+      const target = `${path.resolve(src, 'a', 'b', 'c.txt')}${path.sep}.`;
+      await fs.symlink(target, path.resolve(src, 'a', 'dot-link'));
+      const extracted = await roundTrip('dot', 'a/dot-link');
+      assert.strictEqual(await fs.readlink(extracted), 'b/c.txt/.');
+      await assert.rejects(fs.readFile(extracted), {code: 'ENOTDIR'});
+    });
+
+    it('should keep an absolute symlink that points outside the tree', {skip: isWindows()}, async function () {
+      await fs.symlink('/etc/passwd', path.resolve(src, 'escape'));
+      await assert.rejects(
+        zip.extractAllTo(await writtenZip('escape'), path.resolve(tmpRoot, 'escape-out')),
+        /Out of bound symlink target "\/etc\/passwd"/,
+      );
+    });
+
+    it(
+      'should store an absolute symlink written through another path to the source',
+      {skip: isWindows()},
+      async function () {
+        const alias = path.resolve(tmpRoot, 'alias');
+        await fs.symlink(src, alias);
+        await fs.symlink(path.join(alias, 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'alias-link'));
+        assert.strictEqual(await fs.readlink(await roundTrip('alias-link', 'a/alias-link')), 'b/c.txt');
+      },
+    );
+
+    it(
+      'should store an absolute symlink when the source path is itself a link',
+      {skip: isWindows()},
+      async function () {
+        const alias = path.resolve(tmpRoot, 'src-alias');
+        await fs.symlink(src, alias);
+        await fs.symlink(path.join(alias, 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'alias-link'));
+        assert.strictEqual(await fs.readlink(await roundTrip('src-alias', 'a/alias-link', alias)), 'b/c.txt');
+      },
+    );
+
+    it('should keep a trailing slash on an absolute directory link', {skip: isWindows()}, async function () {
+      await fs.symlink(`${path.resolve(src, 'empty')}/`, path.resolve(src, 'dir-link'));
+      assert.strictEqual(await fs.readlink(await roundTrip('dir-link', 'dir-link')), 'empty/');
+    });
+
+    it('should keep the absolute target of a symlink stored on its own', {skip: isWindows()}, async function () {
+      const target = path.resolve(src, 'a', 'b', 'c.txt');
+      const lone = path.resolve(tmpRoot, 'lone');
+      await fs.symlink(target, lone);
+      await assert.rejects(
+        zip.extractAllTo(await writtenZip('lone', lone), path.resolve(tmpRoot, 'lone-out')),
+        new RegExp(`Out of bound symlink target "${util.escapeRegExp(target)}"`),
+      );
+    });
+
+    it('should archive an absolute symlink whose target cannot be looked up', {skip: isWindows()}, async function () {
+      await fs.writeFile(path.resolve(tmpRoot, 'plain.txt'), 'p');
+      await fs.symlink(path.resolve(tmpRoot, 'plain.txt', 'x'), path.resolve(src, 'through-file'));
+      assert.strictEqual((await listEntries(await writtenZip('through-file')))['through-file'] & 0o170000, 0o120000);
+    });
+
     it('toArchive should match folder entries with folder globs and skip the destination archive', async function () {
       const dstPath = path.resolve(src, 'self.zip');
       await zip.toArchive(dstPath, {cwd: src, ignore: ['**/b', 'empty']});
@@ -1212,9 +1405,7 @@ describe('#zip', function () {
     it('should follow a symlinked source folder', {skip: isWindows()}, async function () {
       const link = path.resolve(tmpRoot, 'src-link');
       await fs.symlink(src, link);
-      const dstPath = path.resolve(tmpRoot, 'linked.zip');
-      await fs.writeFile(dstPath, await zip.toInMemoryZip(link));
-      assert.ok('a/b/c.txt' in (await listEntries(dstPath)));
+      assert.ok('a/b/c.txt' in (await listEntries(await writtenZip('linked', link))));
     });
 
     it('should archive files dated before the Unix epoch', async function () {

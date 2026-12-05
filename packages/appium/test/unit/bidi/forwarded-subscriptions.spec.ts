@@ -28,18 +28,25 @@ class ForwardedDriver extends BaseDriver<any> {
   failLocalUnsubscribe = false;
   /** Reject the local `session.subscribe` while set */
   failLocalSubscribe = false;
+  /** Delay the local `session.unsubscribe` until settled; a rejection fails it */
+  holdLocalUnsubscribe: Promise<void> | null = null;
+  /** The number of the calls of the local `session.subscribe` so far, and the first one that fails */
+  localSubscribes = 0;
+  failLocalSubscribeFrom = Infinity;
 
   constructor(private readonly url: string) {
     super();
   }
   override async bidiSubscribe(...args: Parameters<BaseDriver<any>['bidiSubscribe']>) {
+    const call = ++this.localSubscribes;
     await this.holdLocalSubscribe;
-    if (this.failLocalSubscribe) {
+    if (this.failLocalSubscribe || call >= this.failLocalSubscribeFrom) {
       throw new Error('try later');
     }
     return await super.bidiSubscribe(...args);
   }
   override async bidiUnsubscribe(...args: Parameters<BaseDriver<any>['bidiUnsubscribe']>) {
+    await this.holdLocalUnsubscribe;
     if (this.failLocalUnsubscribe) {
       throw new Error('try later');
     }
@@ -949,6 +956,54 @@ describe('forwarded connections', function () {
       assert.deepEqual(Object.keys(driver.bidiEventSubs), [PLUGIN_EVENT]);
     });
 
+    it('should keep the other events of a subscription if the driver has no slot for the replacement', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts: ['x', 'y']});
+      for (let i = 1; i < MAX_SUBSCRIPTIONS; i++) {
+        assert.equal((await client.subscribe([CLOCK])).type, 'success');
+      }
+      const response = await client.request('session.unsubscribe', {events: [CLOCK], contexts: ['x']});
+      driver.eventEmitter.emit('bidiEvent', {method: PLUGIN_EVENT, context: 'x', params: {}});
+
+      assert.equal(response.type, 'success');
+      assert.equal((await until(() => client.events[0])).method, PLUGIN_EVENT);
+    });
+
+    it('should not take back the retry state if a queued subscription restores the event', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK, NETWORK]);
+      let fail!: () => void;
+      driver.holdLocalUnsubscribe = new Promise<void>((_, reject) => (fail = () => reject(new Error('try later'))));
+      client.sendRaw(JSON.stringify({id: 90, method: 'session.unsubscribe', params: {events: [CLOCK, NETWORK]}}));
+      await until(() => upstream.subscriptions.size === 0);
+      client.sendRaw(JSON.stringify({id: 91, method: 'session.subscribe', params: {events: [CLOCK, NETWORK]}}));
+      await settle();
+      fail();
+      await until(() => client.messages.find((m) => m.id === 91));
+      driver.holdLocalUnsubscribe = null;
+      assert.equal(client.messages.find((m) => m.id === 90)?.type, 'error');
+
+      assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should resend only the upstream events that have been subscribed again', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      const cdp = 'goog:cdp.Network.requestWillBeSent';
+      await client.subscribe([CLOCK, NETWORK, cdp]);
+      driver.failLocalUnsubscribe = true;
+      assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK, cdp]})).type, 'error');
+      driver.failLocalUnsubscribe = false;
+      await client.subscribe([NETWORK]);
+
+      assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK, cdp]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
     it('should keep the local subscriptions if upstream rejects the request', async function () {
       const {emitClock, connect} = await setup();
       const client = await connect();
@@ -1106,6 +1161,26 @@ describe('forwarded connections', function () {
       await until(() => !Object.keys(driver.bidiEventSubs).length);
       client.ws.close();
       await settle();
+      release();
+
+      await settle();
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should remove a replacement that fails after the connection had closed', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK, PLUGIN_EVENT], {contexts: ['x', 'y']});
+      let release!: () => void;
+      driver.holdLocalSubscribe = new Promise<void>((resolve) => (release = resolve));
+      client.sendRaw(
+        JSON.stringify({id: 99, method: 'session.unsubscribe', params: {events: [CLOCK], contexts: ['x']}}),
+      );
+      await until(() => !Object.keys(driver.bidiEventSubs).length);
+      client.ws.close();
+      await settle();
+      // the first group is being made, the others fail
+      driver.failLocalSubscribeFrom = driver.localSubscribes + 1;
       release();
 
       await settle();

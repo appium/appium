@@ -30,7 +30,7 @@ export class Storage {
   }
 
   async list(): Promise<StorageItem[]> {
-    const items = (await this._listFiles()).filter((item) => !item.name.endsWith(TMP_EXT));
+    const items = (await this._listFiles()).filter((item) => !item.name.toLowerCase().endsWith(TMP_EXT));
     if (util.isEmpty(items)) {
       return [];
     }
@@ -69,6 +69,7 @@ export class Storage {
     if (name.toLowerCase().endsWith(TMP_EXT)) {
       return false;
     }
+    validateStorageItemName(name);
     const destinationPath = path.join(this._root, name);
     if (!(await fs.exists(destinationPath))) {
       return false;

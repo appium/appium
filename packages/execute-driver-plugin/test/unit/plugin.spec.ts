@@ -53,6 +53,28 @@ async function runScript(scriptProc: any, timeoutMs: number, serverHost?: string
   }
 }
 
+// no_proxy is deleted first, as Windows treats both names as one variable
+async function withNoProxy(value: string, fn: () => Promise<void>) {
+  const previousNoProxy = process.env.NO_PROXY;
+  const previousLowerNoProxy = process.env.no_proxy;
+  delete process.env.no_proxy;
+  process.env.NO_PROXY = value;
+  try {
+    await fn();
+  } finally {
+    if (previousNoProxy === undefined) {
+      delete process.env.NO_PROXY;
+    } else {
+      process.env.NO_PROXY = previousNoProxy;
+    }
+    if (previousLowerNoProxy === undefined) {
+      delete process.env.no_proxy;
+    } else {
+      process.env.no_proxy = previousLowerNoProxy;
+    }
+  }
+}
+
 function childThatReturnsOptions() {
   const scriptProc = new EventEmitter() as any;
   scriptProc.connected = false;
@@ -126,11 +148,7 @@ describe('execute driver plugin', function () {
   });
 
   it('should skip TLS checks for any IPv4 loopback address and bypass the proxy', async function () {
-    const previousNoProxy = process.env.NO_PROXY;
-    const previousLowerNoProxy = process.env.no_proxy;
-    process.env.NO_PROXY = 'example.com';
-    delete process.env.no_proxy;
-    try {
+    await withNoProxy('example.com', async () => {
       const child = childThatReturnsOptions();
 
       await runScript(child.scriptProc, 60000, '127.0.0.2', true);
@@ -140,18 +158,7 @@ describe('execute driver plugin', function () {
       const noProxy = child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/);
       assert.ok(noProxy.includes('example.com'));
       assert.ok(noProxy.includes('127.0.0.2'));
-    } finally {
-      if (previousNoProxy === undefined) {
-        delete process.env.NO_PROXY;
-      } else {
-        process.env.NO_PROXY = previousNoProxy;
-      }
-      if (previousLowerNoProxy === undefined) {
-        delete process.env.no_proxy;
-      } else {
-        process.env.no_proxy = previousLowerNoProxy;
-      }
-    }
+    });
   });
 
   it('should skip TLS checks for an IPv6 loopback listener and bypass the proxy', async function () {
@@ -175,6 +182,18 @@ describe('execute driver plugin', function () {
     assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes('localhost'));
   });
 
+  it('should bypass the proxy when NO_PROXY already contains localhost in another case', async function () {
+    await withNoProxy('LOCALHOST', async () => {
+      const child = childThatReturnsOptions();
+
+      await runScript(child.scriptProc, 60000, 'localhost', true);
+
+      assert.equal(child.options().protocol, 'https');
+      assert.equal(child.options().strictSSL, false);
+      assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes('localhost'));
+    });
+  });
+
   it('should skip TLS checks when the TLS server listens on all IPv6 interfaces', async function () {
     const child = childThatReturnsOptions();
 
@@ -195,6 +214,27 @@ describe('execute driver plugin', function () {
     assert.equal(child.options().strictSSL, false);
     const bypass = new URL('https://[::ffff:127.0.0.1]/').hostname;
     assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes(bypass));
+  });
+
+  it('should skip TLS checks for an IPv4-mapped loopback address written in hex', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, '::ffff:7f00:2', true);
+
+    assert.equal(child.options().protocol, 'https');
+    assert.equal(child.options().strictSSL, false);
+    const bypass = new URL('https://[::ffff:7f00:2]/').hostname;
+    assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes(bypass));
+  });
+
+  it('should keep TLS checks for an IPv4-mapped network address', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, '::ffff:c0a8:105', true);
+
+    assert.equal(child.options().protocol, 'https');
+    assert.equal(child.options().strictSSL, undefined);
+    assert.equal(child.scriptProc.forkOptions, undefined);
   });
 
   it('should use http when the server listener is not TLS', async function () {

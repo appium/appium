@@ -199,6 +199,12 @@ function bareHostname(hostname: string): string {
   return hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
 }
 
+// Node writes ::ffff:127.0.0.2 as ::ffff:7f00:2. The first group holds the first two octets of the IPv4 address.
+function isMappedLoopback(host: string): boolean {
+  const mapped = /^::ffff:([0-9a-f]{1,4}):[0-9a-f]{1,4}$/.exec(host);
+  return Boolean(mapped && Number.parseInt(mapped[1], 16) >> 8 === 127);
+}
+
 // Loopback includes 127.0.0.0/8. 0.0.0.0 and :: are the wildcard listen addresses.
 function isLocalServerHost(serverHost: string): boolean {
   const host = serverHost.toLowerCase();
@@ -208,16 +214,13 @@ function isLocalServerHost(serverHost: string): boolean {
   if (isIP(host) === 4) {
     return host.split('.')[0] === '127';
   }
-  const mapped = /^::ffff:(127\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(host);
-  if (mapped && isIP(mapped[1]) === 4) {
-    return true;
-  }
   const normalized = requestHostname(host);
-  const bare = normalized ? bareHostname(normalized) : '';
-  return bare === '::1' || bare === '::';
+  const bare = normalized ? bareHostname(normalized) : host;
+  return bare === '::1' || bare === '::' || isMappedLoopback(bare);
 }
 
 // Webdriver reads NO_PROXY when the child starts, and strictSSL: false also covers the proxy.
+// The match is case-sensitive, so LOCALHOST does not bypass a request to localhost.
 function childEnv(serverHost: string): NodeJS.ProcessEnv {
   const bypass = requestHostname(serverHost) ?? serverHost;
   const seen = new Set<string>();
@@ -230,7 +233,7 @@ function childEnv(serverHost: string): NodeJS.ProcessEnv {
     seen.add(key);
     entries.push(part);
   }
-  if (!seen.has(bypass.toLowerCase())) {
+  if (!entries.includes(bypass)) {
     entries.push(bypass);
   }
   const value = entries.join(',');

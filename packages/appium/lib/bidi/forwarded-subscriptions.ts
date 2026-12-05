@@ -47,7 +47,7 @@ export class ForwardedSubscriptions {
   // browser ids that a failed batch has removed upstream already, by batch, so that it can be sent again
   private readonly removedUpstream = new Map<string, Set<string>>();
   // by-name unsubscriptions that have been done upstream while the local part failed
-  private readonly removedByName = new Set<string>();
+  private readonly removedByName = new Map<string, string[]>();
   private closed = false;
 
   constructor(
@@ -72,7 +72,12 @@ export class ForwardedSubscriptions {
     }
     if (command.kind === 'subscribe') {
       // a new subscription may bring back what a failed unsubscription has removed upstream
-      this.removedByName.clear();
+      const module = (name: string) => name.split('.')[0];
+      for (const [request, events] of this.removedByName) {
+        if (events.some((e) => command.params.events.some((n) => n === e || n === module(e) || e === module(n)))) {
+          this.removedByName.delete(request);
+        }
+      }
     }
     const declared = declaredEvents(this.eventSources());
     const split = (names: string[], localRoutes: EventRoute[] = ['local', 'both']) => ({
@@ -301,7 +306,7 @@ export class ForwardedSubscriptions {
       }
     }
     if (failure && remote.length) {
-      this.removedByName.add(request);
+      this.removedByName.set(request, remote);
     } else {
       this.removedByName.delete(request);
     }

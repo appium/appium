@@ -935,6 +935,20 @@ describe('forwarded connections', function () {
       assert.equal(upstream.subscriptions.size, 0);
     });
 
+    it('should not send the upstream part again after a subscription to other events', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK, NETWORK]);
+      driver.failLocalUnsubscribe = true;
+      assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK]})).type, 'error');
+      driver.failLocalUnsubscribe = false;
+      await client.subscribe([PLUGIN_EVENT]);
+
+      assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(Object.keys(driver.bidiEventSubs), [PLUGIN_EVENT]);
+    });
+
     it('should keep the local subscriptions if upstream rejects the request', async function () {
       const {emitClock, connect} = await setup();
       const client = await connect();

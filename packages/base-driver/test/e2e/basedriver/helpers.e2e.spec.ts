@@ -73,6 +73,52 @@ describe('app download and configuration', function () {
 
         before(function () {
           const httpServer = http.createServer(function (req, res) {
+            if (req.url?.startsWith('/auth-check/')) {
+              const receivedAuth = req.headers.authorization ?? '';
+              if (!receivedAuth) {
+                res.writeHead(401);
+                res.end('missing authorization');
+                return;
+              }
+              if (
+                req.url.includes('expect-password-only') &&
+                receivedAuth !== `Basic ${Buffer.from(':secret-token').toString('base64')}`
+              ) {
+                res.writeHead(403);
+                res.end(`unexpected auth: ${receivedAuth}`);
+                return;
+              }
+              if (
+                req.url.includes('expect-percent-password') &&
+                receivedAuth !== `Basic ${Buffer.from('user:p%ss').toString('base64')}`
+              ) {
+                res.writeHead(403);
+                res.end(`unexpected auth: ${receivedAuth}`);
+                return;
+              }
+              fs.readFile(getFixture('FakeAndroidApp.apk'))
+                .then((data) => {
+                  res.writeHead(200);
+                  res.end(data);
+                })
+                .catch(() => {
+                  res.writeHead(404);
+                  res.end();
+                });
+              return;
+            }
+            if (req.url?.startsWith('/raw-percent/')) {
+              fs.readFile(getFixture('FakeAndroidApp.apk'))
+                .then((data) => {
+                  res.writeHead(200);
+                  res.end(data);
+                })
+                .catch(() => {
+                  res.writeHead(404);
+                  res.end();
+                });
+              return;
+            }
             if (req.url?.includes('/cut/')) {
               res.writeHead(200, {
                 'Content-Type': 'application/vnd.android.package-archive',
@@ -363,6 +409,30 @@ describe('app download and configuration', function () {
             appUrlRules.configure({maxRedirects: 0});
             await assert.rejects(configureApp(`${serverUrl}/redirect/1/FakeAndroidApp.apk`, '.apk'), /Cannot download/);
           });
+        });
+        it('should download an app whose URL pathname contains an unescaped percent sign', async function () {
+          const newAppPath = await configureApp(`${serverUrl}/raw-percent/app-100%-ready.apk`, '.apk');
+          assert.ok(newAppPath.includes('app-100%-ready.apk'));
+          const contents = await fs.readFile(newAppPath, 'utf8');
+          assert.strictEqual(contents, 'this is not really an apk\n');
+        });
+        it('should send password-only URL credentials when downloading an app', async function () {
+          const newAppPath = await configureApp(
+            `http://:secret-token@${TEST_HOST}:${port}/auth-check/expect-password-only.apk`,
+            '.apk',
+          );
+          assert.ok(newAppPath.includes('.apk'));
+          const contents = await fs.readFile(newAppPath, 'utf8');
+          assert.strictEqual(contents, 'this is not really an apk\n');
+        });
+        it('should handle URL credentials containing an unescaped percent sign', async function () {
+          const newAppPath = await configureApp(
+            `http://user:p%ss@${TEST_HOST}:${port}/auth-check/expect-percent-password.apk`,
+            '.apk',
+          );
+          assert.ok(newAppPath.includes('.apk'));
+          const contents = await fs.readFile(newAppPath, 'utf8');
+          assert.strictEqual(contents, 'this is not really an apk\n');
         });
         it('should treat an unknown mime type as an app', async function () {
           const newAppPath = await configureApp(

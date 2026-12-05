@@ -28,8 +28,6 @@ interface Owned {
   channel?: string;
   // the user contexts that the subscription is scoped to
   userContexts?: string[];
-  // true if the subscription has no upstream part at all
-  localOnly: boolean;
   // ids of the subscriptions in the driver, one per set of contexts (empty: removed)
   driverIds: string[];
   // what the connection is subscribed to: event -> contexts
@@ -168,7 +166,6 @@ export class ForwardedSubscriptions {
       partner: null,
       channel: cmd.channel,
       userContexts: stringsOrUndefined(cmd.params.userContexts),
-      localOnly: !remote.length,
       driverIds: [localId],
       events: new Map(local.map((event) => [event, [...new Set(contexts)]])),
     };
@@ -367,7 +364,7 @@ export class ForwardedSubscriptions {
       return;
     }
     for (const [id, entry] of this.owned) {
-      if (entry.localOnly && !entry.events.size && !entry.driverIds.length) {
+      if (!entry.events.size && !entry.driverIds.length && !entry.partner && !entry.partnerEvents) {
         this.owned.delete(id);
         return;
       }
@@ -463,17 +460,33 @@ export class ForwardedSubscriptions {
     let failure = await this.removePartners(entries.filter((entry) => entry.partner));
     const removed: string[] = [];
     for (const entry of entries.filter((e) => !e.partner && e.partnerEvents)) {
+      const events = entry.partnerEvents as string[];
+      const gone = (err: unknown) => err instanceof BidiUpstreamError && err.code === 'invalid argument';
       try {
-        await this.upstream.execute('session.unsubscribe', {events: entry.partnerEvents}, undefined, entry.channel);
-        removed.push(...(entry.partnerEvents as string[]));
+        await this.upstream.execute('session.unsubscribe', {events}, undefined, entry.channel);
+        removed.push(...events);
         entry.partnerEvents = undefined;
+        continue;
       } catch (err) {
-        if (err instanceof BidiUpstreamError && err.code === 'invalid argument') {
-          entry.partnerEvents = undefined;
-        } else {
+        if (!gone(err)) {
           failure ??= err;
+          continue;
         }
       }
+      // one absent event fails the whole request, so they go one by one
+      const kept: string[] = [];
+      for (const event of events) {
+        try {
+          await this.upstream.execute('session.unsubscribe', {events: [event]}, undefined, entry.channel);
+          removed.push(event);
+        } catch (err) {
+          if (!gone(err)) {
+            kept.push(event);
+            failure ??= err;
+          }
+        }
+      }
+      entry.partnerEvents = kept.length ? kept : undefined;
     }
     // without ids the server removes the events from all the subscriptions, so the others get them back
     for (const other of this.owned.values()) {

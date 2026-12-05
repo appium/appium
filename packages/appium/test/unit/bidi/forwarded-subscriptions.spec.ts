@@ -618,6 +618,32 @@ describe('forwarded connections', function () {
       assert.equal(upstream.subscriptions.size, 0);
     });
 
+    it('should remove the other events of an upstream part without an id if one is gone already', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const id = subscriptionIdOf(await client.subscribe([CLOCK, NETWORK, 'goog:cdp.Network.requestWillBeSent']));
+      await client.request('session.unsubscribe', {events: [NETWORK]});
+      assert.equal(upstream.subscriptions.size, 1);
+
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [id]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should not accumulate the emptied subscriptions that have an upstream part without an id', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const first = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      await client.request('session.unsubscribe', {events: ['log.entryAdded']});
+      for (let i = 0; i < MAX_SUBSCRIPTIONS; i++) {
+        await client.subscribe(['log.entryAdded']);
+        await client.request('session.unsubscribe', {events: ['log.entryAdded']});
+      }
+
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [first]})).type, 'error');
+    });
+
     it('should remove the upstream partner of a local subscription that has expired', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

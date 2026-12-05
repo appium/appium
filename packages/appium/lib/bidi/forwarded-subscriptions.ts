@@ -25,6 +25,8 @@ interface Owned {
   partnerEvents?: string[];
   // what else the upstream part was subscribed with (contexts, userContexts)
   partnerScope?: StringRecord;
+  // events of a subscribed module that were removed one by one, which the server then refuses to remove as a module
+  partnerExcluded?: string[];
   channel?: string;
   // the user contexts that the subscription is scoped to
   userContexts?: string[];
@@ -48,6 +50,8 @@ export class ForwardedSubscriptions {
   private tail: Promise<void> = Promise.resolve();
   // subscriptions whose rollback has failed; they are removed again when the connection closes
   private readonly orphans: Owned[] = [];
+  // forwarded subscriptions that the server gave no id; they are not owned, but removals by name affect them
+  private readonly raw: Owned[] = [];
   // browser ids that a failed batch has removed upstream already, by batch, so that it can be sent again
   private readonly removedUpstream = new Map<string, Set<string>>();
   // by-name unsubscriptions that have been done upstream while the local part failed: request -> events
@@ -122,6 +126,37 @@ export class ForwardedSubscriptions {
     return [...this.owned.values()].some(({events}) => names.some((n) => events.get(n)?.length));
   }
 
+  /**
+   * @returns What to do with the result of a command that is forwarded as it is, if it matters here
+   */
+  observe(data: Buffer): ((result: {subscription?: string} | undefined) => void) | undefined {
+    const command = this.parse(data);
+    if (command?.kind === 'subscribe') {
+      return (result) => {
+        if (typeof result?.subscription === 'string') {
+          return;
+        }
+        const {events, ...scope} = command.params;
+        this.raw.push({
+          partner: null,
+          partnerEvents: events,
+          partnerScope: scope,
+          channel: command.channel,
+          driverIds: [],
+          events: new Map(),
+        });
+        if (this.raw.length > MAX_SUBSCRIPTIONS) {
+          this.raw.shift();
+        }
+      };
+    }
+    if (command?.kind === 'unsubscribe' && command.params.events) {
+      const {events, contexts} = command.params;
+      return () => this.dropPartnerEvents(events, command.channel, contexts);
+    }
+    return undefined;
+  }
+
   /** Remove the local subscriptions that this connection has made, one by one */
   async dispose(): Promise<void> {
     this.closed = true;
@@ -130,6 +165,7 @@ export class ForwardedSubscriptions {
     }
     this.owned.clear();
     this.orphans.length = 0;
+    this.raw.length = 0;
   }
 
   private serialized(task: () => Promise<void>): () => Promise<void> {
@@ -334,17 +370,29 @@ export class ForwardedSubscriptions {
 
   // the upstream parts that have no id lose the events that were removed by name
   private dropPartnerEvents(names: string[], channel: string | undefined, contexts?: string[]): void {
-    for (const entry of this.owned.values()) {
+    for (const entry of this.upstreamParts()) {
       if (entry.channel !== channel || !entry.partnerEvents) {
         continue;
       }
-      const scope = (entry.partnerScope?.contexts as string[] | undefined) ?? [''];
-      if (contexts && !scope.every((context) => contexts.includes(context))) {
+      if (contexts && !scopeOf(entry).every((context) => contexts.includes(context))) {
         continue;
       }
-      const left = entry.partnerEvents.filter((e) => !names.some((name) => name === e || name === e.split('.')[0]));
+      const events = entry.partnerEvents;
+      const left = events.filter((e) => !names.some((name) => name === e || name === e.split('.')[0]));
+      const excluded = (entry.partnerExcluded ?? []).filter((e) => !names.includes(e.split('.')[0]));
+      for (const name of names) {
+        if (name.includes('.') && events.includes(name.split('.')[0]) && !excluded.includes(name)) {
+          excluded.push(name);
+        }
+      }
       entry.partnerEvents = left.length ? left : undefined;
+      entry.partnerExcluded = left.length && excluded.length ? excluded : undefined;
     }
+    this.raw.splice(0, this.raw.length, ...this.raw.filter((entry) => entry.partnerEvents));
+  }
+
+  private upstreamParts(): Owned[] {
+    return [...this.owned.values(), ...this.raw];
   }
 
   // the events may be back upstream, so what a failed unsubscription has removed there is not gone any more
@@ -458,13 +506,24 @@ export class ForwardedSubscriptions {
    */
   private async removeUpstream(entries: Owned[]): Promise<unknown> {
     let failure = await this.removePartners(entries.filter((entry) => entry.partner));
-    const removed: string[] = [];
+    const removed: {names: string[]; contexts: string[]}[] = [];
     for (const entry of entries.filter((e) => !e.partner && e.partnerEvents)) {
       const events = entry.partnerEvents as string[];
+      const scope = entry.partnerScope?.contexts ? {contexts: entry.partnerScope.contexts} : {};
       const gone = (err: unknown) => err instanceof BidiUpstreamError && err.code === 'invalid argument';
       try {
-        await this.upstream.execute('session.unsubscribe', {events}, undefined, entry.channel);
-        removed.push(...events);
+        // the server refuses to remove a module that lacks some of its events
+        if (entry.partnerExcluded?.length) {
+          await this.upstream.execute(
+            'session.subscribe',
+            {...entry.partnerScope, events: entry.partnerExcluded},
+            undefined,
+            entry.channel,
+          );
+          entry.partnerExcluded = undefined;
+        }
+        await this.upstream.execute('session.unsubscribe', {events, ...scope}, undefined, entry.channel);
+        removed.push({names: events, contexts: scopeOf(entry)});
         entry.partnerEvents = undefined;
         continue;
       } catch (err) {
@@ -477,8 +536,8 @@ export class ForwardedSubscriptions {
       const kept: string[] = [];
       for (const event of events) {
         try {
-          await this.upstream.execute('session.unsubscribe', {events: [event]}, undefined, entry.channel);
-          removed.push(event);
+          await this.upstream.execute('session.unsubscribe', {events: [event], ...scope}, undefined, entry.channel);
+          removed.push({names: [event], contexts: scopeOf(entry)});
         } catch (err) {
           if (!gone(err)) {
             kept.push(event);
@@ -489,8 +548,13 @@ export class ForwardedSubscriptions {
       entry.partnerEvents = kept.length ? kept : undefined;
     }
     // without ids the server removes the events from all the subscriptions, so the others get them back
-    for (const other of this.owned.values()) {
-      const events = other.partnerEvents?.filter((e) => removed.some((name) => overlap(name, e)));
+    for (const other of this.upstreamParts()) {
+      const events = other.partnerEvents?.filter((e) =>
+        removed.some(
+          ({names, contexts}) =>
+            names.some((name) => overlap(name, e)) && contexts.some((c) => scopeOf(other).includes(c)),
+        ),
+      );
       if (!events?.length || entries.includes(other)) {
         continue;
       }
@@ -578,6 +642,12 @@ function invalidArgument(id: number, message: string): ErrorBiDiCommandResponse 
 
 function unknownError(id: number, message: string): ErrorBiDiCommandResponse {
   return {id, type: 'error', error: 'unknown error', message} as ErrorBiDiCommandResponse;
+}
+
+// the contexts that an upstream part is subscribed in ('': all of them)
+function scopeOf(entry: Owned): string[] {
+  const contexts = entry.partnerScope?.contexts;
+  return Array.isArray(contexts) && contexts.length ? (contexts as string[]) : [''];
 }
 
 // whether two event or module names cover a common event

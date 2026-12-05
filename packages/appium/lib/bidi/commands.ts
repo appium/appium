@@ -452,7 +452,7 @@ function initBidiSocketHandlers(
         if (handle) {
           await runWithCommandTimeout(bidiHandlerDriver as ExternalDriver, handle);
         } else {
-          await upstream.forward(data);
+          await upstream.forward(data, subscriptions.observe(data));
         }
       } else {
         const res = await this.onBidiMessage(data, bidiHandlerDriver, bidiHandlerPlugins);

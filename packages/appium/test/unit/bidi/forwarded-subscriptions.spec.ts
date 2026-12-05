@@ -16,10 +16,17 @@ const MAX_SUBSCRIPTIONS = 100;
 const CLOCK = 'appium:clock.currentTime';
 const PLUGIN_EVENT = 'appium:fake.pluginThingRetrieved';
 const NETWORK = 'network.beforeRequestSent';
-const UPSTREAM_EVENTS = new Set([NETWORK, 'log.entryAdded', 'goog:cdp.Network.requestWillBeSent']);
+const RESPONSE = 'network.responseCompleted';
+const UPSTREAM_EVENTS = new Set([NETWORK, RESPONSE, 'log.entryAdded', 'goog:cdp.Network.requestWillBeSent']);
+// a subscribed module is stored as its events, as Chromium does
+const MODULE_EVENTS: Record<string, string[]> = {network: [NETWORK, RESPONSE]};
 const UPSTREAM_MODULES = new Set(['network', 'log', 'goog:cdp']);
 
 type Message = Record<string, any>;
+
+function scopeKey(contexts?: string[]): string {
+  return JSON.stringify([...(contexts ?? [])].sort());
+}
 
 class ForwardedDriver extends BaseDriver<any> {
   /** Delay the local `session.subscribe` until resolved */
@@ -84,6 +91,8 @@ class FakeUpstream {
   /** Delay the answers to `session.unsubscribe` until released */
   holdUnsubscribe: Promise<void> | null = null;
   private counter = 0;
+  // the contexts of the subscriptions; a removal by name only finds the ones of its own scope
+  private readonly scopes = new Map<string, string>();
   private sockets = new Set<WebSocket>();
 
   private constructor(readonly server: WebSocketServer) {
@@ -150,21 +159,26 @@ class FakeUpstream {
         return error(`unknown event ${unknown}`);
       }
       const subscription = `upstream-${++this.counter}`;
-      this.subscriptions.set(subscription, events);
+      this.subscriptions.set(
+        subscription,
+        events.flatMap((e: string) => MODULE_EVENTS[e] ?? [e]),
+      );
+      this.scopes.set(subscription, scopeKey(params.contexts));
       socket.send(JSON.stringify({type: 'success', id, result: this.omitSubscriptionId ? {} : {subscription}}));
       this.afterSubscribe.forEach((frame) => socket.send(JSON.stringify(frame)));
     } else if (method === 'session.unsubscribe' && (await this.holdUnsubscribe, this.failUnsubscribe)) {
       socket.send(JSON.stringify({type: 'error', id, error: 'unknown error', message: 'try later'}));
     } else if (method === 'session.unsubscribe' && Array.isArray(params?.events)) {
-      // like Chromium, fail if an event matches no subscription
-      const missing = params.events.find(
-        (e: string) => ![...this.subscriptions.values()].some((events) => events.includes(e)),
-      );
+      // like Chromium, fail if an event matches no subscription of the scope
+      const scope = scopeKey(params.contexts);
+      const scoped = [...this.subscriptions].filter(([id]) => this.scopes.get(id) === scope);
+      const names: string[] = params.events.flatMap((e: string) => MODULE_EVENTS[e] ?? [e]);
+      const missing = names.find((e) => !scoped.some(([, events]) => events.includes(e)));
       if (missing) {
         return error(`no subscription for ${missing}`);
       }
-      for (const [id, events] of this.subscriptions) {
-        const left = events.filter((e) => !params.events.includes(e));
+      for (const [id, events] of scoped) {
+        const left = events.filter((e) => !names.includes(e));
         left.length ? this.subscriptions.set(id, left) : this.subscriptions.delete(id);
       }
       socket.send(JSON.stringify({type: 'success', id, result: {}}));
@@ -628,6 +642,63 @@ describe('forwarded connections', function () {
 
       assert.equal((await client.request('session.unsubscribe', {subscriptions: [id]})).type, 'success');
       assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should remove a module of an upstream part without an id after some of its events were removed', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const id = subscriptionIdOf(await client.subscribe([CLOCK, 'network']));
+      await client.request('session.unsubscribe', {events: [NETWORK]});
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [id]})).type, 'success');
+
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should remove the upstream part without an id in its contexts', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const id = subscriptionIdOf(await client.subscribe([CLOCK, RESPONSE], {contexts: ['tab-1']}));
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [id]})).type, 'success');
+
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should remove the events of an upstream part without an id in its contexts one by one', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const id = subscriptionIdOf(await client.subscribe([CLOCK, NETWORK, RESPONSE], {contexts: ['tab-1']}));
+      await client.request('session.unsubscribe', {events: [NETWORK], contexts: ['tab-1']});
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [id]})).type, 'success');
+
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should keep a browser subscription that the server gave no id when a mixed one is removed', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe([RESPONSE]);
+      const mixed = subscriptionIdOf(await client.subscribe([CLOCK, RESPONSE]));
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [mixed]})).type, 'success');
+      upstream.emit(RESPONSE);
+
+      assert.equal((await until(() => client.events[0])).method, RESPONSE);
+    });
+
+    it('should not restore a browser subscription that the client has removed by name', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe([RESPONSE]);
+      const mixed = subscriptionIdOf(await client.subscribe([CLOCK, RESPONSE]));
+      await client.request('session.unsubscribe', {events: [RESPONSE]});
+      await client.subscribe([CLOCK, RESPONSE]);
+      await client.request('session.unsubscribe', {subscriptions: [mixed]});
+
+      assert.equal(upstream.subscriptions.size, 1);
     });
 
     it('should not accumulate the emptied subscriptions that have an upstream part without an id', async function () {

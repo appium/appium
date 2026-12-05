@@ -3,6 +3,10 @@ import type {BiDiResultData, ExternalDriver} from '@appium/types';
 import {WebSocket} from 'ws';
 
 type SendData = (data: string | Buffer, options?: {binary?: boolean}) => Promise<void>;
+interface ClientCommand {
+  finish: () => void;
+  onSuccess?: (result: BiDiResultData) => void;
+}
 interface InternalCommand {
   resolve: (result: BiDiResultData) => void;
   reject: (err: Error) => void;
@@ -29,7 +33,7 @@ export class BidiUpstreamError extends Error {
  */
 export class BidiUpstreamChannel {
   // in-flight commands of the client, by id; one entry per command, since ids are not necessarily unique
-  private readonly clientCommands = new Map<number, Set<() => void>>();
+  private readonly clientCommands = new Map<number, Set<ClientCommand>>();
   private readonly internal = new Map<number, InternalCommand>();
   private nextInternalId = Number.MAX_SAFE_INTEGER;
 
@@ -48,7 +52,7 @@ export class BidiUpstreamChannel {
         return;
       }
       if (response) {
-        this.releaseClientCommand(response.id);
+        this.releaseClientCommand(response);
       }
       await this.sendToClient(data as Buffer, {binary: isBinary});
     });
@@ -56,8 +60,12 @@ export class BidiUpstreamChannel {
     upstream.on('error', () => this.terminate());
   }
 
-  /** Forward a client frame; the idle timer stays suspended until its response arrives. */
-  async forward(data: Buffer): Promise<void> {
+  /**
+   * Forward a client frame; the idle timer stays suspended until its response arrives.
+   *
+   * @param onSuccess Called with the result of the command before its response reaches the client
+   */
+  async forward(data: Buffer, onSuccess?: (result: BiDiResultData) => void): Promise<void> {
     await runWithCommandTimeout(this.driver, async () => {
       let id: number | undefined;
       try {
@@ -76,7 +84,7 @@ export class BidiUpstreamChannel {
       if (id !== undefined) {
         response = new Promise<void>((resolve) => {
           const pending = this.clientCommands.get(id) ?? new Set();
-          pending.add(resolve);
+          pending.add({finish: resolve, onSuccess});
           this.clientCommands.set(id, pending);
         });
       }
@@ -122,7 +130,7 @@ export class BidiUpstreamChannel {
   releaseClientCommands(): void {
     for (const [id, pending] of this.clientCommands) {
       this.clientCommands.delete(id);
-      for (const finish of pending) {
+      for (const {finish} of pending) {
         finish();
       }
     }
@@ -152,17 +160,24 @@ export class BidiUpstreamChannel {
     }
   }
 
-  private releaseClientCommand(id: number): void {
-    const pending = this.clientCommands.get(id);
-    const finish = pending?.values().next().value;
-    if (!pending || !finish) {
+  private releaseClientCommand(response: CommandResponse): void {
+    const pending = this.clientCommands.get(response.id);
+    const command = pending?.values().next().value;
+    if (!pending || !command) {
       return;
     }
-    pending.delete(finish);
+    pending.delete(command);
     if (!pending.size) {
-      this.clientCommands.delete(id);
+      this.clientCommands.delete(response.id);
     }
-    finish();
+    try {
+      if (response.type === 'success') {
+        command.onSuccess?.(response.result);
+      }
+    } catch {
+      // a failing observer must not break the handling of the upstream frames
+    }
+    command.finish();
   }
 
   private terminate(): void {

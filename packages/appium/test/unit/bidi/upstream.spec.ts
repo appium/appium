@@ -115,6 +115,35 @@ describe('BidiUpstreamChannel', function () {
     );
   });
 
+  describe('forward', function () {
+    it('should report the result of a client command before its response reaches the client', async function () {
+      const {channel, socket, clientFrames, received} = await setup();
+      const seen: unknown[] = [];
+      const forwarded = channel.forward(
+        Buffer.from(JSON.stringify({id: 3, method: 'session.subscribe', params: {events: ['a.b']}})),
+        (result) => seen.push([result, clientFrames.length]),
+      );
+      await received(1);
+      socket.send(JSON.stringify({type: 'success', id: 3, result: {subscription: 'x'}}));
+      await forwarded;
+
+      assert.deepEqual(seen, [[{subscription: 'x'}, 0]]);
+    });
+
+    it('should not report an error response', async function () {
+      const {channel, socket, received} = await setup();
+      const seen: unknown[] = [];
+      const forwarded = channel.forward(Buffer.from(JSON.stringify({id: 3, method: 'a.b', params: {}})), (r) =>
+        seen.push(r),
+      );
+      await received(1);
+      socket.send(JSON.stringify({type: 'error', id: 3, error: 'invalid argument', message: 'no'}));
+      await forwarded;
+
+      assert.deepEqual(seen, []);
+    });
+  });
+
   describe('execute', function () {
     it('should resolve with the result and not forward the response to the client', async function () {
       const {channel, socket, serverFrames, clientFrames, received, flush} = await setup();

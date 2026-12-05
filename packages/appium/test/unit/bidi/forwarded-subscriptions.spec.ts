@@ -32,6 +32,8 @@ class ForwardedDriver extends BaseDriver<any> {
   holdLocalUnsubscribe: Promise<void> | null = null;
   /** The number of the calls of the local `session.subscribe` so far, and the first one that fails */
   localSubscribes = 0;
+  /** The arguments of the calls of the local `session.subscribe` */
+  readonly subscribeArgs: unknown[][] = [];
   failLocalSubscribeFrom = Infinity;
 
   constructor(private readonly url: string) {
@@ -39,6 +41,11 @@ class ForwardedDriver extends BaseDriver<any> {
   }
   override async bidiSubscribe(...args: Parameters<BaseDriver<any>['bidiSubscribe']>) {
     const call = ++this.localSubscribes;
+    this.subscribeArgs.push(args);
+    // the base driver does not support user contexts, which this one only records
+    if (args[2]) {
+      args = [args[0], undefined, undefined];
+    }
     await this.holdLocalSubscribe;
     if (this.failLocalSubscribe || call >= this.failLocalSubscribeFrom) {
       throw new Error('try later');
@@ -70,6 +77,8 @@ class FakeUpstream {
   holdSubscribe: Promise<void> | null = null;
   /** Frames sent right after the success response of `session.subscribe` */
   afterSubscribe: Message[] = [];
+  /** Answer `session.subscribe` without an id, like Chromedriver 133 */
+  omitSubscriptionId = false;
   /** Answer `session.unsubscribe` with a transient error and keep the subscriptions */
   failUnsubscribe = false;
   /** Delay the answers to `session.unsubscribe` until released */
@@ -142,7 +151,7 @@ class FakeUpstream {
       }
       const subscription = `upstream-${++this.counter}`;
       this.subscriptions.set(subscription, events);
-      socket.send(JSON.stringify({type: 'success', id, result: {subscription}}));
+      socket.send(JSON.stringify({type: 'success', id, result: this.omitSubscriptionId ? {} : {subscription}}));
       this.afterSubscribe.forEach((frame) => socket.send(JSON.stringify(frame)));
     } else if (method === 'session.unsubscribe' && (await this.holdUnsubscribe, this.failUnsubscribe)) {
       socket.send(JSON.stringify({type: 'error', id, error: 'unknown error', message: 'try later'}));
@@ -551,6 +560,19 @@ describe('forwarded connections', function () {
       const merged = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
       const remote = subscriptionIdOf(await client.subscribe([NETWORK]));
       const response = await client.request('session.unsubscribe', {subscriptions: [merged, remote]});
+
+      assert.equal(response.type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should remove the upstream part of a merged subscription that the server gave no id', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const id = subscriptionIdOf(await client.subscribe(['log.entryAdded']));
+      assert.equal(upstream.subscriptions.size, 1);
+      const response = await client.request('session.unsubscribe', {subscriptions: [id]});
 
       assert.equal(response.type, 'success');
       assert.equal(upstream.subscriptions.size, 0);
@@ -1002,6 +1024,15 @@ describe('forwarded connections', function () {
       assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK, cdp]})).type, 'success');
       assert.equal(upstream.subscriptions.size, 0);
       assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
+    it('should keep the scope of user contexts when the subscription is renewed', async function () {
+      const {driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK, PLUGIN_EVENT], {userContexts: ['user']});
+      await client.request('session.unsubscribe', {events: [CLOCK]});
+
+      assert.deepEqual(driver.subscribeArgs.at(-1), [[PLUGIN_EVENT], undefined, ['user']]);
     });
 
     it('should keep the local subscriptions if upstream rejects the request', async function () {

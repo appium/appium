@@ -21,7 +21,11 @@ interface Unsubscribe {
 interface Owned {
   // id of the upstream partner (null: there is none, or it has been removed)
   partner: string | null;
+  // the events of the upstream part, if the server has not returned an id for it; it is then removed by name
+  partnerEvents?: string[];
   channel?: string;
+  // the user contexts that the subscription is scoped to
+  userContexts?: string[];
   // true if the subscription has no upstream part at all
   localOnly: boolean;
   // ids of the subscriptions in the driver, one per set of contexts (empty: removed)
@@ -161,6 +165,7 @@ export class ForwardedSubscriptions {
     const owned: Owned = {
       partner: null,
       channel: cmd.channel,
+      userContexts: stringsOrUndefined(cmd.params.userContexts),
       localOnly: !remote.length,
       driverIds: [localId],
       events: new Map(local.map((event) => [event, [...new Set(contexts)]])),
@@ -185,11 +190,16 @@ export class ForwardedSubscriptions {
           replied = this.reply(cmd, localRes);
         },
         cmd.channel,
-      )) as {subscription: string};
+      )) as {subscription?: string} | undefined;
       this.restored(remote);
       // the entry is gone if the connection closed meanwhile; the upstream partner goes with its socket
       if (this.owned.has(localId)) {
-        owned.partner = res.subscription;
+        // older servers (Chromedriver 133) do not return an id
+        if (typeof res?.subscription === 'string') {
+          owned.partner = res.subscription;
+        } else {
+          owned.partnerEvents = remote;
+        }
       }
       this.pruneEmptied();
       await replied;
@@ -211,7 +221,9 @@ export class ForwardedSubscriptions {
     const ids = [...new Set(requested)];
     const local = ids.filter((id) => this.owned.has(id));
     const rest = ids.filter((id) => !this.owned.has(id));
-    const partnered = local.map((id) => this.owned.get(id) as Owned).filter((entry) => entry.partner);
+    const partnered = local
+      .map((id) => this.owned.get(id) as Owned)
+      .filter((entry) => entry.partner || entry.partnerEvents);
     // the state of a failed batch is for the same batch only
     const batch = JSON.stringify([...ids].sort());
     const removed = this.removedUpstream.get(batch) ?? new Set<string>();
@@ -408,7 +420,11 @@ export class ForwardedSubscriptions {
     const res = await this.runLocal({
       id: 0,
       method: 'session.subscribe',
-      params: {events, ...(contexts.includes('') ? {} : {contexts})},
+      params: {
+        events,
+        ...(contexts.includes('') ? {} : {contexts}),
+        ...(entry.userContexts ? {userContexts: entry.userContexts} : {}),
+      },
     });
     if (res.type === 'error') {
       this.log.debug(`Could not renew a subscription: ${res.message}`);
@@ -425,6 +441,23 @@ export class ForwardedSubscriptions {
    * @returns The first failure of another kind, if any
    */
   private async removeUpstream(entries: Owned[]): Promise<unknown> {
+    let failure = await this.removePartners(entries.filter((entry) => entry.partner));
+    for (const entry of entries.filter((e) => !e.partner && e.partnerEvents)) {
+      try {
+        await this.upstream.execute('session.unsubscribe', {events: entry.partnerEvents}, undefined, entry.channel);
+        entry.partnerEvents = undefined;
+      } catch (err) {
+        if (err instanceof BidiUpstreamError && err.code === 'invalid argument') {
+          entry.partnerEvents = undefined;
+        } else {
+          failure ??= err;
+        }
+      }
+    }
+    return failure;
+  }
+
+  private async removePartners(entries: Owned[]): Promise<unknown> {
     if (!entries.length) {
       return undefined;
     }

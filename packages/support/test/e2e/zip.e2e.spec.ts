@@ -1353,6 +1353,20 @@ describe('#zip', function () {
       );
     });
 
+    it('should keep an absolute symlink that points at an outside link', {skip: isWindows()}, async function () {
+      await fs.writeFile(path.resolve(tmpRoot, 'outside.txt'), 'out');
+      await fs.symlink('../outside.txt', path.resolve(src, 'alias'));
+      const target = path.resolve(src, 'alias');
+      await fs.symlink(target, path.resolve(src, 'link'));
+      const stored = path.resolve(tmpRoot, 'outside-link-text');
+      await zip.readEntries(await writtenZip('outside-link'), async ({entry, extractEntryTo}) => {
+        if (entry.fileName === 'link') {
+          await extractEntryTo(stored);
+        }
+      });
+      assert.strictEqual(await fs.readFile(path.resolve(stored, 'link'), 'utf8'), target);
+    });
+
     it(
       'should store an absolute symlink written through another path to the source',
       {skip: isWindows()},
@@ -1372,6 +1386,27 @@ describe('#zip', function () {
         await fs.symlink(src, alias);
         await fs.symlink(path.join(alias, 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'alias-link'));
         assert.strictEqual(await fs.readlink(await roundTrip('src-alias', 'a/alias-link', alias)), 'b/c.txt');
+      },
+    );
+
+    it(
+      'should store an absolute symlink when the source spelling differs in case',
+      {skip: isWindows()},
+      async function (t) {
+        const probe = path.resolve(tmpRoot, 'CaseProbe');
+        await fs.writeFile(probe, 'x');
+        const foldsCase = await fs.exists(path.resolve(tmpRoot, 'caseprobe'));
+        await fs.unlink(probe);
+        if (!foldsCase) {
+          t.skip('Filesystem keeps different case as different names');
+          return;
+        }
+        const folded = path.resolve(tmpRoot, 'CaseSrc');
+        await fs.mkdirp(path.resolve(folded, 'a'));
+        await fs.writeFile(path.resolve(folded, 'a', 'file.txt'), 'f');
+        const target = path.join(path.dirname(folded), 'casesrc', 'a', 'file.txt');
+        await fs.symlink(target, path.resolve(folded, 'a', 'case-link'));
+        assert.strictEqual(await fs.readlink(await roundTrip('case-link', 'a/case-link', folded)), 'file.txt');
       },
     );
 

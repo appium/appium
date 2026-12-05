@@ -51,8 +51,23 @@ function within(child: string, parent: string): boolean {
   return child === parent || child.startsWith(`${parent}${path.sep}`);
 }
 
+// The same directory can be named with another spelling. The stored target uses the real path.
+async function spelledAsRoot(candidate: string, realRoot: string): Promise<string> {
+  if (candidate === realRoot || within(candidate, realRoot)) {
+    return candidate;
+  }
+  try {
+    if ((await realpath(candidate)) === realRoot) {
+      return realRoot;
+    }
+  } catch {
+    // a path that cannot be resolved is not the source
+  }
+  return candidate;
+}
+
 // '..' is applied after a symlink is followed. A deep link to a short directory can leave the source
-// while the text of the path still looks inside.
+// while the text of the path still looks inside. The path a symlink resolves to has to stay inside too.
 async function relativeTargetStaysInside(linkDir: string, realRoot: string, relativeTarget: string): Promise<boolean> {
   if (!within(linkDir, realRoot)) {
     return false;
@@ -63,7 +78,7 @@ async function relativeTargetStaysInside(linkDir: string, realRoot: string, rela
       continue;
     }
     if (part === '..') {
-      const parent = path.dirname(acc);
+      const parent = await spelledAsRoot(path.dirname(acc), realRoot);
       if (!within(parent, realRoot)) {
         return false;
       }
@@ -74,7 +89,7 @@ async function relativeTargetStaysInside(linkDir: string, realRoot: string, rela
     try {
       if ((await lstat(next)).isSymbolicLink()) {
         try {
-          acc = await realpath(next);
+          acc = await spelledAsRoot(await realpath(next), realRoot);
           continue;
         } catch {
           // a dangling link has no real path, so '..' applies to the path text
@@ -85,7 +100,7 @@ async function relativeTargetStaysInside(linkDir: string, realRoot: string, rela
     }
     acc = next;
   }
-  return true;
+  return within(acc, realRoot);
 }
 
 /** Real path where a link target lands inside the source, and the segments still to apply. */
@@ -158,7 +173,7 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<RootLoc
         restAt = i;
         break;
       }
-      acc = path.dirname(acc);
+      acc = await spelledAsRoot(path.dirname(acc), realRoot);
       continue;
     }
     const step = within(acc, realRoot) ? await stepInside(acc, part) : await stepOutside(acc, part);
@@ -169,7 +184,7 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<RootLoc
       restAt = i;
       break;
     }
-    acc = step.next;
+    acc = await spelledAsRoot(step.next, realRoot);
     accIsDir = step.isDir;
   }
   if (!within(acc, realRoot)) {

@@ -46,6 +46,8 @@ export class ForwardedSubscriptions {
   private readonly orphans: Owned[] = [];
   // browser ids that a failed batch has removed upstream already, by batch, so that it can be sent again
   private readonly removedUpstream = new Map<string, Set<string>>();
+  // by-name unsubscriptions that have been done upstream while the local part failed
+  private readonly removedByName = new Set<string>();
   private closed = false;
 
   constructor(
@@ -247,8 +249,21 @@ export class ForwardedSubscriptions {
     if (invalid) {
       return await this.reply(cmd, invalidArgument(cmd.id, invalid));
     }
-    // Only the subscriptions of this connection and channel are touched, the store of the driver is shared.
-    // The local part goes first, so that a failure leaves upstream alone and the request can be sent again;
+    // Upstream goes first, so that a rejected request changes nothing. If the local part fails then, the
+    // upstream part is remembered as done, since the server rejects it the second time.
+    const request = JSON.stringify([
+      cmd.channel,
+      [...local, ...remote].sort(),
+      [...(cmd.params.contexts ?? [])].sort(),
+    ]);
+    try {
+      if (remote.length && !this.removedByName.has(request)) {
+        await this.upstream.execute('session.unsubscribe', {...cmd.params, events: remote}, undefined, cmd.channel);
+      }
+    } catch (err) {
+      return await this.reply(cmd, toErrorResponse(cmd.id, err));
+    }
+    // Only the subscriptions of this connection and channel are touched, the store of the driver is shared;
     // the records change only once the driver does.
     const contexts = cmd.params.contexts ?? [''];
     let failure: string | undefined;
@@ -281,17 +296,12 @@ export class ForwardedSubscriptions {
         entry.events = next;
       }
     }
-    if (failure) {
-      return await this.reply(cmd, unknownError(cmd.id, failure));
+    if (failure && remote.length) {
+      this.removedByName.add(request);
+    } else {
+      this.removedByName.delete(request);
     }
-    try {
-      if (remote.length) {
-        await this.upstream.execute('session.unsubscribe', {...cmd.params, events: remote}, undefined, cmd.channel);
-      }
-    } catch (err) {
-      return await this.reply(cmd, toErrorResponse(cmd.id, err));
-    }
-    await this.reply(cmd, success(cmd.id));
+    await this.reply(cmd, failure ? unknownError(cmd.id, failure) : success(cmd.id));
   }
 
   // the driver evicts its emptied subscriptions when it needs the slot, so does this

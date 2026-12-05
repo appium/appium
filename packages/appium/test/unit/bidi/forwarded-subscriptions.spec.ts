@@ -922,14 +922,25 @@ describe('forwarded connections', function () {
       assert.deepEqual(driver.bidiEventSubs, {});
     });
 
-    it('should leave upstream alone if the local part fails, so that the request can be sent again', async function () {
+    it('should keep the local subscriptions if upstream rejects the request', async function () {
+      const {emitClock, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK]);
+      const response = await client.request('session.unsubscribe', {events: [CLOCK, 'network.notAnEvent']});
+      emitClock();
+
+      assert.equal(response.type, 'error');
+      assert.equal((await until(() => client.events[0])).method, CLOCK);
+    });
+
+    it('should not send the upstream part again if the local part has failed and the request is repeated', async function () {
       const {upstream, driver, connect} = await setup();
       const client = await connect();
       await client.subscribe([CLOCK, NETWORK]);
       driver.failLocalUnsubscribe = true;
       assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK]})).type, 'error');
       driver.failLocalUnsubscribe = false;
-      assert.equal(upstream.subscriptions.size, 1);
+      assert.equal(upstream.subscriptions.size, 0);
 
       assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK]})).type, 'success');
       assert.equal(upstream.subscriptions.size, 0);

@@ -1,5 +1,6 @@
 import type {
   AppiumServer,
+  BidiEventMap,
   BidiModuleMap,
   ExecuteMethodMap,
   ExternalDriver,
@@ -30,6 +31,10 @@ export class FakePlugin extends BasePlugin {
     '/session/:sessionId/fakepluginargs': {
       GET: {command: 'getFakePluginArgs', neverProxy: true},
     },
+  };
+
+  static newBidiEvents: BidiEventMap = {
+    'appium:fake': {pluginThingRetrieved: {}},
   };
 
   static newBidiCommands: BidiModuleMap = {

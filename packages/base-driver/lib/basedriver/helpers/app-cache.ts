@@ -347,9 +347,10 @@ async function queryAppLink(appLink: URL, reqHeaders: RawAxiosRequestHeaders): P
   url.username = '';
   url.password = '';
   const axiosUrl = url.href;
-  const axiosAuth = username
-    ? {username: decodeURIComponent(username), password: decodeURIComponent(password)}
-    : undefined;
+  const axiosAuth =
+    username || password
+      ? {username: safeDecodeURIComponent(username), password: safeDecodeURIComponent(password)}
+      : undefined;
   const requestOpts: AxiosRequestConfig = {
     url: axiosUrl,
     auth: axiosAuth,
@@ -442,7 +443,7 @@ function determineFilename(
   pathname: string,
   supportedAppExtensions: string[],
 ): string {
-  const basename = fs.sanitizeName(path.basename(decodeURIComponent(pathname ?? '')), {
+  const basename = fs.sanitizeName(path.basename(safeDecodeURIComponent(pathname ?? '')), {
     replacement: SANITIZE_REPLACEMENT,
   });
   const extname = path.extname(basename);
@@ -508,6 +509,14 @@ async function isAppIntegrityOk(
   return (await fs.stat(currentPath)).isDirectory()
     ? (await calculateFolderIntegrity(currentPath)) >= (expectedIntegrity?.folder ?? 0)
     : (await calculateFileIntegrity(currentPath)) === expectedIntegrity?.file;
+}
+
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 function toNaturalNumber(defaultValue: number, envVarName?: string): number {

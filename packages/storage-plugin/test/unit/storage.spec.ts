@@ -122,6 +122,33 @@ describe('storage', function () {
     });
   }
 
+  it('should omit uppercase partial files when listing storage items', async function () {
+    await fs.writeFile(path.join(storageRoot!, 'ready.apk'), Buffer.alloc(1));
+    await fs.writeFile(path.join(storageRoot!, 'partial.FILEPART'), Buffer.alloc(1));
+    storage = new Storage(storageRoot!, true, false, log);
+    const files = await storage.list();
+    assert.deepEqual(
+      files.map((item) => item.name),
+      ['ready.apk'],
+    );
+  });
+
+  it('should reject invalid or path-traversal names in delete without removing files outside root', async function () {
+    const parentDir = path.dirname(storageRoot!);
+    const outsideFile = path.join(parentDir, `outside-${Date.now()}.txt`);
+    await fs.writeFile(outsideFile, 'keep');
+    storage = new Storage(storageRoot!, true, false, log);
+    try {
+      for (const badName of ['', '.', '..', `../${path.basename(outsideFile)}`, '.hidden']) {
+        await assert.rejects(storage.delete(badName), StorageArgumentError);
+      }
+      assert.strictEqual(await fs.exists(outsideFile), true);
+      assert.strictEqual(await fs.exists(storageRoot!), true);
+    } finally {
+      await fs.rimraf(outsideFile);
+    }
+  });
+
   describe('validateStorageItemName', function () {
     it('should allow the reserved suffix inside a name', function () {
       assert.doesNotThrow(() => validateStorageItemName('app.filepart.apk'));

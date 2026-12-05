@@ -5,7 +5,13 @@ import {classifyBidiEvent, declaredEvents} from '../../../lib/bidi/event-routing
 
 describe('event-routing', function () {
   describe('classifyBidiEvent', function () {
-    const declared = ['appium:clock.currentTime', 'log.entryAdded', 'myplugin.foo', 'network.customEvent'];
+    const declared = [
+      'appium:clock.currentTime',
+      'log.entryAdded',
+      'myplugin.foo',
+      'network.customEvent',
+      'bluetooth.requestDevicePromptUpdated',
+    ];
     const table: [string, string][] = [
       ['log.entryAdded', 'both'],
       ['log', 'both'],
@@ -17,6 +23,8 @@ describe('event-routing', function () {
       ['myplugin', 'local'],
       ['network.customEvent', 'both'],
       ['network', 'both'],
+      ['bluetooth.requestDevicePromptUpdated', 'both'],
+      ['bluetooth', 'both'],
       ['network.beforeRequestSent', 'upstream'],
       ['browsingContext.load', 'upstream'],
       ['goog:cdp.Network.requestWillBeSent', 'upstream'],

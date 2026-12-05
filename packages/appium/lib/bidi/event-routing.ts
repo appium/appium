@@ -1,15 +1,20 @@
 export type EventRoute = 'local' | 'both' | 'upstream';
 
+// the modules of the W3C specs, with the extensions that browsers support, e.g. Web Bluetooth
 const W3C_MODULES: ReadonlySet<string> = new Set([
   'browser',
+  'bluetooth',
   'browsingContext',
   'emulation',
   'input',
   'log',
   'network',
+  'permissions',
   'script',
   'session',
+  'speculation',
   'storage',
+  'userAgentClientHints',
   'webExtension',
 ]);
 

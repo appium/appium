@@ -832,6 +832,30 @@ describe('forwarded connections', function () {
       assert.equal((await first).type, 'success');
     });
 
+    it('should count a record that is saved and reserved once', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe([NETWORK], {contexts: Array.from({length: MAX_RAW_RECORDS - 2}, (_, i) => `tab-${i}`)});
+      let releaseFirst!: () => void;
+      let releaseSecond!: () => void;
+      const params = {events: [RESPONSE], contexts: ['x']};
+      upstream.holdSubscribe = new Promise<void>((resolve) => (releaseFirst = resolve));
+      const first = client.requestOnChannel('session.subscribe', params, 'a');
+      await until(() => upstream.frames.length > 1);
+      upstream.holdSubscribe = new Promise<void>((resolve) => (releaseSecond = resolve));
+      const second = client.requestOnChannel('session.subscribe', params, 'a');
+      await until(() => upstream.frames.length > 2);
+      releaseFirst();
+      await first;
+      upstream.holdSubscribe = null;
+      const third = await client.requestOnChannel('session.subscribe', {events: [RESPONSE], contexts: ['y']}, 'a');
+      releaseSecond();
+
+      assert.equal(third.type, 'success');
+      assert.equal((await second).type, 'success');
+    });
+
     it('should free the records of the browsing contexts that are gone', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

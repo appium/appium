@@ -433,8 +433,7 @@ export class ForwardedSubscriptions {
   }
 
   private exceeds(keys: string[]): boolean {
-    const fresh = keys.filter((key) => !this.raw.has(key) && !this.reserved.has(key));
-    return this.raw.size + this.reserved.size + fresh.length > MAX_RAW;
+    return new Set([...this.raw.keys(), ...this.reserved.keys(), ...keys]).size > MAX_RAW;
   }
 
   // the records of the browsing contexts that are gone make room for new ones

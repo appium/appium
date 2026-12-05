@@ -52,6 +52,10 @@ export class ForwardedSubscriptions {
   private readonly orphans: Owned[] = [];
   // forwarded subscriptions that the server gave no id; they are not owned, but removals by name affect them
   private readonly raw = new Map<string, Owned>();
+  // the records that subscriptions in flight are going to add, with the number of the subscriptions
+  private readonly reserved = new Map<string, number>();
+  // whether the upstream server returns subscription ids (unknown until it answers a subscription)
+  private serverIds: boolean | undefined;
   // browser ids that a failed batch has removed upstream already, by batch, so that it can be sent again
   private readonly removedUpstream = new Map<string, Set<string>>();
   // by-name unsubscriptions that have been done upstream while the local part failed: request -> events
@@ -90,11 +94,9 @@ export class ForwardedSubscriptions {
       const {local, remote} = split(command.params.events, command.params.userContexts ? ['local'] : undefined);
       if (!local.length) {
         // forwarded as it is, and not waiting for the commands in progress
-        if (this.rawKeys(command).filter((key) => !this.raw.has(key)).length + this.raw.size > MAX_RAW) {
-          return async () => await this.reply(command, invalidArgument(command.id, 'Too many subscriptions'));
-        }
         this.restored(command.params.events);
-        return null;
+        // the records are only needed for a server that gives no ids
+        return this.serverIds ? null : () => this.forwardSubscribe(command, data);
       }
       return this.serialized(() => this.subscribe(command, local, remote));
     }
@@ -132,43 +134,8 @@ export class ForwardedSubscriptions {
   /**
    * @returns What to do with the result of a command that is forwarded as it is, if it matters here
    */
-  observe(data: Buffer): ((result: {subscription?: string} | undefined) => void) | undefined {
+  observe(data: Buffer): (() => void) | undefined {
     const command = this.parse(data);
-    if (command?.kind === 'subscribe') {
-      return (result) => {
-        if (typeof result?.subscription === 'string') {
-          return;
-        }
-        // one record per channel, user contexts and context, so that repeated subscriptions do not pile up
-        const {events} = command.params;
-        const userContexts = stringsOrUndefined(command.params.userContexts);
-        const contexts = rawContexts(command);
-        this.rawKeys(command).forEach((key, i) => {
-          const known = this.raw.get(key);
-          if (known?.partnerEvents) {
-            known.partnerEvents = [...new Set([...known.partnerEvents, ...events])];
-            // subscribing again brings back what was removed from the events and their modules
-            for (const name of known.partnerContexts?.keys() ?? []) {
-              if (events.some((e) => name === e || name.split('.')[0] === e)) {
-                known.partnerContexts?.delete(name);
-              }
-            }
-            return;
-          }
-          this.raw.set(key, {
-            partner: null,
-            partnerEvents: [...new Set(events)],
-            partnerScope: {...(userContexts ? {userContexts} : {}), ...contextsParam([contexts[i]])},
-            channel: command.channel,
-            driverIds: [],
-            events: new Map(),
-          });
-        });
-        while (this.raw.size > MAX_RAW) {
-          this.raw.delete(this.raw.keys().next().value as string);
-        }
-      };
-    }
     if (command?.kind === 'unsubscribe' && command.params.events) {
       const {events, contexts} = command.params;
       return () => this.dropPartnerEvents(events, command.channel, contexts);
@@ -249,6 +216,7 @@ export class ForwardedSubscriptions {
       // the entry is gone if the connection closed meanwhile; the upstream partner goes with its socket
       if (this.owned.has(localId)) {
         // older servers (Chromedriver 133) do not return an id
+        this.serverIds = typeof res?.subscription === 'string';
         if (typeof res?.subscription === 'string') {
           owned.partner = res.subscription;
         } else {
@@ -428,6 +396,90 @@ export class ForwardedSubscriptions {
         this.raw.delete(key);
       }
     }
+  }
+
+  // Forwards a subscription as it is. If the server gives no id, it is remembered, so that the removal of
+  // another subscription can give it its events back; the records of a connection are limited.
+  private async forwardSubscribe(command: Subscribe, data: Buffer): Promise<void> {
+    let keys = this.rawKeys(command);
+    if (this.exceeds(keys)) {
+      await this.reclaimRaw();
+      if (this.exceeds(keys)) {
+        return await this.reply(command, invalidArgument(command.id, 'Too many subscriptions'));
+      }
+    }
+    // the keys are held until the response, so that concurrent subscriptions cannot take the same slots
+    keys = keys.filter((key) => !this.raw.has(key));
+    keys.forEach((key) => this.reserved.set(key, (this.reserved.get(key) ?? 0) + 1));
+    try {
+      await this.upstream.forward(data, (result) => {
+        if (typeof (result as {subscription?: unknown} | undefined)?.subscription === 'string') {
+          this.serverIds = true;
+        } else {
+          this.serverIds = false;
+          this.record(command);
+        }
+      });
+    } finally {
+      for (const key of keys) {
+        const left = (this.reserved.get(key) ?? 1) - 1;
+        if (left) {
+          this.reserved.set(key, left);
+        } else {
+          this.reserved.delete(key);
+        }
+      }
+    }
+  }
+
+  private exceeds(keys: string[]): boolean {
+    const fresh = keys.filter((key) => !this.raw.has(key) && !this.reserved.has(key));
+    return this.raw.size + this.reserved.size + fresh.length > MAX_RAW;
+  }
+
+  // the records of the browsing contexts that are gone make room for new ones
+  private async reclaimRaw(): Promise<void> {
+    let live: Set<string>;
+    try {
+      const {contexts} = (await this.upstream.execute('browsingContext.getTree', {})) as {contexts: TreeNode[]};
+      live = new Set(treeContexts(contexts));
+    } catch {
+      return;
+    }
+    for (const [key, entry] of this.raw) {
+      const [context] = scopeOf(entry);
+      if (context && !live.has(context)) {
+        this.raw.delete(key);
+      }
+    }
+  }
+
+  // one record per channel, user contexts and context, so that repeated subscriptions do not pile up
+  private record(command: Subscribe): void {
+    const {events} = command.params;
+    const userContexts = stringsOrUndefined(command.params.userContexts);
+    const contexts = rawContexts(command);
+    this.rawKeys(command).forEach((key, i) => {
+      const known = this.raw.get(key);
+      if (known?.partnerEvents) {
+        known.partnerEvents = [...new Set([...known.partnerEvents, ...events])];
+        // subscribing again brings back what was removed from the events and their modules
+        for (const name of known.partnerContexts?.keys() ?? []) {
+          if (events.some((e) => name === e || name.split('.')[0] === e)) {
+            known.partnerContexts?.delete(name);
+          }
+        }
+        return;
+      }
+      this.raw.set(key, {
+        partner: null,
+        partnerEvents: [...new Set(events)],
+        partnerScope: {...(userContexts ? {userContexts} : {}), ...contextsParam([contexts[i]])},
+        channel: command.channel,
+        driverIds: [],
+        events: new Map(),
+      });
+    });
   }
 
   private rawKeys(command: Subscribe): string[] {
@@ -768,6 +820,15 @@ function invalidArgument(id: number, message: string): ErrorBiDiCommandResponse 
 
 function unknownError(id: number, message: string): ErrorBiDiCommandResponse {
   return {id, type: 'error', error: 'unknown error', message} as ErrorBiDiCommandResponse;
+}
+
+interface TreeNode {
+  context: string;
+  children?: TreeNode[];
+}
+
+function treeContexts(nodes: TreeNode[]): string[] {
+  return nodes.flatMap((node) => [node.context, ...treeContexts(node.children ?? [])]);
 }
 
 // the limit of the records of the subscriptions that were forwarded untouched

@@ -101,6 +101,8 @@ class FakeUpstream {
   // the contexts that each event of the subscriptions is in; a removal by name only finds the ones of its own
   private readonly contexts = new Map<string, Map<string, string[]>>();
   private readonly closed = new Set<string>();
+  /** The browsing contexts that `browsingContext.getTree` returns (all are top-level) */
+  openContexts: string[] | null = null;
   private sockets = new Set<WebSocket>();
 
   private constructor(readonly server: WebSocketServer) {
@@ -233,6 +235,9 @@ class FakeUpstream {
         this.contexts.delete(s);
       });
       socket.send(JSON.stringify({type: 'success', id, result: {}}));
+    } else if (method === 'browsingContext.getTree' && this.openContexts) {
+      const contexts = this.openContexts.map((context) => ({context, children: []}));
+      socket.send(JSON.stringify({type: 'success', id, result: {contexts}}));
     } else {
       socket.send(JSON.stringify({type: 'success', id, result: {echo: method}}));
     }
@@ -809,6 +814,42 @@ describe('forwarded connections', function () {
       const response = await client.subscribe([NETWORK], {contexts: ['one-more', 'one-more']});
 
       assert.equal(response.type, 'success');
+    });
+
+    it('should not let two subscriptions in flight take the last record', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe([NETWORK], {contexts: Array.from({length: MAX_RAW_RECORDS - 1}, (_, i) => `tab-${i}`)});
+      let release!: () => void;
+      upstream.holdSubscribe = new Promise<void>((resolve) => (release = resolve));
+      const first = client.requestOnChannel('session.subscribe', {events: [RESPONSE], contexts: ['a']}, 'a');
+      await until(() => upstream.frames.length > 1);
+      const second = await client.requestOnChannel('session.subscribe', {events: [RESPONSE], contexts: ['b']}, 'b');
+      release();
+
+      assert.equal(second.type, 'error');
+      assert.equal((await first).type, 'success');
+    });
+
+    it('should free the records of the browsing contexts that are gone', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      upstream.openContexts = ['live'];
+      await client.subscribe([NETWORK], {contexts: Array.from({length: MAX_RAW_RECORDS}, (_, i) => `gone-${i}`)});
+      const response = await client.subscribe([RESPONSE], {contexts: ['live']});
+
+      assert.equal(response.type, 'success');
+    });
+
+    it('should not limit the subscriptions if the server returns subscription ids', async function () {
+      const {connect} = await setup();
+      const client = await connect();
+      await client.subscribe([NETWORK]);
+      const contexts = Array.from({length: MAX_RAW_RECORDS + 1}, (_, i) => `tab-${i}`);
+
+      assert.equal((await client.subscribe([NETWORK], {contexts})).type, 'success');
     });
 
     it('should finish removing an upstream part without an id in the contexts that are left', async function () {

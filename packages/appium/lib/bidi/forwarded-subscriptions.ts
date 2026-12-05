@@ -25,8 +25,8 @@ interface Owned {
   partnerEvents?: string[];
   // what else the upstream part was subscribed with (contexts, userContexts)
   partnerScope?: StringRecord;
-  // events of a subscribed module that were removed one by one, which the server then refuses to remove as a module
-  partnerExcluded?: string[];
+  // the contexts that an event of the part is left in, if fewer than the part has (empty: the event of a module is gone)
+  partnerContexts?: Map<string, string[]>;
   channel?: string;
   // the user contexts that the subscription is scoped to
   userContexts?: string[];
@@ -51,7 +51,7 @@ export class ForwardedSubscriptions {
   // subscriptions whose rollback has failed; they are removed again when the connection closes
   private readonly orphans: Owned[] = [];
   // forwarded subscriptions that the server gave no id; they are not owned, but removals by name affect them
-  private readonly raw: Owned[] = [];
+  private readonly raw = new Map<string, Owned>();
   // browser ids that a failed batch has removed upstream already, by batch, so that it can be sent again
   private readonly removedUpstream = new Map<string, Set<string>>();
   // by-name unsubscriptions that have been done upstream while the local part failed: request -> events
@@ -136,17 +136,28 @@ export class ForwardedSubscriptions {
         if (typeof result?.subscription === 'string') {
           return;
         }
-        const {events, ...scope} = command.params;
-        this.raw.push({
-          partner: null,
-          partnerEvents: events,
-          partnerScope: scope,
-          channel: command.channel,
-          driverIds: [],
-          events: new Map(),
-        });
-        if (this.raw.length > MAX_SUBSCRIPTIONS) {
-          this.raw.shift();
+        // one record per channel, scope and context, so that repeated subscriptions do not pile up
+        const {events, contexts, ...rest} = command.params;
+        const list = Array.isArray(contexts) && contexts.length ? (contexts as string[]) : [''];
+        for (const context of list) {
+          const key = JSON.stringify([command.channel, rest, context]);
+          const known = this.raw.get(key);
+          if (known?.partnerEvents) {
+            known.partnerEvents = [...new Set([...known.partnerEvents, ...events])];
+            events.forEach((e) => known.partnerContexts?.delete(e));
+            continue;
+          }
+          this.raw.set(key, {
+            partner: null,
+            partnerEvents: [...new Set(events)],
+            partnerScope: {...rest, ...contextsParam([context])},
+            channel: command.channel,
+            driverIds: [],
+            events: new Map(),
+          });
+        }
+        while (this.raw.size > MAX_RAW) {
+          this.raw.delete(this.raw.keys().next().value as string);
         }
       };
     }
@@ -165,7 +176,7 @@ export class ForwardedSubscriptions {
     }
     this.owned.clear();
     this.orphans.length = 0;
-    this.raw.length = 0;
+    this.raw.clear();
   }
 
   private serialized(task: () => Promise<void>): () => Promise<void> {
@@ -368,31 +379,51 @@ export class ForwardedSubscriptions {
     }
   }
 
-  // the upstream parts that have no id lose the events that were removed by name
+  // The upstream parts that have no id lose the events that were removed by name, in the contexts of the
+  // removal only; it does not reach the subscriptions of other contexts.
   private dropPartnerEvents(names: string[], channel: string | undefined, contexts?: string[]): void {
+    const removal = contexts?.length ? contexts : [''];
     for (const entry of this.upstreamParts()) {
       if (entry.channel !== channel || !entry.partnerEvents) {
         continue;
       }
-      if (contexts && !scopeOf(entry).every((context) => contexts.includes(context))) {
-        continue;
-      }
       const events = entry.partnerEvents;
-      const left = events.filter((e) => !names.some((name) => name === e || name === e.split('.')[0]));
-      const excluded = (entry.partnerExcluded ?? []).filter((e) => !names.includes(e.split('.')[0]));
+      const overrides = new Map(entry.partnerContexts);
+      const cut = (target: string) => {
+        const current = contextsOf(entry, target, overrides);
+        const left = current.filter((context) => !removal.includes(context));
+        if (left.length < current.length) {
+          overrides.set(target, left);
+        }
+      };
       for (const name of names) {
-        if (name.includes('.') && events.includes(name.split('.')[0]) && !excluded.includes(name)) {
-          excluded.push(name);
+        for (const e of events) {
+          if (name === e || name === e.split('.')[0]) {
+            cut(e);
+          } else if (name.includes('.') && name.split('.')[0] === e) {
+            cut(name);
+          }
+        }
+        [...overrides.keys()].filter((key) => key.split('.')[0] === name).forEach(cut);
+      }
+      const left = events.filter((e) => overrides.get(e)?.length !== 0);
+      for (const key of overrides.keys()) {
+        if (!left.some((e) => e === key || e === key.split('.')[0])) {
+          overrides.delete(key);
         }
       }
       entry.partnerEvents = left.length ? left : undefined;
-      entry.partnerExcluded = left.length && excluded.length ? excluded : undefined;
+      entry.partnerContexts = left.length && overrides.size ? overrides : undefined;
     }
-    this.raw.splice(0, this.raw.length, ...this.raw.filter((entry) => entry.partnerEvents));
+    for (const [key, entry] of this.raw) {
+      if (!entry.partnerEvents) {
+        this.raw.delete(key);
+      }
+    }
   }
 
   private upstreamParts(): Owned[] {
-    return [...this.owned.values(), ...this.raw];
+    return [...this.owned.values(), ...this.raw.values()];
   }
 
   // the events may be back upstream, so what a failed unsubscription has removed there is not gone any more
@@ -508,51 +539,14 @@ export class ForwardedSubscriptions {
     let failure = await this.removePartners(entries.filter((entry) => entry.partner));
     const removed: {names: string[]; contexts: string[]}[] = [];
     for (const entry of entries.filter((e) => !e.partner && e.partnerEvents)) {
-      const events = entry.partnerEvents as string[];
-      const scope = entry.partnerScope?.contexts ? {contexts: entry.partnerScope.contexts} : {};
-      const gone = (err: unknown) => err instanceof BidiUpstreamError && err.code === 'invalid argument';
-      try {
-        // the server refuses to remove a module that lacks some of its events
-        if (entry.partnerExcluded?.length) {
-          await this.upstream.execute(
-            'session.subscribe',
-            {...entry.partnerScope, events: entry.partnerExcluded},
-            undefined,
-            entry.channel,
-          );
-          entry.partnerExcluded = undefined;
-        }
-        await this.upstream.execute('session.unsubscribe', {events, ...scope}, undefined, entry.channel);
-        removed.push({names: events, contexts: scopeOf(entry)});
-        entry.partnerEvents = undefined;
-        continue;
-      } catch (err) {
-        if (!gone(err)) {
-          failure ??= err;
-          continue;
-        }
-      }
-      // one absent event fails the whole request, so they go one by one
-      const kept: string[] = [];
-      for (const event of events) {
-        try {
-          await this.upstream.execute('session.unsubscribe', {events: [event], ...scope}, undefined, entry.channel);
-          removed.push({names: [event], contexts: scopeOf(entry)});
-        } catch (err) {
-          if (!gone(err)) {
-            kept.push(event);
-            failure ??= err;
-          }
-        }
-      }
-      entry.partnerEvents = kept.length ? kept : undefined;
+      failure ??= await this.removePartnerEvents(entry, removed);
     }
     // without ids the server removes the events from all the subscriptions, so the others get them back
     for (const other of this.upstreamParts()) {
       const events = other.partnerEvents?.filter((e) =>
         removed.some(
           ({names, contexts}) =>
-            names.some((name) => overlap(name, e)) && contexts.some((c) => scopeOf(other).includes(c)),
+            names.some((name) => overlap(name, e)) && contexts.some((c) => contextsOf(other, e).includes(c)),
         ),
       );
       if (!events?.length || entries.includes(other)) {
@@ -567,19 +561,117 @@ export class ForwardedSubscriptions {
     return failure;
   }
 
+  // Removes the events by name, in the contexts that each of them is left in.
+  private async removePartnerEvents(entry: Owned, removed: {names: string[]; contexts: string[]}[]): Promise<unknown> {
+    const gone = (err: unknown) => err instanceof BidiUpstreamError && err.code === 'invalid argument';
+    try {
+      await this.completeModules(entry);
+    } catch (err) {
+      return err;
+    }
+    const groups = new Map<string, {events: string[]; contexts: string[]}>();
+    for (const event of entry.partnerEvents as string[]) {
+      const contexts = contextsOf(entry, event);
+      const key = JSON.stringify(contexts);
+      const group = groups.get(key) ?? {events: [], contexts};
+      group.events.push(event);
+      groups.set(key, group);
+    }
+    const kept: string[] = [];
+    let failure: unknown;
+    for (const {events, contexts} of groups.values()) {
+      const remove = (list: string[]) =>
+        this.upstream.execute(
+          'session.unsubscribe',
+          {events: list, ...contextsParam(contexts)},
+          undefined,
+          entry.channel,
+        );
+      try {
+        await remove(events);
+        removed.push({names: events, contexts});
+        continue;
+      } catch (err) {
+        if (!gone(err)) {
+          kept.push(...events);
+          failure ??= err;
+          continue;
+        }
+      }
+      // one absent event fails the whole request, so they go one by one
+      for (const event of events) {
+        try {
+          await remove([event]);
+          removed.push({names: [event], contexts});
+        } catch (err) {
+          if (!gone(err)) {
+            kept.push(event);
+            failure ??= err;
+          }
+        }
+      }
+    }
+    entry.partnerEvents = kept.length ? kept : undefined;
+    entry.partnerContexts = kept.length ? entry.partnerContexts : undefined;
+    return failure;
+  }
+
+  // The server refuses to remove a module that lacks some of its events, so they are subscribed again.
+  private async completeModules(entry: Owned): Promise<void> {
+    for (const [member, contexts] of entry.partnerContexts ?? []) {
+      const module = member.split('.')[0];
+      if (module === member || !entry.partnerEvents?.includes(module)) {
+        continue;
+      }
+      const missing = contextsOf(entry, module).filter((c) => !contexts.includes(c));
+      if (missing.length) {
+        await this.upstream.execute(
+          'session.subscribe',
+          subscribeParams(entry, [member], missing),
+          undefined,
+          entry.channel,
+        );
+      }
+      entry.partnerContexts?.delete(member);
+    }
+  }
+
   // Subscribing a module brings back its events that were removed from the part, so they are removed
   // again, and given back to the other parts that have them.
   private async restoreUpstream(part: Owned, events: string[]): Promise<void> {
-    await this.upstream.execute('session.subscribe', {...part.partnerScope, events}, undefined, part.channel);
-    const scope = part.partnerScope?.contexts ? {contexts: part.partnerScope.contexts} : {};
-    for (const event of (part.partnerExcluded ?? []).filter((e) => events.includes(e.split('.')[0]))) {
-      await this.upstream.execute('session.unsubscribe', {events: [event], ...scope}, undefined, part.channel);
+    const groups = new Map<string, {events: string[]; contexts: string[]}>();
+    for (const event of events) {
+      const contexts = contextsOf(part, event);
+      const group = groups.get(JSON.stringify(contexts)) ?? {events: [], contexts};
+      group.events.push(event);
+      groups.set(JSON.stringify(contexts), group);
+    }
+    for (const group of groups.values()) {
+      await this.upstream.execute(
+        'session.subscribe',
+        subscribeParams(part, group.events, group.contexts),
+        undefined,
+        part.channel,
+      );
+    }
+    for (const [member, contexts] of part.partnerContexts ?? []) {
+      const module = member.split('.')[0];
+      const back = events.includes(module) ? contextsOf(part, module).filter((c) => !contexts.includes(c)) : [];
+      if (module === member || !back.length) {
+        continue;
+      }
+      await this.upstream.execute(
+        'session.unsubscribe',
+        {events: [member], ...contextsParam(back)},
+        undefined,
+        part.channel,
+      );
       for (const holder of this.upstreamParts()) {
-        const has = holder.partnerEvents?.some((e) => overlap(e, event)) && !holder.partnerExcluded?.includes(event);
-        if (holder !== part && has && scopeOf(holder).some((c) => scopeOf(part).includes(c))) {
+        const given = back.filter((c) => contextsOf(holder, member).includes(c));
+        if (holder !== part && holder.partnerEvents?.some((e) => overlap(e, member)) && given.length) {
           await this.upstream.execute(
             'session.subscribe',
-            {...holder.partnerScope, events: [event]},
+            subscribeParams(holder, [member], given),
             undefined,
             holder.channel,
           );
@@ -663,6 +755,24 @@ function invalidArgument(id: number, message: string): ErrorBiDiCommandResponse 
 
 function unknownError(id: number, message: string): ErrorBiDiCommandResponse {
   return {id, type: 'error', error: 'unknown error', message} as ErrorBiDiCommandResponse;
+}
+
+// the limit of the records of the subscriptions that were forwarded untouched
+const MAX_RAW = 1000;
+
+// the contexts that an event of an upstream part is subscribed in
+function contextsOf(entry: Owned, event: string, overrides = entry.partnerContexts): string[] {
+  const module = event.includes('.') ? event.split('.')[0] : undefined;
+  return overrides?.get(event) ?? (module ? overrides?.get(module) : undefined) ?? scopeOf(entry);
+}
+
+function contextsParam(contexts: string[]): {contexts?: string[]} {
+  return contexts.includes('') ? {} : {contexts};
+}
+
+function subscribeParams(entry: Owned, events: string[], contexts: string[]): StringRecord {
+  const {contexts: _all, ...rest} = entry.partnerScope ?? {};
+  return {...rest, events, ...contextsParam(contexts)};
 }
 
 // the contexts that an upstream part is subscribed in ('': all of them)

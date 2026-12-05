@@ -24,8 +24,8 @@ const UPSTREAM_MODULES = new Set(['network', 'log', 'goog:cdp']);
 
 type Message = Record<string, any>;
 
-function scopeKey(contexts?: string[]): string {
-  return JSON.stringify([...(contexts ?? [])].sort());
+function contextsOf(contexts?: string[]): string[] {
+  return contexts?.length ? contexts : [''];
 }
 
 class ForwardedDriver extends BaseDriver<any> {
@@ -91,8 +91,8 @@ class FakeUpstream {
   /** Delay the answers to `session.unsubscribe` until released */
   holdUnsubscribe: Promise<void> | null = null;
   private counter = 0;
-  // the contexts of the subscriptions; a removal by name only finds the ones of its own scope
-  private readonly scopes = new Map<string, string>();
+  // the contexts that each event of the subscriptions is in; a removal by name only finds the ones of its own
+  private readonly contexts = new Map<string, Map<string, string[]>>();
   private sockets = new Set<WebSocket>();
 
   private constructor(readonly server: WebSocketServer) {
@@ -120,9 +120,13 @@ class FakeUpstream {
   }
 
   /** Send an event to the connections, like the real server does only if the event is subscribed */
-  emit(method: string, params: object = {}): void {
-    const names = [method, method.split('.')[0]];
-    if (![...this.subscriptions.values()].some((events) => events.some((e) => names.includes(e)))) {
+  emit(method: string, params: object = {}, context?: string): void {
+    const covered = [...this.contexts.values()].some((events) =>
+      [method, method.split('.')[0]].some((name) =>
+        events.get(name)?.some((c) => context === undefined || c === '' || c === context),
+      ),
+    );
+    if (!covered) {
       return;
     }
     for (const socket of this.sockets) {
@@ -163,23 +167,33 @@ class FakeUpstream {
         subscription,
         events.flatMap((e: string) => MODULE_EVENTS[e] ?? [e]),
       );
-      this.scopes.set(subscription, scopeKey(params.contexts));
+      this.contexts.set(
+        subscription,
+        new Map(
+          this.subscriptions.get(subscription)!.map((e) => [e, contextsOf(params.contexts)] as [string, string[]]),
+        ),
+      );
       socket.send(JSON.stringify({type: 'success', id, result: this.omitSubscriptionId ? {} : {subscription}}));
       this.afterSubscribe.forEach((frame) => socket.send(JSON.stringify(frame)));
     } else if (method === 'session.unsubscribe' && (await this.holdUnsubscribe, this.failUnsubscribe)) {
       socket.send(JSON.stringify({type: 'error', id, error: 'unknown error', message: 'try later'}));
     } else if (method === 'session.unsubscribe' && Array.isArray(params?.events)) {
-      // like Chromium, fail if an event matches no subscription of the scope
-      const scope = scopeKey(params.contexts);
-      const scoped = [...this.subscriptions].filter(([id]) => this.scopes.get(id) === scope);
+      // like Chromium, fail if an event matches no subscription in the contexts
+      const removal = contextsOf(params.contexts);
       const names: string[] = params.events.flatMap((e: string) => MODULE_EVENTS[e] ?? [e]);
-      const missing = names.find((e) => !scoped.some(([, events]) => events.includes(e)));
+      const found = (name: string) =>
+        removal.every((c) => [...this.contexts.values()].some((events) => events.get(name)?.includes(c)));
+      const missing = names.find((name) => !found(name));
       if (missing) {
         return error(`no subscription for ${missing}`);
       }
-      for (const [id, events] of scoped) {
-        const left = events.filter((e) => !names.includes(e));
-        left.length ? this.subscriptions.set(id, left) : this.subscriptions.delete(id);
+      for (const [id, events] of this.contexts) {
+        for (const name of names) {
+          const left = events.get(name)?.filter((c) => !removal.includes(c));
+          left?.length ? events.set(name, left) : events.delete(name);
+        }
+        events.size ? this.subscriptions.set(id, [...events.keys()]) : this.subscriptions.delete(id);
+        events.size || this.contexts.delete(id);
       }
       socket.send(JSON.stringify({type: 'success', id, result: {}}));
     } else if (method === 'session.unsubscribe' && params?.subscriptions) {
@@ -187,7 +201,10 @@ class FakeUpstream {
       if (unknown) {
         return error(`no such subscription ${unknown}`);
       }
-      params.subscriptions.forEach((s: string) => this.subscriptions.delete(s));
+      params.subscriptions.forEach((s: string) => {
+        this.subscriptions.delete(s);
+        this.contexts.delete(s);
+      });
       socket.send(JSON.stringify({type: 'success', id, result: {}}));
     } else {
       socket.send(JSON.stringify({type: 'success', id, result: {echo: method}}));
@@ -699,6 +716,48 @@ describe('forwarded connections', function () {
       const events = [...upstream.subscriptions.values()].flat();
 
       assert.deepEqual(events, [RESPONSE]);
+    });
+
+    it('should remove the contexts that are left of an upstream part without an id', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      const id = subscriptionIdOf(await client.subscribe([CLOCK, RESPONSE], {contexts: ['tab-1', 'tab-2']}));
+      await client.request('session.unsubscribe', {events: [RESPONSE], contexts: ['tab-1']});
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [id]})).type, 'success');
+      upstream.emit(RESPONSE, {}, 'tab-2');
+
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(client.events, []);
+    });
+
+    it('should keep the scoped subscriptions when a global one is removed by name', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe([RESPONSE], {contexts: ['tab-1']});
+      await client.subscribe([RESPONSE]);
+      await client.request('session.unsubscribe', {events: [RESPONSE]});
+      const mixed = subscriptionIdOf(await client.subscribe([CLOCK, RESPONSE], {contexts: ['tab-1']}));
+      await client.request('session.unsubscribe', {subscriptions: [mixed]});
+      upstream.emit(RESPONSE, {}, 'tab-1');
+
+      assert.equal((await until(() => client.events[0])).method, RESPONSE);
+    });
+
+    it('should keep the coverage of a browser subscription after many others for the same event', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe([RESPONSE]);
+      for (let i = 0; i < MAX_SUBSCRIPTIONS + 5; i++) {
+        await client.subscribe([NETWORK]);
+      }
+      const mixed = subscriptionIdOf(await client.subscribe([CLOCK, RESPONSE]));
+      await client.request('session.unsubscribe', {subscriptions: [mixed]});
+      upstream.emit(RESPONSE);
+
+      assert.equal((await until(() => client.events[0])).method, RESPONSE);
     });
 
     it('should not restore a browser subscription that the client has removed by name', async function () {

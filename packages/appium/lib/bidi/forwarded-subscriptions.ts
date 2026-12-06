@@ -47,12 +47,17 @@ export class ForwardedSubscriptions {
   private serverIds: boolean | undefined;
   // browser ids that a failed batch has removed upstream already, by batch, so that it can be sent again
   private readonly removedUpstream = new Map<string, Set<string>>();
-  // by-name unsubscriptions that have been done upstream while the local part failed: request -> events
-  private readonly removedByName = new Map<string, Set<string>>();
-  // the events that have been subscribed again while a by-name unsubscription was running
-  private readonly resubscribed: string[][] = [];
-  // events that the removal of another subscription took from a part, and that are not subscribed again yet
-  private readonly pendingRestore = new WeakMap<Owned, string[]>();
+  // After upstream removal, only pairs subscribed again need to be sent on a retry.
+  private readonly removedByName = new Map<
+    string,
+    {
+      channel?: string;
+      events: string[];
+      resend: Map<string, Set<string>>;
+    }
+  >();
+  // The public ID whose removal failed owns the retry for each affected subscription.
+  private readonly pendingRestore = new WeakMap<Owned, WeakMap<Owned, string[]>>();
   private closed = false;
 
   constructor(
@@ -133,7 +138,7 @@ export class ForwardedSubscriptions {
     const command = this.parse(data);
     if (command?.kind === 'subscribe') {
       // the events are back upstream only when the server has accepted the request
-      return () => this.restored(command.params.events);
+      return () => this.restored(command, command.params.events);
     }
     if (command?.kind === 'unsubscribe' && command.params.events) {
       const {events, contexts} = command.params;
@@ -142,9 +147,15 @@ export class ForwardedSubscriptions {
     return undefined;
   }
 
-  /** Remove the local subscriptions that this connection has made, one by one */
-  async dispose(): Promise<void> {
+  /** Stop queued work and release local subscriptions unless the session already owns their cleanup. */
+  async dispose(sessionEnded = false): Promise<void> {
+    if (this.closed) {
+      return;
+    }
     this.closed = true;
+    if (sessionEnded) {
+      return;
+    }
     for (const entry of [...this.owned.values(), ...this.orphans]) {
       await this.removeLocal(entry);
     }
@@ -160,7 +171,9 @@ export class ForwardedSubscriptions {
       this.tail = new Promise<void>((resolve) => (release = resolve));
       await previous;
       try {
-        await task();
+        if (!this.closed) {
+          await task();
+        }
       } finally {
         release();
       }
@@ -202,28 +215,28 @@ export class ForwardedSubscriptions {
     }
     let replied: Promise<void> | undefined;
     try {
-      const res = (await this.upstream.execute(
+      await this.upstream.execute(
         'session.subscribe',
         {...cmd.params, events: remote},
-        () => {
-          // written before the next upstream frame, which may already be an event of this subscription
+        (result) => {
+          // A by-name unsubscribe can arrive in the next frame, before execute() resumes.
+          if (this.closed) {
+            return;
+          }
+          this.restored(cmd, remote);
+          const partner = (result as {subscription?: string} | undefined)?.subscription;
+          this.serverIds = typeof partner === 'string';
+          if (typeof partner === 'string') {
+            owned.partner = partner;
+          } else {
+            owned.partnerEvents = remote;
+            owned.partnerScope = Object.fromEntries(Object.entries(cmd.params).filter(([key]) => key !== 'events'));
+          }
+          this.pruneEmptied();
           replied = this.reply(cmd, localRes);
         },
         cmd.channel,
-      )) as {subscription?: string} | undefined;
-      this.restored(remote);
-      // the entry is gone if the connection closed meanwhile; the upstream partner goes with its socket
-      if (this.owned.has(localId)) {
-        // servers that predate the subscription id of the spec do not return it
-        this.serverIds = typeof res?.subscription === 'string';
-        if (typeof res?.subscription === 'string') {
-          owned.partner = res.subscription;
-        } else {
-          owned.partnerEvents = remote;
-          owned.partnerScope = Object.fromEntries(Object.entries(cmd.params).filter(([key]) => key !== 'events'));
-        }
-      }
-      this.pruneEmptied();
+      );
       await replied;
     } catch (err) {
       this.owned.delete(localId);
@@ -243,9 +256,6 @@ export class ForwardedSubscriptions {
     const ids = [...new Set(requested)];
     const local = ids.filter((id) => this.owned.has(id));
     const rest = ids.filter((id) => !this.owned.has(id));
-    const partnered = local
-      .map((id) => this.owned.get(id) as Owned)
-      .filter((entry) => entry.partner || entry.partnerEvents);
     // the state of a failed batch is for the same batch only
     const batch = JSON.stringify([...ids].sort());
     const removed = this.removedUpstream.get(batch) ?? new Set<string>();
@@ -257,7 +267,7 @@ export class ForwardedSubscriptions {
         sent.forEach((id) => removed.add(id));
         this.removedUpstream.set(batch, removed);
       }
-      const failure = await this.removeUpstream(partnered);
+      const failure = await this.removeUpstream(local.map((id) => this.owned.get(id) as Owned));
       if (failure) {
         throw failure;
       }
@@ -293,19 +303,10 @@ export class ForwardedSubscriptions {
     }
     // Upstream goes first, so that a rejected request changes nothing. If the local part fails then, the
     // events that were removed upstream are remembered, since the server rejects them the second time.
-    const request = JSON.stringify([
-      cmd.channel,
-      [...local, ...remote].sort(),
-      [...(cmd.params.contexts ?? [])].sort(),
-    ]);
-    const resubscribed: string[] = [];
-    this.resubscribed.push(resubscribed);
+    const request = JSON.stringify([cmd.channel, [...local, ...remote].sort(), cmd.params.contexts?.toSorted()]);
     try {
-      const done = this.removedByName.get(request);
-      const toSend = remote.filter((event) => !done?.has(event));
-      if (toSend.length) {
-        await this.upstream.execute('session.unsubscribe', {...cmd.params, events: toSend}, undefined, cmd.channel);
-        this.dropPartnerEvents(toSend, cmd.channel, cmd.params.contexts);
+      if (remote.length) {
+        await this.removeByName(cmd, request, remote);
       }
       // Only the subscriptions of this connection and channel are touched, the store of the driver is shared;
       // the records change only once the driver does.
@@ -340,17 +341,12 @@ export class ForwardedSubscriptions {
           entry.events = next;
         }
       }
-      const left = new Set(remote.filter((event) => !resubscribed.some((name) => overlap(name, event))));
-      if (failure && left.size) {
-        this.removedByName.set(request, left);
-      } else {
+      if (!failure) {
         this.removedByName.delete(request);
       }
       await this.reply(cmd, failure ? unknownError(cmd.id, failure) : success(cmd.id));
     } catch (err) {
       await this.reply(cmd, toErrorResponse(cmd.id, err));
-    } finally {
-      this.resubscribed.splice(this.resubscribed.indexOf(resubscribed), 1);
     }
   }
 
@@ -403,6 +399,12 @@ export class ForwardedSubscriptions {
     const keys = this.rawKeys(command);
     if (this.exceeds(keys)) {
       await this.reclaimRaw();
+      if (this.closed) {
+        return;
+      }
+      if (this.serverIds) {
+        return await this.upstream.forward(data, () => this.restored(command, command.params.events));
+      }
       if (this.exceeds(keys)) {
         return await this.reply(command, invalidArgument(command.id, 'Too many subscriptions'));
       }
@@ -411,7 +413,7 @@ export class ForwardedSubscriptions {
     keys.forEach((key) => this.reserved.set(key, (this.reserved.get(key) ?? 0) + 1));
     try {
       await this.upstream.forward(data, (result) => {
-        this.restored(command.params.events);
+        this.restored(command, command.params.events);
         if (typeof (result as {subscription?: unknown} | undefined)?.subscription === 'string') {
           this.serverIds = true;
         } else {
@@ -437,6 +439,7 @@ export class ForwardedSubscriptions {
 
   // the records of the browsing contexts that are gone make room for new ones
   private async reclaimRaw(): Promise<void> {
+    const candidates = new Map(this.raw);
     let live: Set<string>;
     try {
       const {contexts} = (await this.upstream.execute('browsingContext.getTree', {})) as {contexts: TreeNode[]};
@@ -444,9 +447,9 @@ export class ForwardedSubscriptions {
     } catch {
       return;
     }
-    for (const [key, entry] of this.raw) {
+    for (const [key, entry] of candidates) {
       const [context] = scopeOf(entry);
-      if (context && !live.has(context)) {
+      if (context && !live.has(context) && this.raw.get(key) === entry) {
         this.raw.delete(key);
       }
     }
@@ -492,14 +495,72 @@ export class ForwardedSubscriptions {
   }
 
   // the events may be back upstream, so what a failed unsubscription has removed there is not gone any more
-  private restored(names: string[]): void {
-    for (const [request, done] of this.removedByName) {
-      [...done].filter((event) => names.some((name) => overlap(name, event))).forEach((event) => done.delete(event));
-      if (!done.size) {
-        this.removedByName.delete(request);
+  private restored(cmd: Subscribe, names: string[]): void {
+    for (const state of this.removedByName.values()) {
+      if (state.channel !== cmd.channel || cmd.params.userContexts !== undefined) {
+        continue;
+      }
+      for (const context of rawContexts(cmd)) {
+        const resend = state.resend.get(context);
+        if (resend) {
+          for (const event of state.events) {
+            for (const name of names) {
+              if (overlap(name, event)) {
+                // A single member may have been restored after a whole module was removed.
+                resend.add(name.includes('.') ? name : event);
+              }
+            }
+          }
+        }
       }
     }
-    this.resubscribed.forEach((list) => list.push(...names));
+  }
+
+  private async removeByName(cmd: Unsubscribe, request: string, events: string[]): Promise<void> {
+    const contexts = cmd.params.contexts ?? [''];
+    const previous = this.removedByName.get(request);
+    const state = previous ?? {
+      channel: cmd.channel,
+      events,
+      resend: new Map(contexts.map((context) => [context, new Set<string>()])),
+    };
+    const groups = new Map<string, {events: string[]; contexts: string[]}>();
+    for (const [context, resend] of previous?.resend ?? []) {
+      if (!resend.size) {
+        continue;
+      }
+      const names = [...resend].sort();
+      const key = JSON.stringify(names);
+      const group = groups.get(key) ?? {events: [...resend], contexts: []};
+      group.contexts.push(context);
+      groups.set(key, group);
+    }
+    // Preserve the original request on the first attempt, including validation by the server.
+    const removals = previous ? [...groups.values()] : [{events, contexts}];
+    for (const group of removals) {
+      const params = {...cmd.params, events: group.events};
+      if (cmd.params.contexts !== undefined) {
+        params.contexts = group.contexts;
+      }
+      await this.upstream.execute(
+        'session.unsubscribe',
+        params,
+        () => {
+          // Update before processing the next frame, which may restore a pair we just removed.
+          for (const context of group.contexts) {
+            const resend = state.resend.get(context);
+            for (const name of resend ?? []) {
+              if (group.events.some((event) => event === name || event === name.split('.')[0])) {
+                resend?.delete(name);
+              }
+            }
+          }
+          this.removedByName.set(request, state);
+          this.dropPartnerEvents(group.events, cmd.channel, params.contexts);
+        },
+        cmd.channel,
+      );
+    }
   }
 
   // the driver evicts its emptied subscriptions when it needs the slot, so does this
@@ -508,7 +569,13 @@ export class ForwardedSubscriptions {
       return;
     }
     for (const [id, entry] of this.owned) {
-      if (!entry.events.size && !entry.driverIds.length && !entry.partner && !entry.partnerEvents) {
+      if (
+        !entry.events.size &&
+        !entry.driverIds.length &&
+        !entry.partner &&
+        !entry.partnerEvents &&
+        !this.pendingRestore.has(entry)
+      ) {
         this.owned.delete(id);
         return;
       }
@@ -602,35 +669,40 @@ export class ForwardedSubscriptions {
    */
   private async removeUpstream(entries: Owned[]): Promise<unknown> {
     let failure = await this.removePartners(entries.filter((entry) => entry.partner));
-    const removed: {names: string[]; contexts: string[]}[] = [];
-    for (const entry of entries.filter((e) => !e.partner && e.partnerEvents)) {
-      failure ??= await this.removePartnerEvents(entry, removed);
-    }
-    // without ids the server removes the events from all the subscriptions, so the others get them back
-    // a restore that failed is tried again by the next removal, such as the retry of the same request
-    for (const other of this.upstreamParts()) {
-      if (entries.includes(other)) {
+    for (const entry of entries) {
+      const removed: {names: string[]; contexts: string[]}[] = [];
+      if (!failure && entry.partnerEvents) {
+        failure = await this.removePartnerEvents(entry, removed);
+      }
+      const pending = this.pendingRestore.get(entry);
+      this.pendingRestore.delete(entry);
+      if (!removed.length && !pending) {
         continue;
       }
-      const pending = this.pendingRestore.get(other) ?? [];
-      const events = other.partnerEvents?.filter(
-        (e) =>
-          pending.includes(e) ||
-          removed.some(
-            ({names, contexts}) =>
-              names.some((name) => overlap(name, e)) && contexts.some((c) => contextsOf(other, e).includes(c)),
-          ),
-      );
-      if (!events?.length) {
-        this.pendingRestore.delete(other);
-        continue;
-      }
-      try {
-        await this.restoreUpstream(other, events);
-        this.pendingRestore.delete(other);
-      } catch (err) {
-        this.pendingRestore.set(other, events);
-        failure ??= err;
+      for (const other of this.upstreamParts()) {
+        if (entries.includes(other)) {
+          continue;
+        }
+        const events = other.partnerEvents?.filter(
+          (event) =>
+            pending?.get(other)?.includes(event) ||
+            removed.some(
+              ({names, contexts}) =>
+                names.some((name) => overlap(name, event)) &&
+                contexts.some((c) => contextsOf(other, event).includes(c)),
+            ),
+        );
+        if (!events?.length) {
+          continue;
+        }
+        try {
+          await this.restoreUpstream(other, events);
+        } catch (err) {
+          const retry = this.pendingRestore.get(entry) ?? new WeakMap<Owned, string[]>();
+          retry.set(other, events);
+          this.pendingRestore.set(entry, retry);
+          failure ??= err;
+        }
       }
     }
     return failure;

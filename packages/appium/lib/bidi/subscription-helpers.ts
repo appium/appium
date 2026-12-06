@@ -35,14 +35,17 @@ export interface Owned {
   events: Map<string, string[]>;
 }
 
+/** @returns The success response of a command without a result */
 export function success(id: number): SuccessBiDiCommandResponse {
   return {id, type: 'success', result: {}} as SuccessBiDiCommandResponse;
 }
 
+/** @returns The `invalid argument` error response of a command */
 export function invalidArgument(id: number, message: string): ErrorBiDiCommandResponse {
   return {id, type: 'error', error: 'invalid argument', message} as ErrorBiDiCommandResponse;
 }
 
+/** @returns The `unknown error` error response of a command */
 export function unknownError(id: number, message: string): ErrorBiDiCommandResponse {
   return {id, type: 'error', error: 'unknown error', message} as ErrorBiDiCommandResponse;
 }
@@ -52,26 +55,27 @@ export interface TreeNode {
   children?: TreeNode[];
 }
 
+/** @returns The ids of all the browsing contexts of a `browsingContext.getTree` result */
 export function treeContexts(nodes: TreeNode[]): string[] {
   return nodes.flatMap((node) => [node.context, ...treeContexts(node.children ?? [])]);
 }
 
-// the limit of the records of the subscriptions that were forwarded untouched
+/** the limit of the records of the subscriptions that were forwarded untouched */
 export const MAX_RAW = 1000;
 
-// the contexts that an event of an upstream part is subscribed in
+/** the contexts that an event of an upstream part is subscribed in */
 export function contextsOf(entry: Owned, event: string, overrides = entry.partnerContexts): string[] {
   const module = event.includes('.') ? event.split('.')[0] : undefined;
   return overrides?.get(event) ?? (module ? overrides?.get(module) : undefined) ?? scopeOf(entry);
 }
 
-// the contexts of a command that is forwarded untouched ('': all of them)
+/** the contexts of a command that is forwarded untouched ('': all of them) */
 export function rawContexts(command: Subscribe): string[] {
   const contexts = stringsOrUndefined(command.params.contexts);
   return contexts?.length ? [...new Set(contexts)] : [''];
 }
 
-// A browsing context that is gone fails a request with `no such frame`; the others are then done one by one.
+/** A browsing context that is gone fails a request with `no such frame`; the others are then done one by one. */
 export async function inLiveContexts(contexts: string[], run: (contexts: string[]) => Promise<unknown>): Promise<void> {
   const gone = (err: unknown) => err instanceof BidiUpstreamError && err.code === 'no such frame';
   try {
@@ -92,30 +96,34 @@ export async function inLiveContexts(contexts: string[], run: (contexts: string[
   }
 }
 
+/** @returns The `contexts` parameter for the contexts ('': all of them, so none is passed) */
 export function contextsParam(contexts: string[]): {contexts?: string[]} {
   return contexts.includes('') ? {} : {contexts};
 }
 
+/** @returns The parameters of the upstream subscribe command for an upstream part and the given events */
 export function subscribeParams(entry: Owned, events: string[], contexts: string[]): StringRecord {
   const {contexts: _all, ...rest} = entry.partnerScope ?? {};
   return {...rest, events, ...contextsParam(contexts)};
 }
 
-// the contexts that an upstream part is subscribed in ('': all of them)
+/** the contexts that an upstream part is subscribed in ('': all of them) */
 export function scopeOf(entry: Owned): string[] {
   const contexts = entry.partnerScope?.contexts;
   return Array.isArray(contexts) && contexts.length ? (contexts as string[]) : [''];
 }
 
-// whether two event or module names cover a common event
+/** whether two event or module names cover a common event */
 export function overlap(a: string, b: string): boolean {
   return a === b || a === b.split('.')[0] || b === a.split('.')[0];
 }
 
+/** @returns The value if it is an array of strings */
 export function stringsOrUndefined(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every((item) => typeof item === 'string') ? value : undefined;
 }
 
+/** @returns The error response for a failure, keeping the code of an upstream error */
 export function toErrorResponse(id: number, err: unknown): ErrorBiDiCommandResponse {
   if (err instanceof BidiUpstreamError) {
     return {
@@ -134,6 +142,7 @@ export function toErrorResponse(id: number, err: unknown): ErrorBiDiCommandRespo
   } as ErrorBiDiCommandResponse;
 }
 
+/** @returns The reason why the names of a command are not acceptable, if they are not */
 export function checkNames({
   events,
   contexts,

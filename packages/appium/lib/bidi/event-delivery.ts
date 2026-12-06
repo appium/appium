@@ -36,6 +36,7 @@ export function eventCountsOf(driver: object): Record<string, number> {
   return counts;
 }
 
+/** What the delivery of the events of a connection works with */
 export interface EventDeliveryOptions {
   ws: WebSocket;
   driver: EventSource;

@@ -36,6 +36,7 @@ appium
 |`--bidi-max-buffered-bytes`|Maximum number of bytes the server may keep buffered for a BiDi connection whose client is not reading fast enough. A connection that stays above the limit for longer than `--bidi-max-buffered-ms`, or exceeds twice the limit, is closed with the code `1013`. Disabled if set to `0`, which also turns off skipping of droppable events.|integer|`33554432`|
 |`--bidi-max-buffered-ms`|Time (in milliseconds) a BiDi connection may stay above `--bidi-max-buffered-bytes` before it is closed. If set to `0`, the connection is closed as soon as the limit is exceeded.|integer|`30000`|
 |`--default-capabilities`, `-dc`|Capabilities that will be used for each session, unless overridden by received capabilities. See [Default Capabilities](#default-capabilities) for how they are applied.|object||
+|`--deny-foreign-hosts`|Reject requests whose Host header is neither an IP address, a loopback name, nor the configured server address (or, when listening on a broadcast address, the machine hostname). Hardens an unauthenticated server against DNS rebinding. Disabled by default, so deployments that reach the server through a reverse proxy, Docker service names, or mDNS names are unaffected.|boolean|`false`|
 |`--deny-insecure`|List of [insecure features](../../guides/security.md) that should be disabled in this server's sessions. Since all insecure features are disabled by default, this argument has no effect without either `--allow-insecure` or `--relaxed-security`, and is applied after both.|array<string>|`[]`|
 |`--driver`|Driver-specific configuration. Keys should correspond to driver package names|object||
 |`--drivers-import-chunk-size`|Maximum number of drivers that can be imported in parallel on server startup|number|`3`|
@@ -64,6 +65,21 @@ appium
 |`--use-drivers`|List of drivers to activate. By default, all installed drivers are activated.|array<string>|`[]`|
 |`--use-plugins`|List of plugins to activate. By default, no plugins are activated. Set to `["all"]` to activate all installed plugins.|array<string>|`[]`|
 |`--webhook`, `-G`|URL for an HTTP listener where the server logs should be output. This does not affect output on the console. A bare `host:port` is also accepted, which posts the logs to the root path over plain http; a value having neither a scheme nor a port falls back to `127.0.0.1:9003`.|string||
+
+### `--deny-foreign-hosts` behind a reverse proxy
+
+When Appium listens on `--address 0.0.0.0` and is reached through a reverse proxy that
+forwards `Host: appium.company.com`, enabling `--deny-foreign-hosts` makes the server
+answer that traffic with `403`, because `appium.company.com` is not the address the
+server is configured with, and there is currently no separate CLI option to allow a
+public hostname. Operators should either bind the server to the address clients use
+(`--address appium.company.com`), keep the flag off, or terminate the Host header at
+the proxy (e.g. rewrite it to the address Appium is bound to) before enabling it. If
+you rewrite the header at the proxy, the proxy must validate the incoming `Host`
+itself: accept only the intended public hostname(s), reject everything else, and
+rewrite `Host` to the upstream address only for accepted requests. A proxy that
+forwards every request with the same upstream `Host` hides the original hostname from
+Appium, so `--deny-foreign-hosts` cannot add any protection in that setup.
 
 ### Default Capabilities
 

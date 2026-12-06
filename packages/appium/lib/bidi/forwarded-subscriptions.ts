@@ -1,3 +1,4 @@
+import {MAX_BIDI_NAME_LENGTH, MAX_BIDI_SUBSCRIPTION_ENTRIES, MAX_BIDI_SUBSCRIPTIONS} from '@appium/base-driver';
 import type {AppiumLogger, ErrorBiDiCommandResponse, StringRecord, SuccessBiDiCommandResponse} from '@appium/types';
 
 import {classifyBidiEvent, declaredEvents, type EventRoute} from './event-routing.js';
@@ -35,9 +36,6 @@ interface Owned {
   // what the connection is subscribed to: event -> contexts
   events: Map<string, string[]>;
 }
-
-// the limit of the subscriptions that the driver keeps
-const MAX_SUBSCRIPTIONS = 100;
 
 /**
  * Handles `session.subscribe`/`session.unsubscribe` of a forwarded connection for the events that
@@ -124,6 +122,11 @@ export class ForwardedSubscriptions {
       }
     }
     return [...channels];
+  }
+
+  /** @returns The frame with the channel set on it, as the upstream server expects it */
+  tag<T extends object>(frame: T, channel: string | undefined): T {
+    return this.upstream.tag(frame, channel);
   }
 
   /** Whether this connection has any subscription to the event, in whatever context */
@@ -220,7 +223,7 @@ export class ForwardedSubscriptions {
       this.restored(remote);
       // the entry is gone if the connection closed meanwhile; the upstream partner goes with its socket
       if (this.owned.has(localId)) {
-        // older servers (Chromedriver 133) do not return an id
+        // servers that predate the subscription id of the spec do not return it
         this.serverIds = typeof res?.subscription === 'string';
         if (typeof res?.subscription === 'string') {
           owned.partner = res.subscription;
@@ -510,7 +513,7 @@ export class ForwardedSubscriptions {
 
   // the driver evicts its emptied subscriptions when it needs the slot, so does this
   private pruneEmptied(): void {
-    if (this.owned.size <= MAX_SUBSCRIPTIONS) {
+    if (this.owned.size <= MAX_BIDI_SUBSCRIPTIONS) {
       return;
     }
     for (const [id, entry] of this.owned) {
@@ -790,8 +793,7 @@ export class ForwardedSubscriptions {
   }
 
   private async reply(cmd: Subscribe | Unsubscribe, response: BiDiResponse): Promise<void> {
-    const channel = cmd.channel === undefined ? {} : {'goog:channel': cmd.channel};
-    await this.send(JSON.stringify({...response, ...channel}), {binary: false});
+    await this.send(JSON.stringify(this.upstream.tag(response, cmd.channel)), {binary: false});
   }
 
   private parse(data: Buffer): Subscribe | Unsubscribe | undefined {
@@ -804,7 +806,7 @@ export class ForwardedSubscriptions {
     const isStrings = (v: unknown): v is string[] =>
       Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string');
     const params = msg?.params;
-    const channel = typeof msg?.['goog:channel'] === 'string' ? msg['goog:channel'] : undefined;
+    const channel = this.upstream.channelOf(msg);
     // a malformed id is left to the upstream server, which answers with the protocol error
     if (!Number.isSafeInteger(msg?.id) || msg.id < 0 || !params || typeof params !== 'object') {
       return undefined;
@@ -925,10 +927,6 @@ function toErrorResponse(id: number, err: unknown): ErrorBiDiCommandResponse {
   } as ErrorBiDiCommandResponse;
 }
 
-// the limits of the driver
-const MAX_ITEMS = 1000;
-const MAX_NAME_LENGTH = 256;
-
 function checkNames({
   events,
   contexts,
@@ -938,17 +936,20 @@ function checkNames({
   contexts?: string[];
   subscriptions?: string[];
 }): string | undefined {
-  const tooLong = (items: string[]) => items.some((item) => item.length > MAX_NAME_LENGTH);
+  const tooLong = (items: string[]) => items.some((item) => item.length > MAX_BIDI_NAME_LENGTH);
   for (const [name, items] of [
     ['events', events],
     ['subscriptions', subscriptions],
   ] as const) {
-    if (items && (items.length > MAX_ITEMS || tooLong(items) || items.some((item) => !item.length))) {
-      return `${name} must be non-empty strings of at most ${MAX_NAME_LENGTH} characters, ${MAX_ITEMS} at most`;
+    if (
+      items &&
+      (items.length > MAX_BIDI_SUBSCRIPTION_ENTRIES || tooLong(items) || items.some((item) => !item.length))
+    ) {
+      return `${name} must be non-empty strings of at most ${MAX_BIDI_NAME_LENGTH} characters, ${MAX_BIDI_SUBSCRIPTION_ENTRIES} at most`;
     }
   }
-  if (contexts && (contexts.length > MAX_ITEMS || tooLong(contexts))) {
-    return `contexts must be strings of at most ${MAX_NAME_LENGTH} characters, ${MAX_ITEMS} at most`;
+  if (contexts && (contexts.length > MAX_BIDI_SUBSCRIPTION_ENTRIES || tooLong(contexts))) {
+    return `contexts must be strings of at most ${MAX_BIDI_NAME_LENGTH} characters, ${MAX_BIDI_SUBSCRIPTION_ENTRIES} at most`;
   }
   return undefined;
 }

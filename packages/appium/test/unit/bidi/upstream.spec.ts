@@ -32,7 +32,7 @@ describe('BidiUpstreamChannel', function () {
     }
   });
 
-  async function setup(driver: BaseDriver<any> = newDriver(), sendDelayMs = 0) {
+  async function setup(driver: BaseDriver<any> = newDriver(), sendDelayMs = 0, channelKey?: string) {
     driver.sessionId = SESSION_ID;
     const server = new WebSocketServer({port: 0, host: '127.0.0.1'});
     await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -67,6 +67,7 @@ describe('BidiUpstreamChannel', function () {
         clientFrames.push({text: data.toString(), isBinary: Boolean(options?.binary)});
       },
       driver as unknown as ExternalDriver,
+      channelKey,
     );
     cleanups.push(async () => {
       upstream.terminate();
@@ -141,6 +142,40 @@ describe('BidiUpstreamChannel', function () {
       await forwarded;
 
       assert.deepEqual(seen, []);
+    });
+  });
+
+  describe('channels', function () {
+    it('should send the channel in the field that the driver declares', async function () {
+      const {channel, socket, serverFrames, received} = await setup(undefined, 0, 'x:channel');
+      const result = channel.execute('session.subscribe', {events: ['log.entryAdded']}, undefined, 'a');
+      await received(1);
+      socket.send(JSON.stringify({type: 'success', id: MAX_ID, result: {}}));
+      await result;
+
+      assert.equal(JSON.parse(serverFrames[0].text)['x:channel'], 'a');
+    });
+
+    it('should ignore channels if the driver declares no field', async function () {
+      const {channel, socket, serverFrames, received} = await setup();
+      const result = channel.execute('session.subscribe', {events: ['log.entryAdded']}, undefined, 'a');
+      await received(1);
+      socket.send(JSON.stringify({type: 'success', id: MAX_ID, result: {}}));
+      await result;
+
+      assert.deepEqual(Object.keys(JSON.parse(serverFrames[0].text)).sort(), ['id', 'method', 'params']);
+      assert.equal(channel.channelOf({'x:channel': 'a'}), undefined);
+      assert.deepEqual(channel.tag({id: 1}, 'a'), {id: 1});
+    });
+
+    it('should read and set the channel of a frame', async function () {
+      const {channel} = await setup(undefined, 0, 'x:channel');
+
+      assert.equal(channel.channelOf({'x:channel': 'a'}), 'a');
+      assert.equal(channel.channelOf({'x:channel': 1}), undefined);
+      assert.equal(channel.channelOf(null), undefined);
+      assert.deepEqual(channel.tag({id: 1}, 'a'), {id: 1, 'x:channel': 'a'});
+      assert.deepEqual(channel.tag({id: 1}, undefined), {id: 1});
     });
   });
 

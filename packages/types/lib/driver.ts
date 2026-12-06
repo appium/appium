@@ -124,6 +124,12 @@ export interface Core<C extends Constraints, Settings extends StringRecord = Str
   validateLocatorStrategy(strategy: string, webContext?: boolean): void;
   proxyActive(sessionId?: string): boolean;
   get bidiProxyUrl(): string | null;
+  /**
+   * The field of a BiDi frame that carries a channel of the proxied protocol, e.g. Chromium's
+   * `goog:channel`; null if the protocol has none. The server keeps the channel of the commands that
+   * it answers itself and puts it on its own events, as the downstream server would.
+   */
+  get bidiProxyChannelKey(): string | null;
   getProxyAvoidList(sessionId?: string): RouteMatcher[];
   canProxy(sessionId?: string): boolean;
   proxyRouteIsAvoided(sessionId: string, method: string, url: string, body?: any): boolean;

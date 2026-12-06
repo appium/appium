@@ -111,7 +111,13 @@ export function onBidiConnection(this: BidiHost, ws: WebSocket, req: IncomingMes
       initBidiSocketHandlers.bind(this);
     const upstream =
       proxyClient && sendToProxy
-        ? new BidiUpstreamChannel(proxyClient, sendToProxy, send, bidiHandlerDriver as ExternalDriver)
+        ? new BidiUpstreamChannel(
+            proxyClient,
+            sendToProxy,
+            send,
+            bidiHandlerDriver as ExternalDriver,
+            channelKeyOf(bidiHandlerDriver),
+          )
         : null;
     const subscriptions = initBidiSocketHandlersFunc(
       ws,
@@ -604,9 +610,9 @@ function initBidiEventListeners(
           channels.map((channel) =>
             send(
               // the default form is serialized once for all the connections
-              channel === undefined
+              channel === undefined || !subscriptions
                 ? serializeBiDiEvent(emitRecord, ev)
-                : Buffer.from(JSON.stringify({...ev, 'goog:channel': channel})),
+                : Buffer.from(JSON.stringify(subscriptions.tag(ev, channel))),
               {binary: false},
             ),
           ),
@@ -626,6 +632,13 @@ function initBidiEventListeners(
   }
   ws.once('close', disposeConnection);
   BIDI_CONNECTION_CLEANUPS.set(ws, disposeConnection);
+}
+
+/** The name of the frame field that carries the channel of the upstream protocol, if the driver declares one */
+function channelKeyOf(driver: AnyDriver): string | undefined {
+  // read defensively: the driver may come from a package that predates the property
+  const key = (driver as {bidiProxyChannelKey?: unknown}).bidiProxyChannelKey;
+  return typeof key === 'string' && key ? key : undefined;
 }
 
 /**

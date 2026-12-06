@@ -42,6 +42,7 @@ export class BidiUpstreamChannel {
     private readonly sendUpstream: SendData,
     private readonly sendToClient: SendData,
     private readonly driver: ExternalDriver,
+    private readonly channelKey?: string,
   ) {
     upstream.on('message', async (data, isBinary) => {
       const response = parseCommandResponse(data);
@@ -100,7 +101,7 @@ export class BidiUpstreamChannel {
    * Send a command of Appium itself.
    *
    * @param onResponse Called synchronously with the result, before the next upstream frame is handled
-   * @param channel The `goog:channel` of the command, if any
+   * @param channel The channel of the command (see `bidiProxyChannelKey`), if any
    * @throws {BidiUpstreamError} If the upstream server answers with an error
    */
   async execute(
@@ -117,13 +118,22 @@ export class BidiUpstreamChannel {
     // the socket may close while sending, before anyone awaits the result
     // oxlint-disable-next-line promise/prefer-await-to-then, promise/catch-or-return -- only marks the rejection as handled
     result.catch(() => {});
-    await this.sendUpstream(
-      JSON.stringify({id, method, params, ...(channel === undefined ? {} : {'goog:channel': channel})}),
-    );
+    await this.sendUpstream(JSON.stringify(this.tag({id, method, params}, channel)));
     if (this.upstream.readyState !== WebSocket.OPEN) {
       this.terminate();
     }
     return await result;
+  }
+
+  /** @returns The channel that the client has put on a frame, if the driver declares channels */
+  channelOf(frame: unknown): string | undefined {
+    const value = this.channelKey && (frame as Record<string, unknown> | null)?.[this.channelKey];
+    return typeof value === 'string' ? value : undefined;
+  }
+
+  /** @returns The frame with the channel set on it (as is if there is no channel) */
+  tag<T extends object>(frame: T, channel: string | undefined): T {
+    return this.channelKey && channel !== undefined ? {...frame, [this.channelKey]: channel} : frame;
   }
 
   /** Release the idle timer guards of the client commands, e.g. when the client has gone */

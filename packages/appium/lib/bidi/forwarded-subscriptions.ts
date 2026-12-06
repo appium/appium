@@ -416,7 +416,7 @@ export class ForwardedSubscriptions {
           this.serverIds = true;
         } else {
           this.serverIds = false;
-          this.record(command);
+          this.record(command, keys);
         }
       });
     } finally {
@@ -453,11 +453,11 @@ export class ForwardedSubscriptions {
   }
 
   // one record per channel, user contexts and context, so that repeated subscriptions do not pile up
-  private record(command: Subscribe): void {
+  private record(command: Subscribe, keys: string[]): void {
     const {events} = command.params;
     const userContexts = stringsOrUndefined(command.params.userContexts);
     const contexts = rawContexts(command);
-    this.rawKeys(command).forEach((key, i) => {
+    keys.forEach((key, i) => {
       const known = this.raw.get(key);
       if (known?.partnerEvents) {
         known.partnerEvents = [...new Set([...known.partnerEvents, ...events])];
@@ -481,8 +481,10 @@ export class ForwardedSubscriptions {
   }
 
   private rawKeys(command: Subscribe): string[] {
-    const userContexts = stringsOrUndefined(command.params.userContexts) ?? null;
-    return rawContexts(command).map((context) => JSON.stringify([command.channel, userContexts, context]));
+    const userContexts = stringsOrUndefined(command.params.userContexts);
+    // the order and repeats of user contexts do not matter for the key
+    const normalized = userContexts ? [...new Set(userContexts)].sort() : null;
+    return rawContexts(command).map((context) => JSON.stringify([command.channel, normalized, context]));
   }
 
   private upstreamParts(): Owned[] {

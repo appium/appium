@@ -874,6 +874,19 @@ describe('forwarded connections', function () {
       assert.equal((await second).type, 'success');
     });
 
+    it('should share a record between user contexts that differ in order and repeats only', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe([NETWORK], {contexts: Array.from({length: MAX_RAW_RECORDS - 1}, (_, i) => `tab-${i}`)});
+      await client.subscribe([NETWORK], {userContexts: ['u1', 'u2']});
+      const reordered = await client.subscribe([RESPONSE], {userContexts: ['u2', 'u1', 'u2']});
+      const other = await client.subscribe([RESPONSE], {userContexts: ['u3']});
+
+      assert.equal(reordered.type, 'success');
+      assert.equal(other.type, 'error');
+    });
+
     it('should free the records of the browsing contexts that are gone', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();

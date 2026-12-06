@@ -45,6 +45,8 @@ export interface EventDeliveryOptions {
   guard: BiDiConnectionGuard;
   /** Set for a forwarded connection, which gets only the events that it has subscribed to */
   subscriptions: ForwardedSubscriptions | null;
+  /** Called once, when the delivery has been stopped */
+  onDispose?: () => void;
 }
 
 /**
@@ -59,6 +61,7 @@ export function startEventDelivery(options: EventDeliveryOptions): () => void {
 
 class EventDelivery {
   private readonly registrations: Registration[] = [];
+  private disposed = false;
   private readonly counts: Record<string, number>;
 
   constructor(private readonly options: EventDeliveryOptions) {
@@ -80,11 +83,16 @@ class EventDelivery {
   }
 
   private dispose(): void {
+    if (this.disposed) {
+      return;
+    }
+    this.disposed = true;
     for (const {emitter, listener, gate} of this.registrations.splice(0)) {
       emitter.removeListener(BIDI_EVENT_NAME, listener);
       gate.release();
     }
     this.options.guard.dispose();
+    this.options.onDispose?.();
   }
 
   private listenTo(kind: SourceKind, source: ExtensionCore): void {

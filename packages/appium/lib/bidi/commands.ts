@@ -119,7 +119,15 @@ export function onBidiConnection(this: BidiHost, ws: WebSocket, req: IncomingMes
     if (proxyClient) {
       initBidiProxyHandlers(proxyClient, ws, driver.log);
     }
-    const dispose = startEventDelivery({ws, driver, plugins, send, guard, subscriptions});
+    const dispose = startEventDelivery({
+      ws,
+      driver,
+      plugins,
+      send,
+      guard,
+      subscriptions,
+      onDispose: () => BIDI_CONNECTION_CLEANUPS.delete(ws),
+    });
     BIDI_CONNECTION_CLEANUPS.set(ws, dispose);
   } catch (err) {
     this.log.error(err);

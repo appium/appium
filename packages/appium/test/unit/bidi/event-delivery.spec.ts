@@ -22,6 +22,7 @@ function newSource(bidiEventSubs: Record<string, string[]> = {}): Source {
 }
 
 function setup(options: {driver?: Source; plugins?: ExtensionCore[]; subscriptions?: unknown} = {}) {
+  const onDispose = sinon.spy();
   const ws = Object.assign(new EventEmitter(), {readyState: WebSocket.OPEN as number});
   const sent: any[] = [];
   const guard = {
@@ -39,12 +40,13 @@ function setup(options: {driver?: Source; plugins?: ExtensionCore[]; subscriptio
     },
     guard: guard as unknown as BiDiConnectionGuard,
     subscriptions: (options.subscriptions ?? null) as ForwardedSubscriptions | null,
+    onDispose,
   });
   const emit = async (source: Source, event: object) => {
     source.eventEmitter.emit(BIDI_EVENT_NAME, event);
     await new Promise((resolve) => setImmediate(resolve));
   };
-  return {ws, sent, guard, driver, dispose, emit};
+  return {ws, sent, guard, driver, dispose, emit, onDispose};
 }
 
 describe('event delivery', function () {
@@ -131,6 +133,16 @@ describe('event delivery', function () {
     assert.deepEqual(sent, []);
     assert.equal(driver.eventEmitter.listenerCount(BIDI_EVENT_NAME), 0);
     assert.equal(guard.dispose.callCount, 1);
+  });
+
+  it('should release everything only once, however often it is stopped', function () {
+    const {ws, guard, dispose, onDispose} = setup();
+    dispose();
+    dispose();
+    ws.emit('close');
+
+    assert.equal(guard.dispose.callCount, 1);
+    assert.equal(onDispose.callCount, 1);
   });
 
   it('should dispose when the socket is gone and when it closes', async function () {

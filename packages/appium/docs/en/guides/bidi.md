@@ -93,11 +93,15 @@ entries. Do not pass `contexts` to get both kinds of events: subscribe globally 
   connection, or by other means, is passed to the downstream server, which rejects it.
 - Appium removes its part of the subscriptions of a connection when the connection closes.
 - The events of Appium cover the whole session, so they also reach the other connections that
-  subscribed to them.
+  subscribed to them. A forwarded connection only receives the events that it has subscribed to itself.
+- If a command has a `goog:channel`, the subscription belongs to that channel: its events and the
+  response carry the same `goog:channel`, and `session.unsubscribe` with event names only affects the
+  subscriptions of its own channel.
 - Events of Appium may arrive slightly before the response to the `session.subscribe` that enabled
   them, also for a subscription that is then rejected.
-- `session.unsubscribe` removes the downstream part first. If Appium then finds one of its IDs unknown,
-  the error is returned although the downstream part is already gone.
+- `session.unsubscribe` removes the downstream part first. If Appium then fails to remove its own part,
+  the error is returned although the downstream part is already gone. Send the same command again to
+  finish the removal. An unknown ID is rejected before anything is removed.
 - A connection can have up to 1000 records of subscriptions that Appium forwards untouched to a
   downstream server that returns no subscription IDs (e.g., Chromedriver 133), one for each browsing
   context, channel and set of user contexts. Subscriptions share a record when they have the same

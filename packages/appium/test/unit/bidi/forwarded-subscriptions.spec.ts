@@ -1553,6 +1553,31 @@ describe('forwarded connections', function () {
       assert.equal((await until(() => client.events[0])).method, NETWORK);
     });
 
+    for (const intervening of [[NETWORK], [PLUGIN_EVENT, NETWORK]]) {
+      it(`should forget pairs removed by a later unsubscribe for ${intervening.join(', ')}`, async function () {
+        const {driver, upstream, connect} = await setup();
+        const client = await connect();
+        const params = {events: [CLOCK, NETWORK], contexts: ['x', 'y']};
+        await client.subscribe(params.events, {contexts: params.contexts});
+        driver.failLocalUnsubscribe = true;
+        assert.equal((await client.request('session.unsubscribe', params)).type, 'error');
+        driver.failLocalUnsubscribe = false;
+        await client.subscribe(intervening, {contexts: params.contexts});
+        const removed = await client.request('session.unsubscribe', {
+          events: intervening,
+          contexts: ['x'],
+        });
+        assert.equal(removed.type, 'success');
+
+        const frames = upstream.frames.length;
+        assert.equal((await client.request('session.unsubscribe', params)).type, 'success');
+        assert.deepEqual(upstream.frames.slice(frames).map((frame) => JSON.parse(frame).params), [
+          {events: [NETWORK], contexts: ['y']},
+        ]);
+        assert.equal(driver.bidiEventSubs[CLOCK], undefined);
+      });
+    }
+
     it('should retry just the restored member of a removed module', async function () {
       const {driver, connect} = await setup();
       const client = await connect();

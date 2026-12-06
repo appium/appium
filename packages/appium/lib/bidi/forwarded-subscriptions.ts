@@ -354,6 +354,20 @@ export class ForwardedSubscriptions {
   // removal only; it does not reach the subscriptions of other contexts.
   private dropPartnerEvents(names: string[], channel: string | undefined, contexts?: string[]): void {
     const removal = contexts?.length ? contexts : [''];
+    // A successful removal also satisfies matching pairs saved by earlier failed requests.
+    for (const state of this.removedByName.values()) {
+      if (state.channel !== channel) {
+        continue;
+      }
+      for (const context of removal) {
+        const resend = state.resend.get(context);
+        for (const event of resend ?? []) {
+          if (names.some((name) => event === name || event.split('.')[0] === name)) {
+            resend?.delete(event);
+          }
+        }
+      }
+    }
     for (const entry of this.upstreamParts()) {
       if (entry.channel !== channel || !entry.partnerEvents) {
         continue;
@@ -547,14 +561,6 @@ export class ForwardedSubscriptions {
         params,
         () => {
           // Update before processing the next frame, which may restore a pair we just removed.
-          for (const context of group.contexts) {
-            const resend = state.resend.get(context);
-            for (const name of resend ?? []) {
-              if (group.events.some((event) => event === name || event === name.split('.')[0])) {
-                resend?.delete(name);
-              }
-            }
-          }
           this.removedByName.set(request, state);
           this.dropPartnerEvents(group.events, cmd.channel, params.contexts);
         },

@@ -13,10 +13,14 @@ import {EXECUTABLE} from './e2e-helpers.js';
 const MIN_NODE_VERSION = (npmPackage.engines as Record<string, string>).node;
 
 /**
- * Exercises the `server()` wiring end to end: the `denyForeignHosts` CLI arg
- * and the derived `allowedHostnames` must reach the HTTP server, so a request
- * addressed to the configured hostname is served while a request whose Host
- * header names something else is rejected before it reaches the API.
+ * Exercises the `--deny-foreign-hosts` flag wiring end to end: the CLI arg must reach the
+ * HTTP server, so a request whose Host header names a foreign host is rejected before it
+ * reaches the API, while an IP-literal Host is served.
+ *
+ * The allowlist derivation (`--address` and the BiDi hostname) is covered by the unit tests
+ * in `packages/http-server/test/unit/express/server.spec.ts`. Here `--address` is an IP
+ * literal, which is always allowed, so the accepted request only proves the flag wiring,
+ * not that a configured hostname reaches `allowedHostnames`.
  */
 // pick describe or skip at declaration time, so the before hook never runs on
 // an unsupported Node (the server would exit immediately)
@@ -83,7 +87,7 @@ describeIfNodeSupported('deny-foreign-hosts server wiring', function () {
     });
   }
 
-  it('should serve a request addressed to the configured hostname', async function () {
+  it('should wire --deny-foreign-hosts into the request path', async function () {
     const {status} = await request(port, '127.0.0.1');
     assert.strictEqual(status, 200);
   });

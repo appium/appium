@@ -35,9 +35,8 @@ import {
   rejectForeignHosts,
   rejectInvalidJsonOnExtensionRoutes,
   createHostValidator,
-  ensureAllowedHost,
-  rejectForeignHostUpgrade,
   tryHandleWebSocketUpgrade,
+  type HostPredicate,
 } from './middleware/index.js';
 import {isBroadcastIp, logServerAddress, V4_BROADCAST_IP} from './network.js';
 import {
@@ -81,6 +80,8 @@ export interface ConfigureServerOpts {
    * proxies, Docker service names or mDNS names.
    */
   denyForeignHosts?: boolean;
+  /** Validator built once by {@linkcode server} and shared with the native upgrade path. */
+  isAllowedHost?: HostPredicate;
   /** Router mounted before any route is registered; see {@linkcode AppiumServer.frontRouter}. */
   frontRouter: Router;
 }
@@ -96,6 +97,8 @@ export interface ConfigureHttpOpts {
   gracefulShutdownTimeout?: number;
   /** Reject requests (and WebSocket upgrades) whose Host header is foreign */
   denyForeignHosts?: boolean;
+  /** Validator built once by {@linkcode server} and shared with the Express middleware. */
+  isAllowedHost?: HostPredicate;
   /** Hostnames the server expects to be addressed by; accepted in addition to IPs and loopback names */
   allowedHostnames?: string[];
 }
@@ -143,10 +146,14 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
         );
         // BiDi advertises the machine hostname when the server listens on a broadcast
         // address, so keep that name reachable instead of making the URL the server
-        // hands out unusable
-        if (denyForeignHosts && isBroadcastIp(cliArgs.address ?? '')) {
+        // hands out unusable. `hostname` is what gets bound, so it takes precedence over
+        // `cliArgs.address` for programmatic callers.
+        if (denyForeignHosts && isBroadcastIp(hostname ?? cliArgs.address ?? '')) {
           allowedHostnames.push(os.hostname());
         }
+        // Build the validator once and share it between the Express middleware and the
+        // native upgrade path.
+        const isAllowedHost = denyForeignHosts ? createHostValidator(allowedHostnames) : null;
         const appiumServer = configureHttp({
           httpServer,
           basePath: normalizedBasePath,
@@ -156,6 +163,7 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
           gracefulShutdownTimeout: cliArgs.shutdownTimeout,
           denyForeignHosts,
           allowedHostnames,
+          isAllowedHost: isAllowedHost ?? undefined,
         });
         const useLegacyUpgradeHandler = !hasShouldUpgradeCallback(httpServer);
         configureServer({
@@ -164,6 +172,7 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
           allowCors,
           allowedHostnames,
           denyForeignHosts,
+          isAllowedHost: isAllowedHost ?? undefined,
           basePath: normalizedBasePath,
           extraMethodMap,
           webSocketsMapping: appiumServer.webSocketsMapping,
@@ -221,6 +230,7 @@ export function configureServer(opts: ConfigureServerOpts): void {
     allowCors = false,
     allowedHostnames = [],
     denyForeignHosts = false,
+    isAllowedHost,
     basePath: rawBasePath = DEFAULT_BASE_PATH,
     extraMethodMap = {},
     webSocketsMapping = {},
@@ -231,8 +241,9 @@ export function configureServer(opts: ConfigureServerOpts): void {
 
   app.use(endLogFormatter);
   app.use(handleLogContext);
-  if (denyForeignHosts) {
-    app.use(rejectForeignHosts(allowedHostnames));
+  const hostValidator = isAllowedHost ?? (denyForeignHosts ? createHostValidator(allowedHostnames) : null);
+  if (hostValidator) {
+    app.use(rejectForeignHosts(hostValidator));
   }
   // Apply before parsing, routing, and idempotent replay so error and proxy responses are covered too.
   app.use((_req, res, next) => {
@@ -331,6 +342,7 @@ export function configureHttp({
   gracefulShutdownTimeout,
   denyForeignHosts = false,
   allowedHostnames = [],
+  isAllowedHost,
 }: ConfigureHttpOpts): AppiumServer {
   const appiumServer = Object.assign(httpServer, {
     webSocketsMapping: {},
@@ -353,12 +365,8 @@ export function configureHttp({
     ).shouldUpgradeCallback = (req) => String(req.headers?.upgrade ?? '').toLowerCase() === 'websocket';
     // the native upgrade path bypasses the Express middleware entirely, so the
     // Host check must be applied here too, before any WebSocket handler runs
-    const isAllowedHost = denyForeignHosts ? createHostValidator(allowedHostnames) : null;
+    const hostValidator = isAllowedHost ?? (denyForeignHosts ? createHostValidator(allowedHostnames) : null);
     appiumServer.on('upgrade', (req, socket, head) => {
-      if (isAllowedHost && !ensureAllowedHost(req.headers.host, isAllowedHost, 'WebSocket upgrade')) {
-        rejectForeignHostUpgrade(socket);
-        return;
-      }
       if (
         !tryHandleWebSocketUpgrade({
           req,
@@ -366,6 +374,7 @@ export function configureHttp({
           head,
           webSocketsMapping: appiumServer.webSocketsMapping,
           allowCors,
+          isAllowedHost: hostValidator ?? undefined,
         })
       ) {
         socket.destroy();

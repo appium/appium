@@ -17,4 +17,5 @@ export {
   invalidHostResponseBody,
   rejectForeignHostUpgrade,
 } from './reject-foreign-host.js';
+export type {HostPredicate} from './reject-foreign-host.js';
 export {unknownMethodHandler} from './unknown-method.js';

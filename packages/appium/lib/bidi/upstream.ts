@@ -1,0 +1,212 @@
+import {runWithCommandTimeout} from '@appium/base-driver';
+import type {BiDiResultData, ExternalDriver} from '@appium/types';
+import {WebSocket} from 'ws';
+
+type SendData = (data: string | Buffer, options?: {binary?: boolean}) => Promise<void>;
+interface ClientCommand {
+  finish: () => void;
+  onSuccess?: (result: BiDiResultData) => void;
+}
+interface InternalCommand {
+  resolve: (result: BiDiResultData) => void;
+  reject: (err: Error) => void;
+  onResponse?: (result: BiDiResultData) => void;
+  settled: Promise<void>;
+  settle: () => void;
+}
+
+/** An error response of the upstream server to a command that Appium sent itself */
+export class BidiUpstreamError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly upstreamStacktrace?: string,
+  ) {
+    super(message);
+    this.name = 'BidiUpstreamError';
+  }
+}
+
+/**
+ * The connection to the upstream BiDi server of a forwarded connection. It forwards the client frames
+ * untouched, and can also send commands of its own, whose responses never reach the client.
+ */
+export class BidiUpstreamChannel {
+  // in-flight commands of the client, by id; one entry per command, since ids are not necessarily unique
+  private readonly clientCommands = new Map<number, Set<ClientCommand>>();
+  private readonly internal = new Map<number, InternalCommand>();
+  private nextInternalId = Number.MAX_SAFE_INTEGER;
+
+  constructor(
+    private readonly upstream: WebSocket,
+    private readonly sendUpstream: SendData,
+    private readonly sendToClient: SendData,
+    private readonly driver: ExternalDriver,
+  ) {
+    upstream.on('message', async (data, isBinary) => {
+      const response = parseCommandResponse(data);
+      const internal = response && this.internal.get(response.id);
+      if (response && internal) {
+        this.internal.delete(response.id);
+        this.completeInternal(internal, response);
+        return;
+      }
+      if (response) {
+        this.releaseClientCommand(response);
+      }
+      await this.sendToClient(data as Buffer, {binary: isBinary});
+    });
+    upstream.once('close', () => this.terminate());
+    upstream.on('error', () => this.terminate());
+  }
+
+  /**
+   * Forward a client frame; the idle timer stays suspended until its response arrives.
+   *
+   * @param onSuccess Called with the result of the command before its response reaches the client
+   */
+  async forward(data: Buffer, onSuccess?: (result: BiDiResultData) => void): Promise<void> {
+    await runWithCommandTimeout(this.driver, async () => {
+      let id: number | undefined;
+      try {
+        const command = JSON.parse(data.toString());
+        if (typeof command.id === 'number') {
+          id = command.id;
+        }
+      } catch {
+        // the upstream server is responsible for rejecting malformed commands
+      }
+      // the response of an own command with the same id must not be taken for this one
+      while (id !== undefined && this.internal.has(id)) {
+        await this.internal.get(id)?.settled;
+      }
+      let response: Promise<void> | undefined;
+      if (id !== undefined) {
+        response = new Promise<void>((resolve) => {
+          const pending = this.clientCommands.get(id) ?? new Set();
+          pending.add({finish: resolve, onSuccess});
+          this.clientCommands.set(id, pending);
+        });
+      }
+      await this.sendUpstream(data.toString('utf8'));
+      if (this.upstream.readyState !== WebSocket.OPEN) {
+        this.releaseClientCommands();
+      }
+      await response;
+    });
+  }
+
+  /**
+   * Send a command of Appium itself.
+   *
+   * @param onResponse Called synchronously with the result, before the next upstream frame is handled
+   * @param channel The `goog:channel` of the command, if any
+   * @throws {BidiUpstreamError} If the upstream server answers with an error
+   */
+  async execute(
+    method: string,
+    params: object,
+    onResponse?: (result: BiDiResultData) => void,
+    channel?: string,
+  ): Promise<BiDiResultData> {
+    const id = this.allocateId();
+    const settle = Promise.withResolvers<void>();
+    const result = new Promise<BiDiResultData>((resolve, reject) => {
+      this.internal.set(id, {resolve, reject, onResponse, settled: settle.promise, settle: settle.resolve});
+    });
+    // the socket may close while sending, before anyone awaits the result
+    // oxlint-disable-next-line promise/prefer-await-to-then, promise/catch-or-return -- only marks the rejection as handled
+    result.catch(() => {});
+    await this.sendUpstream(
+      JSON.stringify({id, method, params, ...(channel === undefined ? {} : {'goog:channel': channel})}),
+    );
+    if (this.upstream.readyState !== WebSocket.OPEN) {
+      this.terminate();
+    }
+    return await result;
+  }
+
+  /** Release the idle timer guards of the client commands, e.g. when the client has gone */
+  releaseClientCommands(): void {
+    for (const [id, pending] of this.clientCommands) {
+      this.clientCommands.delete(id);
+      for (const {finish} of pending) {
+        finish();
+      }
+    }
+  }
+
+  private allocateId(): number {
+    while (this.internal.has(this.nextInternalId) || this.clientCommands.has(this.nextInternalId)) {
+      this.nextInternalId--;
+    }
+    return this.nextInternalId--;
+  }
+
+  private completeInternal(command: InternalCommand, response: CommandResponse): void {
+    try {
+      if (response.type === 'success') {
+        try {
+          command.onResponse?.(response.result);
+        } catch {
+          // a failing callback must not break the handling of the upstream frames
+        }
+        command.resolve(response.result);
+      } else {
+        command.reject(new BidiUpstreamError(response.error, response.message, response.stacktrace));
+      }
+    } finally {
+      command.settle();
+    }
+  }
+
+  private releaseClientCommand(response: CommandResponse): void {
+    const pending = this.clientCommands.get(response.id);
+    const command = pending?.values().next().value;
+    if (!pending || !command) {
+      return;
+    }
+    pending.delete(command);
+    if (!pending.size) {
+      this.clientCommands.delete(response.id);
+    }
+    try {
+      if (response.type === 'success') {
+        command.onSuccess?.(response.result);
+      }
+    } catch {
+      // a failing observer must not break the handling of the upstream frames
+    }
+    command.finish();
+  }
+
+  private terminate(): void {
+    this.releaseClientCommands();
+    for (const [id, command] of this.internal) {
+      this.internal.delete(id);
+      command.reject(new Error('The upstream BiDi socket has been closed'));
+      command.settle();
+    }
+  }
+}
+
+type CommandResponse =
+  | {id: number; type: 'success'; result: BiDiResultData}
+  | {id: number; type: 'error'; error: string; message: string; stacktrace?: string};
+
+function parseCommandResponse(data: unknown): CommandResponse | undefined {
+  try {
+    const payload = Array.isArray(data)
+      ? Buffer.concat(data)
+      : Buffer.isBuffer(data)
+        ? data
+        : Buffer.from(data as ArrayBuffer);
+    const response = JSON.parse(payload.toString());
+    if (typeof response.id === 'number' && ['success', 'error'].includes(response.type)) {
+      return response;
+    }
+  } catch {
+    // opaque upstream frames are forwarded as they are
+  }
+  return undefined;
+}

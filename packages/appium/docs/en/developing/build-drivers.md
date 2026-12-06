@@ -563,6 +563,34 @@ capability), and then to set an internal field to that value, so that it can be 
 bidiProxyUrl`. Once all this is in place, Appium will proxy BiDi commands from the client straight
 to the upstream connection.
 
+The only exceptions are the `session.subscribe` and `session.unsubscribe` commands for the BiDi
+events that your driver emits itself (e.g., `appium:mediaStream.started`). The downstream server does
+not know these events, so Appium handles the subscriptions to them on its own and sends the events
+to the client through the same connection. To tell Appium which events these are, declare them in the
+static `newBidiEvents` of your driver class, in the same module-based format as `newBidiCommands`:
+
+```js
+static newBidiEvents = {
+  'appium:mediaStream': {
+    started: {params: {required: ['streamId'], optional: ['format']}},
+    ended: {params: {required: ['streamId']}},
+  },
+  log: {
+    entryAdded: {},
+  },
+};
+```
+
+The names are the module and the event joined with a dot (`appium:mediaStream.started`). The
+`params` are for documentation only, Appium does not check the events that your driver emits.
+
+Events whose module has the `appium:` vendor prefix always belong to Appium and need no declaration.
+Every other name is forwarded to the downstream server unless you declare it, so declare the events of
+your driver that don't have the prefix, such as `log.entryAdded`. A declared name in a module defined
+by the WebDriver BiDi spec (e.g., `log.entryAdded`) is subscribed on both sides, any other declared
+name only in Appium. If the names of your events depend on a capability, declare all the variants. See [BiDi
+subscriptions on forwarded connections](../guides/bidi.md) for how this looks to the client.
+
 ### Understand server-assigned driver properties and security flags
 
 When your driver is running under the main Appium server, Appium assigns a small set of

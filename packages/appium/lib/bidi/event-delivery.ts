@@ -68,6 +68,7 @@ class EventDelivery {
     this.counts = eventCountsOf(options.driver);
   }
 
+  /** Starts the event delivery and returns a function that stops it and releases its resources */
   start(): () => void {
     const {ws, driver, plugins} = this.options;
     this.listenTo('driver', driver as ExtensionCore);

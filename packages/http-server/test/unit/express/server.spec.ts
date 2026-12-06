@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
@@ -988,7 +989,15 @@ describe('server configuration', function () {
 function getStatus(port: number, targetHost: string, hostHeader: string): Promise<{status: number}> {
   return new Promise((resolve, reject) => {
     const req = http.request(
-      {host: targetHost, port, path: '/status', headers: {host: hostHeader, accept: 'application/json'}},
+      {
+        host: targetHost,
+        port,
+        path: '/status',
+        // do not reuse a keep-alive socket: this helper may talk to a new server on the
+        // same port after the previous one was closed
+        agent: false,
+        headers: {host: hostHeader, accept: 'application/json'},
+      },
       (res) => {
         res.resume();
         res.on('end', () => resolve({status: res.statusCode ?? 0}));
@@ -1042,7 +1051,13 @@ describe('deny-foreign-hosts server boundary', function () {
   });
 
   for (const address of ['0.0.0.0', '::']) {
-    it(`keeps the hostname BiDi advertises reachable when listening on ${address}`, async function () {
+    it(`keeps the hostname BiDi advertises reachable when listening on ${address}`, async (t) => {
+      // some CI containers have no IPv6 loopback; binding to '::' then connecting to
+      // '::1' fails for reasons unrelated to the Host check
+      if (address === '::' && !(await isIpv6LoopbackAvailable())) {
+        t.skip('no IPv6 loopback available');
+        return;
+      }
       const driver = fakeDriver();
 
       const _server = await server({
@@ -1064,3 +1079,17 @@ describe('deny-foreign-hosts server boundary', function () {
     });
   }
 });
+
+/**
+ * Some CI containers have no IPv6 loopback. Probe by binding to `::1` so the `::` case can
+ * be skipped instead of failing on EAFNOSUPPORT/EADDRNOTAVAIL from the connection.
+ *
+ * @returns Promise resolving to `true` when `::1` can be bound
+ */
+async function isIpv6LoopbackAvailable(): Promise<boolean> {
+  return await new Promise((resolve) => {
+    const probe = net.createServer();
+    probe.once('error', () => resolve(false));
+    probe.listen(0, '::1', () => probe.close(() => resolve(true)));
+  });
+}

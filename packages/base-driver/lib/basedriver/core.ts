@@ -143,10 +143,8 @@ export class DriverCore<const C extends Constraints, Settings extends StringReco
   }
 
   /**
-   * Override to return the name of the BiDi frame field that carries a channel of the proxied
-   * protocol (e.g. Chromium's `goog:channel`), if the websocket at `bidiProxyUrl` has such a concept.
-   *
-   * @returns {string | null}
+   * Override to return the BiDi frame field that carries a channel of the proxied protocol
+   * (e.g. `goog:channel`), if the socket at `bidiProxyUrl` has such a concept.
    */
   get bidiProxyChannelKey(): string | null {
     return null;

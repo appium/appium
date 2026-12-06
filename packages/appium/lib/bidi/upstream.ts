@@ -15,6 +15,26 @@ interface InternalCommand {
   settle: () => void;
 }
 
+// the fields of the frames of the protocol itself, which a channel must not overwrite
+const RESERVED_FRAME_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'type',
+  'method',
+  'params',
+  'result',
+  'error',
+  'message',
+  'stacktrace',
+  'context',
+]);
+
+/** @returns The frame field of the channel that the driver declares, if it declares a valid one */
+export function channelKeyOf(driver: object): string | undefined {
+  // read defensively: the driver may come from a package that predates the property
+  const key = (driver as {bidiProxyChannelKey?: unknown}).bidiProxyChannelKey;
+  return typeof key === 'string' && key && !RESERVED_FRAME_KEYS.has(key) ? key : undefined;
+}
+
 /** An error response of the upstream server to a command that Appium sent itself */
 export class BidiUpstreamError extends Error {
   constructor(

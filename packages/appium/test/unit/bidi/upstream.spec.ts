@@ -6,7 +6,7 @@ import type {ExternalDriver} from '@appium/types';
 import sinon from 'sinon';
 import {type RawData, WebSocket, WebSocketServer} from 'ws';
 
-import {BidiUpstreamChannel, BidiUpstreamError} from '../../../lib/bidi/upstream.js';
+import {BidiUpstreamChannel, BidiUpstreamError, channelKeyOf} from '../../../lib/bidi/upstream.js';
 
 const SESSION_ID = 'upstream-session';
 const MAX_ID = Number.MAX_SAFE_INTEGER;
@@ -22,6 +22,27 @@ function newDriver(): BaseDriver<any> {
   driver.newCommandTimeoutMs = 0;
   return driver;
 }
+
+describe('channelKeyOf', function () {
+  const keyOf = (bidiProxyChannelKey?: unknown) => channelKeyOf({bidiProxyChannelKey});
+
+  it('should return the declared key', function () {
+    assert.equal(keyOf('x:channel'), 'x:channel');
+  });
+
+  it('should ignore a missing, empty or non-string key', function () {
+    assert.equal(channelKeyOf({}), undefined);
+    for (const value of [undefined, null, '', 1, {}]) {
+      assert.equal(keyOf(value), undefined);
+    }
+  });
+
+  it('should reject the fields of the protocol itself', function () {
+    for (const value of ['id', 'type', 'method', 'params', 'result', 'error', 'message', 'context']) {
+      assert.equal(keyOf(value), undefined);
+    }
+  });
+});
 
 describe('BidiUpstreamChannel', function () {
   const cleanups: (() => Promise<void> | void)[] = [];

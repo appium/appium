@@ -27,7 +27,7 @@ import {
   trackBiDiEvent,
 } from './flow-control.js';
 import {ForwardedSubscriptions} from './forwarded-subscriptions.js';
-import {BidiUpstreamChannel} from './upstream.js';
+import {BidiUpstreamChannel, channelKeyOf} from './upstream.js';
 
 type ExtensionPlugin = Plugin & ExtensionCore;
 /** What the BiDi handlers need from the umbrella driver (`AppiumDriver`), which provides it. */
@@ -632,13 +632,6 @@ function initBidiEventListeners(
   }
   ws.once('close', disposeConnection);
   BIDI_CONNECTION_CLEANUPS.set(ws, disposeConnection);
-}
-
-/** The name of the frame field that carries the channel of the upstream protocol, if the driver declares one */
-function channelKeyOf(driver: AnyDriver): string | undefined {
-  // read defensively: the driver may come from a package that predates the property
-  const key = (driver as {bidiProxyChannelKey?: unknown}).bidiProxyChannelKey;
-  return typeof key === 'string' && key ? key : undefined;
 }
 
 /**

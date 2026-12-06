@@ -42,7 +42,7 @@ export interface EventDeliveryOptions {
   plugins: ExtensionCore[];
   send: SendData;
   guard: BiDiConnectionGuard;
-  /** The subscriptions of a forwarded connection; its events are delivered only to the connection that has subscribed */
+  /** Set for a forwarded connection, which gets only the events that it has subscribed to */
   subscriptions: ForwardedSubscriptions | null;
 }
 

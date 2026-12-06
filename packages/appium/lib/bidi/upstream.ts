@@ -2,7 +2,8 @@ import {runWithCommandTimeout} from '@appium/base-driver';
 import type {BiDiResultData, ExternalDriver} from '@appium/types';
 import {WebSocket} from 'ws';
 
-type SendData = (data: string | Buffer, options?: {binary?: boolean}) => Promise<void>;
+import type {SendData} from './common.js';
+
 interface ClientCommand {
   finish: () => void;
   onSuccess?: (result: BiDiResultData) => void;

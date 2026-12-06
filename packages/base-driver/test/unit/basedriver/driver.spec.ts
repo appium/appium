@@ -81,6 +81,15 @@ describe('BaseDriver', function () {
     });
   });
 
+  describe('BiDi proxying', function () {
+    it('should not proxy and declare no channel by default', function () {
+      const driver = new BaseDriver<any>();
+
+      assert.equal(driver.bidiProxyUrl, null);
+      assert.equal(driver.bidiProxyChannelKey, null);
+    });
+  });
+
   describe('constructor', function () {
     it('should initialize "opts"', function () {
       const driver = new BaseDriver({} as InitialOpts);

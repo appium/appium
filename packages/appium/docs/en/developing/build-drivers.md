@@ -591,6 +591,12 @@ by the WebDriver BiDi spec (e.g., `log.entryAdded`) is subscribed on both sides,
 name only in Appium. If the names of your events depend on a capability, declare all the variants. See [BiDi
 subscriptions on forwarded connections](../guides/bidi.md) for how this looks to the client.
 
+If the downstream protocol multiplexes clients over one connection with a field of the frames (e.g.,
+Chromium's `goog:channel`), implement `get bidiProxyChannelKey` and return the name of that field. Appium
+then keeps the value on the commands that it sends and answers itself, and puts it on the events that it
+delivers for the subscriptions made on that channel. Without it, such a field is passed through on
+forwarded commands only, and Appium's own replies and events have no channel.
+
 ### Understand server-assigned driver properties and security flags
 
 When your driver is running under the main Appium server, Appium assigns a small set of

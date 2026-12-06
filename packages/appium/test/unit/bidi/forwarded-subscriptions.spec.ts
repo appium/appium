@@ -76,6 +76,9 @@ class ForwardedDriver extends BaseDriver<any> {
   override get bidiProxyUrl(): string {
     return this.url;
   }
+  override get bidiProxyChannelKey(): string {
+    return 'test:channel';
+  }
   static newBidiEvents = {'appium:clock': {currentTime: {}}, log: {entryAdded: {}}};
 }
 
@@ -279,10 +282,10 @@ class Client {
     return await until(() => this.messages.find((m) => m.id === id));
   }
 
-  /** Send a command with the given `goog:channel` and wait for the response with its id */
+  /** Send a command with the given `test:channel` and wait for the response with its id */
   async requestOnChannel(method: string, params: object, channel: string): Promise<Message> {
     const id = this.nextId++;
-    this.sendRaw(JSON.stringify({id, method, params, 'goog:channel': channel}));
+    this.sendRaw(JSON.stringify({id, method, params, 'test:channel': channel}));
     return await until(() => this.messages.find((m) => m.id === id));
   }
 
@@ -1284,10 +1287,10 @@ describe('forwarded connections', function () {
       await settle();
 
       assert.deepEqual(
-        client.events.map((e) => e['goog:channel']),
+        client.events.map((e) => e['test:channel']),
         ['b'],
       );
-      assert.equal(JSON.parse(upstream.frames.at(-1) as string)['goog:channel'], 'a');
+      assert.equal(JSON.parse(upstream.frames.at(-1) as string)['test:channel'], 'a');
     });
 
     it('should keep the contexts that are not removed, and the other events of the subscription', async function () {
@@ -1543,27 +1546,27 @@ describe('forwarded connections', function () {
       await settle();
 
       assert.deepEqual(
-        client.events.filter((e) => e['goog:channel'] === 'b').map((e) => e.method),
+        client.events.filter((e) => e['test:channel'] === 'b').map((e) => e.method),
         [CLOCK, 'appium:clock.other'],
       );
     });
 
-    it('should keep goog:channel on the upstream command, the responses and the events', async function () {
+    it('should keep test:channel on the upstream command, the responses and the events', async function () {
       const {upstream, emitClock, connect} = await setup();
       const client = await connect();
       const response = await client.requestOnChannel('session.subscribe', {events: ['log.entryAdded', CLOCK]}, CHANNEL);
       emitClock();
       await until(() => client.events[0]);
 
-      assert.equal(JSON.parse(upstream.frames[0])['goog:channel'], CHANNEL);
-      assert.equal(response['goog:channel'], CHANNEL);
-      assert.equal(client.events[0]['goog:channel'], CHANNEL);
+      assert.equal(JSON.parse(upstream.frames[0])['test:channel'], CHANNEL);
+      assert.equal(response['test:channel'], CHANNEL);
+      assert.equal(client.events[0]['test:channel'], CHANNEL);
       const unsubscribed = await client.requestOnChannel(
         'session.unsubscribe',
         {subscriptions: [subscriptionIdOf(response)]},
         CHANNEL,
       );
-      assert.equal(unsubscribed['goog:channel'], CHANNEL);
+      assert.equal(unsubscribed['test:channel'], CHANNEL);
     });
 
     it('should deliver an event once per channel of the matching subscriptions', async function () {
@@ -1575,7 +1578,7 @@ describe('forwarded connections', function () {
       emitClock();
       await until(() => client.events.length >= 3);
 
-      assert.deepEqual(new Set(client.events.map((e) => e['goog:channel'])), new Set(['a', 'b', undefined]));
+      assert.deepEqual(new Set(client.events.map((e) => e['test:channel'])), new Set(['a', 'b', undefined]));
     });
   });
 

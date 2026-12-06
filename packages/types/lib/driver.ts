@@ -124,6 +124,8 @@ export interface Core<C extends Constraints, Settings extends StringRecord = Str
   validateLocatorStrategy(strategy: string, webContext?: boolean): void;
   proxyActive(sessionId?: string): boolean;
   get bidiProxyUrl(): string | null;
+  /** The BiDi frame field that carries a channel of the proxied protocol, if it has one */
+  readonly bidiProxyChannelKey?: string | null;
   getProxyAvoidList(sessionId?: string): RouteMatcher[];
   canProxy(sessionId?: string): boolean;
   proxyRouteIsAvoided(sessionId: string, method: string, url: string, body?: any): boolean;

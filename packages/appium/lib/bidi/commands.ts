@@ -27,7 +27,7 @@ import {
   trackBiDiEvent,
 } from './flow-control.js';
 import {ForwardedSubscriptions} from './forwarded-subscriptions.js';
-import {BidiUpstreamChannel} from './upstream.js';
+import {BidiUpstreamChannel, channelKeyOf} from './upstream.js';
 
 type ExtensionPlugin = Plugin & ExtensionCore;
 /** What the BiDi handlers need from the umbrella driver (`AppiumDriver`), which provides it. */
@@ -111,7 +111,13 @@ export function onBidiConnection(this: BidiHost, ws: WebSocket, req: IncomingMes
       initBidiSocketHandlers.bind(this);
     const upstream =
       proxyClient && sendToProxy
-        ? new BidiUpstreamChannel(proxyClient, sendToProxy, send, bidiHandlerDriver as ExternalDriver)
+        ? new BidiUpstreamChannel(
+            proxyClient,
+            sendToProxy,
+            send,
+            bidiHandlerDriver as ExternalDriver,
+            channelKeyOf(bidiHandlerDriver),
+          )
         : null;
     const subscriptions = initBidiSocketHandlersFunc(
       ws,
@@ -604,9 +610,9 @@ function initBidiEventListeners(
           channels.map((channel) =>
             send(
               // the default form is serialized once for all the connections
-              channel === undefined
+              channel === undefined || !subscriptions
                 ? serializeBiDiEvent(emitRecord, ev)
-                : Buffer.from(JSON.stringify({...ev, 'goog:channel': channel})),
+                : Buffer.from(JSON.stringify(subscriptions.tag(ev, channel))),
               {binary: false},
             ),
           ),

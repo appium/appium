@@ -1,8 +1,9 @@
 import {MAX_BIDI_SUBSCRIPTIONS} from '@appium/base-driver';
-import type {AppiumLogger} from '@appium/types';
+import type {AppiumLogger, BiDiResultData} from '@appium/types';
 
 import type {SendData} from './common.js';
 import {classifyBidiEvent, declaredEvents, type EventRoute} from './event-routing.js';
+import {RemovalRetry} from './removal-retry.js';
 import {
   type BiDiResponse,
   MAX_RAW,
@@ -48,14 +49,7 @@ export class ForwardedSubscriptions {
   // browser ids that a failed batch has removed upstream already, by batch, so that it can be sent again
   private readonly removedUpstream = new Map<string, Set<string>>();
   // After upstream removal, only pairs subscribed again need to be sent on a retry.
-  private readonly removedByName = new Map<
-    string,
-    {
-      channel?: string;
-      events: string[];
-      resend: Map<string, Set<string>>;
-    }
-  >();
+  private readonly removedByName = new Map<string, RemovalRetry>();
   // The public ID whose removal failed owns the retry for each affected subscription.
   private readonly pendingRestore = new WeakMap<Owned, WeakMap<Owned, string[]>>();
   private closed = false;
@@ -134,15 +128,19 @@ export class ForwardedSubscriptions {
   /**
    * @returns What to do with the result of a command that is forwarded as it is, if it matters here
    */
-  observe(data: Buffer): (() => void) | undefined {
+  observe(data: Buffer): ((result: BiDiResultData) => void) | undefined {
     const command = this.parse(data);
     if (command?.kind === 'subscribe') {
       // the events are back upstream only when the server has accepted the request
-      return () => this.restored(command, command.params.events);
+      return (result) => this.restored(command, command.params.events, result);
     }
     if (command?.kind === 'unsubscribe' && command.params.events) {
       const {events, contexts} = command.params;
       return () => this.dropPartnerEvents(events, command.channel, contexts);
+    }
+    if (command?.kind === 'unsubscribe' && command.params.subscriptions) {
+      const ids = command.params.subscriptions;
+      return () => this.removedIds(ids);
     }
     return undefined;
   }
@@ -223,7 +221,7 @@ export class ForwardedSubscriptions {
           if (this.closed) {
             return;
           }
-          this.restored(cmd, remote);
+          this.restored(cmd, remote, result);
           const partner = (result as {subscription?: string} | undefined)?.subscription;
           this.serverIds = typeof partner === 'string';
           if (typeof partner === 'string') {
@@ -263,7 +261,7 @@ export class ForwardedSubscriptions {
     try {
       // first, so that an unknown id leaves the partners alone; it is atomic upstream
       if (sent.length) {
-        await this.upstream.execute('session.unsubscribe', {subscriptions: sent});
+        await this.upstream.execute('session.unsubscribe', {subscriptions: sent}, () => this.removedIds(sent));
         sent.forEach((id) => removed.add(id));
         this.removedUpstream.set(batch, removed);
       }
@@ -300,6 +298,9 @@ export class ForwardedSubscriptions {
     const invalid = checkNames(cmd.params);
     if (invalid) {
       return await this.reply(cmd, invalidArgument(cmd.id, invalid));
+    }
+    if (remote.length && cmd.params.contexts !== undefined && this.serverIds !== false) {
+      return await this.reply(cmd, invalidArgument(cmd.id, 'Use subscription IDs to remove scoped browser events'));
     }
     // Upstream goes first, so that a rejected request changes nothing. If the local part fails then, the
     // events that were removed upstream are remembered, since the server rejects them the second time.
@@ -354,20 +355,7 @@ export class ForwardedSubscriptions {
   // removal only; it does not reach the subscriptions of other contexts.
   private dropPartnerEvents(names: string[], channel: string | undefined, contexts?: string[]): void {
     const removal = contexts?.length ? contexts : [''];
-    // A successful removal also satisfies matching pairs saved by earlier failed requests.
-    for (const state of this.removedByName.values()) {
-      if (state.channel !== channel) {
-        continue;
-      }
-      for (const context of removal) {
-        const resend = state.resend.get(context);
-        for (const event of resend ?? []) {
-          if (names.some((name) => event === name || event.split('.')[0] === name)) {
-            resend?.delete(event);
-          }
-        }
-      }
-    }
+    this.removedNames(names, channel, removal);
     for (const entry of this.upstreamParts()) {
       if (entry.channel !== channel || !entry.partnerEvents) {
         continue;
@@ -417,7 +405,7 @@ export class ForwardedSubscriptions {
         return;
       }
       if (this.serverIds) {
-        return await this.upstream.forward(data, () => this.restored(command, command.params.events));
+        return await this.upstream.forward(data, (result) => this.restored(command, command.params.events, result));
       }
       if (this.exceeds(keys)) {
         return await this.reply(command, invalidArgument(command.id, 'Too many subscriptions'));
@@ -427,7 +415,7 @@ export class ForwardedSubscriptions {
     keys.forEach((key) => this.reserved.set(key, (this.reserved.get(key) ?? 0) + 1));
     try {
       await this.upstream.forward(data, (result) => {
-        this.restored(command, command.params.events);
+        this.restored(command, command.params.events, result);
         if (typeof (result as {subscription?: unknown} | undefined)?.subscription === 'string') {
           this.serverIds = true;
         } else {
@@ -509,52 +497,53 @@ export class ForwardedSubscriptions {
   }
 
   // the events may be back upstream, so what a failed unsubscription has removed there is not gone any more
-  private restored(cmd: Subscribe, names: string[]): void {
+  private restored(cmd: Subscribe, names: string[], result: BiDiResultData): void {
+    this.recordRestore(cmd.channel, names, rawContexts(cmd), cmd.params.userContexts, result);
+  }
+
+  private recordRestore(
+    channel: string | undefined,
+    names: string[],
+    contexts: string[],
+    userContexts: unknown,
+    result: BiDiResultData,
+  ): void {
+    const id = (result as {subscription?: string} | undefined)?.subscription;
     for (const state of this.removedByName.values()) {
-      if (state.channel !== cmd.channel || cmd.params.userContexts !== undefined) {
-        continue;
+      if (state.channel === channel && userContexts === undefined) {
+        state.restore(names, contexts, typeof id === 'string' ? id : undefined);
       }
-      for (const context of rawContexts(cmd)) {
-        const resend = state.resend.get(context);
-        if (resend) {
-          for (const event of state.events) {
-            for (const name of names) {
-              if (overlap(name, event)) {
-                // A single member may have been restored after a whole module was removed.
-                resend.add(name.includes('.') ? name : event);
-              }
-            }
-          }
-        }
+    }
+  }
+
+  private removedNames(names: string[], channel: string | undefined, removal: string[]): void {
+    // A successful removal also satisfies matching pairs saved by earlier failed requests.
+    for (const state of this.removedByName.values()) {
+      if (state.channel === channel) {
+        state.removeNames(names, removal);
       }
+    }
+  }
+
+  private removedIds(ids: string[]): void {
+    for (const state of this.removedByName.values()) {
+      state.removeIds(ids);
     }
   }
 
   private async removeByName(cmd: Unsubscribe, request: string, events: string[]): Promise<void> {
     const contexts = cmd.params.contexts ?? [''];
     const previous = this.removedByName.get(request);
-    const state = previous ?? {
-      channel: cmd.channel,
-      events,
-      resend: new Map(contexts.map((context) => [context, new Set<string>()])),
-    };
-    const groups = new Map<string, {events: string[]; contexts: string[]}>();
-    for (const [context, resend] of previous?.resend ?? []) {
-      if (!resend.size) {
-        continue;
-      }
-      const names = [...resend].sort();
-      const key = JSON.stringify(names);
-      const group = groups.get(key) ?? {events: [...resend], contexts: []};
-      group.contexts.push(context);
-      groups.set(key, group);
-    }
-    // Preserve the original request on the first attempt, including validation by the server.
-    const removals = previous ? [...groups.values()] : [{events, contexts}];
+    const state = previous ?? new RemovalRetry(cmd.channel, events, contexts);
+    const removals = previous ? previous.groups() : [{events, contexts, missing: []}];
     for (const group of removals) {
       const params = {...cmd.params, events: group.events};
       if (cmd.params.contexts !== undefined) {
         params.contexts = group.contexts;
+      }
+      if (group.missing.length) {
+        // Legacy servers reject removing a module if even one member is already absent.
+        await this.upstream.execute('session.subscribe', {...params, events: group.missing}, undefined, cmd.channel);
       }
       await this.upstream.execute(
         'session.unsubscribe',
@@ -674,44 +663,84 @@ export class ForwardedSubscriptions {
    * @returns The first failure of another kind, if any
    */
   private async removeUpstream(entries: Owned[]): Promise<unknown> {
-    let failure = await this.removePartners(entries.filter((entry) => entry.partner));
-    for (const entry of entries) {
+    let failure = await this.removePartners(entries);
+    const removing = new Set(entries);
+    const restores = new Map<Owned, Map<Owned, string[]>>();
+    const hasPartnerEvents = entries.some((entry) => entry.partnerEvents);
+    // Also recover a previously interrupted restore on the next legacy upstream removal.
+    const owners = hasPartnerEvents ? new Set([...entries, ...this.owned.values()]) : removing;
+    for (const entry of owners) {
       const removed: {names: string[]; contexts: string[]}[] = [];
-      if (!failure && entry.partnerEvents) {
+      if (removing.has(entry) && !failure && entry.partnerEvents) {
         failure = await this.removePartnerEvents(entry, removed);
       }
       const pending = this.pendingRestore.get(entry);
-      this.pendingRestore.delete(entry);
       if (!removed.length && !pending) {
         continue;
       }
-      for (const other of this.upstreamParts()) {
-        if (entries.includes(other)) {
-          continue;
-        }
-        const events = other.partnerEvents?.filter(
-          (event) =>
-            pending?.get(other)?.includes(event) ||
-            removed.some(
-              ({names, contexts}) =>
-                names.some((name) => overlap(name, event)) &&
-                contexts.some((c) => contextsOf(other, event).includes(c)),
-            ),
-        );
-        if (!events?.length) {
-          continue;
-        }
-        try {
-          await this.restoreUpstream(other, events);
-        } catch (err) {
-          const retry = this.pendingRestore.get(entry) ?? new WeakMap<Owned, string[]>();
-          retry.set(other, events);
-          this.pendingRestore.set(entry, retry);
-          failure ??= err;
+      this.pendingRestore.delete(entry);
+      this.collectRestores(entry, removed, pending, removing, restores);
+    }
+    for (const [part, byOwner] of restores) {
+      try {
+        await this.restoreUpstream(part, [...new Set([...byOwner.values()].flat())]);
+      } catch (err) {
+        for (const [owner, events] of byOwner) {
+          const retry = this.pendingRestore.get(owner) ?? new WeakMap<Owned, string[]>();
+          retry.set(part, events);
+          this.pendingRestore.set(owner, retry);
+          if (removing.has(owner)) {
+            failure ??= err;
+          }
         }
       }
     }
     return failure;
+  }
+
+  private collectRestores(
+    entry: Owned,
+    removed: {names: string[]; contexts: string[]}[],
+    pending: WeakMap<Owned, string[]> | undefined,
+    removing: Set<Owned>,
+    restores: Map<Owned, Map<Owned, string[]>>,
+  ): void {
+    for (const other of this.upstreamParts()) {
+      if (removing.has(other) || other.channel !== entry.channel) {
+        continue;
+      }
+      const events = other.partnerEvents?.filter(
+        (event) =>
+          pending?.get(other)?.includes(event) ||
+          removed.some(
+            ({names, contexts}) =>
+              names.some((name) => overlap(name, event)) && contexts.some((c) => contextsOf(other, event).includes(c)),
+          ),
+      );
+      if (events?.length) {
+        const byOwner = restores.get(other) ?? new Map<Owned, string[]>();
+        byOwner.set(entry, events);
+        restores.set(other, byOwner);
+      }
+    }
+  }
+
+  private subscribePartner(part: Owned, names: string[], contexts: string[]): Promise<BiDiResultData> {
+    return this.upstream.execute(
+      'session.subscribe',
+      subscribeParams(part, names, contexts),
+      (result) => this.recordRestore(part.channel, names, contexts, part.partnerScope?.userContexts, result),
+      part.channel,
+    );
+  }
+
+  private unsubscribePartner(part: Owned, names: string[], contexts: string[]): Promise<BiDiResultData> {
+    return this.upstream.execute(
+      'session.unsubscribe',
+      {events: names, ...contextsParam(contexts)},
+      () => this.removedNames(names, part.channel, contexts),
+      part.channel,
+    );
   }
 
   // Removes the events by name, in the contexts that each of them is left in.
@@ -733,15 +762,7 @@ export class ForwardedSubscriptions {
     const kept: string[] = [];
     let failure: unknown;
     for (const {events, contexts} of groups.values()) {
-      const remove = (list: string[]) =>
-        inLiveContexts(contexts, (live) =>
-          this.upstream.execute(
-            'session.unsubscribe',
-            {events: list, ...contextsParam(live)},
-            undefined,
-            entry.channel,
-          ),
-        );
+      const remove = (list: string[]) => inLiveContexts(contexts, (live) => this.unsubscribePartner(entry, list, live));
       try {
         await remove(events);
         removed.push({names: events, contexts});
@@ -780,9 +801,7 @@ export class ForwardedSubscriptions {
       }
       const missing = contextsOf(entry, module).filter((c) => !contexts.includes(c));
       if (missing.length) {
-        await inLiveContexts(missing, (live) =>
-          this.upstream.execute('session.subscribe', subscribeParams(entry, [member], live), undefined, entry.channel),
-        );
+        await inLiveContexts(missing, (live) => this.subscribePartner(entry, [member], live));
       }
       entry.partnerContexts?.delete(member);
     }
@@ -799,9 +818,7 @@ export class ForwardedSubscriptions {
       groups.set(JSON.stringify(contexts), group);
     }
     for (const group of groups.values()) {
-      await inLiveContexts(group.contexts, (live) =>
-        this.upstream.execute('session.subscribe', subscribeParams(part, group.events, live), undefined, part.channel),
-      );
+      await inLiveContexts(group.contexts, (live) => this.subscribePartner(part, group.events, live));
     }
     for (const [member, contexts] of part.partnerContexts ?? []) {
       const module = member.split('.')[0];
@@ -809,45 +826,39 @@ export class ForwardedSubscriptions {
       if (module === member || !back.length) {
         continue;
       }
-      await inLiveContexts(back, (live) =>
-        this.upstream.execute(
-          'session.unsubscribe',
-          {events: [member], ...contextsParam(live)},
-          undefined,
-          part.channel,
-        ),
-      );
+      await inLiveContexts(back, (live) => this.unsubscribePartner(part, [member], live));
       for (const holder of this.upstreamParts()) {
         const given = back.filter((c) => contextsOf(holder, member).includes(c));
-        if (holder !== part && holder.partnerEvents?.some((e) => overlap(e, member)) && given.length) {
-          await inLiveContexts(given, (live) =>
-            this.upstream.execute(
-              'session.subscribe',
-              subscribeParams(holder, [member], live),
-              undefined,
-              holder.channel,
-            ),
-          );
+        if (
+          holder !== part &&
+          holder.channel === part.channel &&
+          holder.partnerEvents?.some((e) => overlap(e, member)) &&
+          given.length
+        ) {
+          await inLiveContexts(given, (live) => this.subscribePartner(holder, [member], live));
         }
       }
     }
   }
 
   private async removePartners(entries: Owned[]): Promise<unknown> {
-    if (!entries.length) {
+    const partners = entries.flatMap((entry) => (entry.partner ? [{entry, id: entry.partner}] : []));
+    if (!partners.length) {
       return undefined;
     }
     try {
-      await this.upstream.execute('session.unsubscribe', {subscriptions: entries.map((e) => e.partner)});
-      entries.forEach((entry) => (entry.partner = null));
+      const ids = partners.map(({id}) => id);
+      await this.upstream.execute('session.unsubscribe', {subscriptions: ids}, () => this.removedIds(ids));
+      partners.forEach(({entry}) => (entry.partner = null));
       return undefined;
     } catch {
       // one absent partner fails the whole batch, so the rest is tried one by one
     }
     let failure: unknown;
-    for (const entry of entries) {
+    for (const {entry, id} of partners) {
       try {
-        await this.upstream.execute('session.unsubscribe', {subscriptions: [entry.partner]});
+        const ids = [id];
+        await this.upstream.execute('session.unsubscribe', {subscriptions: ids}, () => this.removedIds(ids));
         entry.partner = null;
       } catch (err) {
         if (err instanceof BidiUpstreamError && err.code === 'invalid argument') {

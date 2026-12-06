@@ -73,6 +73,10 @@ log of Appium, and `console` for the browser.
 works as well, on both sides. If a shared event was subscribed on one side only, the downstream
 server may reject the command. Unsubscribe by ID in that case.
 
+To remove a context-scoped subscription that includes both Appium and browser events, use its
+subscription ID. Appium accepts the legacy mixed `{events, contexts}` removal only after the
+downstream server has returned a subscription without an ID.
+
 ## Subscriptions with `contexts`
 
 `contexts` is sent to both sides unchanged, but they interpret it differently:

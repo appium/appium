@@ -95,6 +95,8 @@ class FakeUpstream {
   omitSubscriptionId = false;
   /** Answer `session.unsubscribe` with a transient error and keep the subscriptions */
   failUnsubscribe = false;
+  /** Answer `session.subscribe` with a transient error */
+  failSubscribe = false;
   /** Delay the answers to `session.unsubscribe` until released */
   holdUnsubscribe: Promise<void> | null = null;
   private counter = 0;
@@ -180,6 +182,9 @@ class FakeUpstream {
       params?.contexts?.some((c: string) => this.closed.has(c))
     ) {
       return socket.send(JSON.stringify({type: 'error', id, error: 'no such frame', message: 'no such context'}));
+    }
+    if (method === 'session.subscribe' && this.failSubscribe) {
+      return socket.send(JSON.stringify({type: 'error', id, error: 'unknown error', message: 'try later'}));
     }
     if (method === 'session.subscribe') {
       await this.holdSubscribe;
@@ -666,6 +671,23 @@ describe('forwarded connections', function () {
         events: ['log.entryAdded'],
         contexts: ['tab-1'],
       });
+    });
+
+    it('should report a failed restore of another subscription and finish it when the request is sent again', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      upstream.omitSubscriptionId = true;
+      await client.subscribe([NETWORK]);
+      const mixed = subscriptionIdOf(await client.subscribe([CLOCK, NETWORK]));
+      upstream.failSubscribe = true;
+      const failed = await client.request('session.unsubscribe', {subscriptions: [mixed]});
+      upstream.failSubscribe = false;
+      const retried = await client.request('session.unsubscribe', {subscriptions: [mixed]});
+
+      assert.equal(failed.type, 'error');
+      assert.equal(retried.type, 'success');
+      upstream.emit(NETWORK);
+      assert.equal((await until(() => client.events[0])).method, NETWORK);
     });
 
     it('should not restore what was removed by name if the server gave no ids', async function () {
@@ -1394,6 +1416,20 @@ describe('forwarded connections', function () {
       await until(() => client.messages.find((m) => m.id === 91));
       driver.holdLocalUnsubscribe = null;
       assert.equal(client.messages.find((m) => m.id === 90)?.type, 'error');
+
+      assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should keep the retry state if a subscription that the server rejects follows', async function () {
+      const {upstream, driver, connect} = await setup();
+      const client = await connect();
+      await client.subscribe([CLOCK, NETWORK]);
+      driver.failLocalUnsubscribe = true;
+      assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK]})).type, 'error');
+      driver.failLocalUnsubscribe = false;
+      upstream.closeContext('gone');
+      assert.equal((await client.subscribe([NETWORK], {contexts: ['gone']})).type, 'error');
 
       assert.equal((await client.request('session.unsubscribe', {events: [CLOCK, NETWORK]})).type, 'success');
       assert.equal(upstream.subscriptions.size, 0);

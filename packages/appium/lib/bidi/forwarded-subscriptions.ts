@@ -62,6 +62,8 @@ export class ForwardedSubscriptions {
   private readonly removedByName = new Map<string, Set<string>>();
   // the events that have been subscribed again while a by-name unsubscription was running
   private readonly resubscribed: string[][] = [];
+  // events that the removal of another subscription took from a part, and that are not subscribed again yet
+  private readonly pendingRestore = new WeakMap<Owned, string[]>();
   private closed = false;
 
   constructor(
@@ -94,7 +96,6 @@ export class ForwardedSubscriptions {
       const {local, remote} = split(command.params.events, command.params.userContexts ? ['local'] : undefined);
       if (!local.length) {
         // forwarded as it is, and not waiting for the commands in progress
-        this.restored(command.params.events);
         // the records are only needed for a server that gives no ids
         return this.serverIds ? null : () => this.forwardSubscribe(command, data);
       }
@@ -136,6 +137,10 @@ export class ForwardedSubscriptions {
    */
   observe(data: Buffer): (() => void) | undefined {
     const command = this.parse(data);
+    if (command?.kind === 'subscribe') {
+      // the events are back upstream only when the server has accepted the request
+      return () => this.restored(command.params.events);
+    }
     if (command?.kind === 'unsubscribe' && command.params.events) {
       const {events, contexts} = command.params;
       return () => this.dropPartnerEvents(events, command.channel, contexts);
@@ -412,6 +417,7 @@ export class ForwardedSubscriptions {
     keys.forEach((key) => this.reserved.set(key, (this.reserved.get(key) ?? 0) + 1));
     try {
       await this.upstream.forward(data, (result) => {
+        this.restored(command.params.events);
         if (typeof (result as {subscription?: unknown} | undefined)?.subscription === 'string') {
           this.serverIds = true;
         } else {
@@ -607,20 +613,30 @@ export class ForwardedSubscriptions {
       failure ??= await this.removePartnerEvents(entry, removed);
     }
     // without ids the server removes the events from all the subscriptions, so the others get them back
+    // a restore that failed is tried again by the next removal, such as the retry of the same request
     for (const other of this.upstreamParts()) {
-      const events = other.partnerEvents?.filter((e) =>
-        removed.some(
-          ({names, contexts}) =>
-            names.some((name) => overlap(name, e)) && contexts.some((c) => contextsOf(other, e).includes(c)),
-        ),
+      if (entries.includes(other)) {
+        continue;
+      }
+      const pending = this.pendingRestore.get(other) ?? [];
+      const events = other.partnerEvents?.filter(
+        (e) =>
+          pending.includes(e) ||
+          removed.some(
+            ({names, contexts}) =>
+              names.some((name) => overlap(name, e)) && contexts.some((c) => contextsOf(other, e).includes(c)),
+          ),
       );
-      if (!events?.length || entries.includes(other)) {
+      if (!events?.length) {
+        this.pendingRestore.delete(other);
         continue;
       }
       try {
         await this.restoreUpstream(other, events);
+        this.pendingRestore.delete(other);
       } catch (err) {
-        this.log.warn(`Could not restore the upstream events of another subscription: ${(err as Error).message}`);
+        this.pendingRestore.set(other, events);
+        failure ??= err;
       }
     }
     return failure;

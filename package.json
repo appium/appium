@@ -103,7 +103,7 @@
     "@types/ws": "8.18.2",
     "@types/yargs": "17.0.35",
     "asyncbox": "7.1.0",
-    "axios": "1.21.1",
+    "axios": "1.22.0",
     "conventional-changelog-conventionalcommits": "9.3.1",
     "cross-env": "10.1.0",
     "json-schema-to-typescript": "16.0.0",

@@ -109,6 +109,16 @@ Supported by: `@AppiumTestDistribution`
 appium plugin install --source=npm appium-interceptor
 ```
 
+### [Manina](https://github.com/Manina-AI/appium-manina-plugin)
+
+Find elements by a plain-language description, located on a screenshot by a vision model
+
+Supported by: `@Manina-AI`
+
+```sh title="Install This Plugin"
+appium plugin install --source=npm appium-manina-plugin
+```
+
 ### [OCR](https://github.com/jlipps/appium-ocr-plugin)
 
 Find elements via OCR text

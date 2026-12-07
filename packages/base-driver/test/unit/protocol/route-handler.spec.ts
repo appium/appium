@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {EventEmitter} from 'node:events';
 import {afterEach, describe, it} from 'node:test';
 
 import type {Core, Driver, MethodMap} from '@appium/types';
@@ -16,6 +15,7 @@ import {
 } from '../../../lib/protocol/index.js';
 import {driverShouldDoWdProxy, tryWdProxy} from '../../../lib/protocol/proxy.js';
 import {deprecatedCommandsLogged} from '../../../lib/protocol/route-handler.js';
+import {createMockReq, createMockRes} from '../../helpers.js';
 
 type RouteHandlerFn = (req: Request, res: Response) => void | Promise<void>;
 
@@ -46,150 +46,6 @@ function createMockApp(): RecordedApp {
   } as unknown as Express;
 
   return {app, routes, order};
-}
-
-interface MockResponseState {
-  statusCode: number;
-  headers: Record<string, string | string[]>;
-  body: unknown;
-  sentString?: string;
-  ended: boolean;
-  writableFinished: boolean;
-  destroyed: boolean;
-  closed: boolean;
-  socket: {writable: boolean; destroyed: boolean; write: (chunk: unknown) => boolean} | null;
-  res: Response;
-  done: Promise<void>;
-}
-
-function createMockRes(opts?: {disconnected?: boolean}): MockResponseState {
-  const emitter = new EventEmitter();
-  let resolveDone!: () => void;
-  const done = new Promise<void>((resolve) => {
-    resolveDone = resolve;
-  });
-
-  const state: MockResponseState = {
-    statusCode: 200,
-    headers: {},
-    body: undefined,
-    sentString: undefined,
-    ended: false,
-    writableFinished: false,
-    destroyed: Boolean(opts?.disconnected),
-    closed: Boolean(opts?.disconnected),
-    socket: {
-      writable: !opts?.disconnected,
-      destroyed: Boolean(opts?.disconnected),
-      write: () => true,
-    },
-    res: null as unknown as Response,
-    done,
-  };
-
-  const res = Object.assign(emitter, {
-    get statusCode() {
-      return state.statusCode;
-    },
-    set statusCode(code: number) {
-      state.statusCode = code;
-    },
-    get writableFinished() {
-      return state.writableFinished;
-    },
-    set writableFinished(v: boolean) {
-      state.writableFinished = v;
-    },
-    get destroyed() {
-      return state.destroyed;
-    },
-    set destroyed(v: boolean) {
-      state.destroyed = v;
-    },
-    get closed() {
-      return state.closed;
-    },
-    set closed(v: boolean) {
-      state.closed = v;
-    },
-    get socket() {
-      return state.socket;
-    },
-    set socket(s: MockResponseState['socket']) {
-      state.socket = s;
-    },
-    status(code: number) {
-      state.statusCode = code;
-      return res;
-    },
-    set(key: string | Record<string, string>, value?: string) {
-      if (typeof key === 'string' && value !== undefined) {
-        state.headers[key.toLowerCase()] = value;
-      } else if (typeof key === 'object') {
-        for (const [k, v] of Object.entries(key)) {
-          state.headers[k.toLowerCase()] = v;
-        }
-      }
-      return res;
-    },
-    setHeader(key: string, value: string) {
-      state.headers[key.toLowerCase()] = value;
-      return res;
-    },
-    getHeaders() {
-      return {...state.headers};
-    },
-    json(payload: unknown) {
-      state.body = payload;
-      state.writableFinished = true;
-      state.ended = true;
-      emitter.emit('finish');
-      emitter.emit('close');
-      resolveDone();
-      return res;
-    },
-    send(payload: unknown) {
-      if (typeof payload === 'string') {
-        state.sentString = payload;
-        try {
-          state.body = JSON.parse(payload);
-        } catch {
-          state.body = payload;
-        }
-      } else {
-        state.body = payload;
-      }
-      state.writableFinished = true;
-      state.ended = true;
-      emitter.emit('finish');
-      emitter.emit('close');
-      resolveDone();
-      return res;
-    },
-    end() {
-      state.writableFinished = true;
-      state.ended = true;
-      emitter.emit('finish');
-      emitter.emit('close');
-      resolveDone();
-      return res;
-    },
-  });
-
-  state.res = res as unknown as Response;
-  return state;
-}
-
-function createMockReq(overrides: Partial<Request> = {}): Request {
-  return {
-    method: 'GET',
-    path: '/status',
-    originalUrl: '/status',
-    params: {},
-    headers: {},
-    body: {},
-    ...overrides,
-  } as unknown as Request;
 }
 
 interface MockDriverOpts {
@@ -229,12 +85,6 @@ function createMockDriver(opts: MockDriverOpts = {}) {
   } as unknown as Core<any> & Driver<any>;
 
   return {driver, calls, logMessages};
-}
-
-async function flushMicrotasks(turns = 10): Promise<void> {
-  for (let i = 0; i < turns; i++) {
-    await Promise.resolve();
-  }
 }
 
 describe('protocol/route-handler', function () {
@@ -385,19 +235,21 @@ describe('protocol/route-handler', function () {
       } as unknown as MethodMap<any>;
       routeConfiguringFunction(driver)(app, {extraMethodMap});
 
-      const zeroLenRes = createMockRes();
-      routes.get('POST /session/:sessionId/url')!(
-        createMockReq({
-          method: 'POST',
-          params: {sessionId: 'sid-1'},
-          headers: {'content-length': ['0'] as unknown as string},
-          body: {},
-        }),
-        zeroLenRes.res,
-      );
-      await zeroLenRes.done;
-      assert.equal(zeroLenRes.statusCode, 400);
-      assert.match((zeroLenRes.body as any).value.message, /HTTP request body must be a JSON object/);
+      for (const contentLength of ['0', ['0'] as unknown as string]) {
+        const zeroLenRes = createMockRes();
+        routes.get('POST /session/:sessionId/url')!(
+          createMockReq({
+            method: 'POST',
+            params: {sessionId: 'sid-1'},
+            headers: {'content-length': contentLength},
+            body: {},
+          }),
+          zeroLenRes.res,
+        );
+        await zeroLenRes.done;
+        assert.equal(zeroLenRes.statusCode, 400);
+        assert.match((zeroLenRes.body as any).value.message, /HTTP request body must be a JSON object/);
+      }
 
       const arrayBodyRes = createMockRes();
       routes.get('POST /session/:sessionId/url')!(
@@ -603,16 +455,27 @@ describe('protocol/route-handler', function () {
     });
 
     it('should delete an abandoned session when the client disconnects before createSession finishes', async function () {
+      let resolveCreateStarted!: () => void;
+      const createStarted = new Promise<void>((resolve) => {
+        resolveCreateStarted = resolve;
+      });
       let releaseCreate!: () => void;
+      let resolveDeleteCalled!: () => void;
+      const deleteCalled = new Promise<void>((resolve) => {
+        resolveDeleteCalled = resolve;
+      });
       const {driver, calls, logMessages} = createMockDriver({
         executeCommand: async (cmd) => {
           if (cmd === 'createSession') {
-            await new Promise<void>((resolve) => {
+            const pendingCreate = new Promise<void>((resolve) => {
               releaseCreate = resolve;
             });
+            resolveCreateStarted();
+            await pendingCreate;
             return ['abandoned-sid', {platformName: 'iOS'}];
           }
           if (cmd === 'deleteSession') {
+            resolveDeleteCalled();
             return {error: new Error('cleanup warning')};
           }
           return null;
@@ -630,7 +493,7 @@ describe('protocol/route-handler', function () {
         }),
         createRes.res,
       );
-      await flushMicrotasks();
+      await createStarted;
 
       // Simulate client disconnect before createSession resolves
       createRes.destroyed = true;
@@ -639,10 +502,11 @@ describe('protocol/route-handler', function () {
         createRes.socket.writable = false;
         createRes.socket.destroyed = true;
       }
-      (createRes.res as unknown as EventEmitter).emit('close');
+      createRes.emitter.emit('close');
 
       releaseCreate();
-      await flushMicrotasks(20);
+      await deleteCalled;
+      await new Promise<void>((resolve) => setImmediate(resolve));
 
       assert.deepEqual(
         calls.map((c) => [c.cmd, c.args[0]]),
@@ -655,16 +519,27 @@ describe('protocol/route-handler', function () {
     });
 
     it('should delete an idempotent createSession when all waiting clients disconnect before completion', async function () {
+      let resolveCreateStarted!: () => void;
+      const createStarted = new Promise<void>((resolve) => {
+        resolveCreateStarted = resolve;
+      });
       let releaseCreate!: () => void;
+      let resolveDeleteCalled!: () => void;
+      const deleteCalled = new Promise<void>((resolve) => {
+        resolveDeleteCalled = resolve;
+      });
       const {driver, calls} = createMockDriver({
         executeCommand: async (cmd) => {
           if (cmd === 'createSession') {
-            await new Promise<void>((resolve) => {
+            const pendingCreate = new Promise<void>((resolve) => {
               releaseCreate = resolve;
             });
+            resolveCreateStarted();
+            await pendingCreate;
             return ['idem-abandoned-sid', {platformName: 'Android'}];
           }
           if (cmd === 'deleteSession') {
+            resolveDeleteCalled();
             throw new Error('delete threw');
           }
           return null;
@@ -686,16 +561,17 @@ describe('protocol/route-handler', function () {
         routes.get('POST /session')!(req, resState.res);
       });
       assert.equal(calledNext, true);
-      await flushMicrotasks();
+      await createStarted;
 
       resState.destroyed = true;
       if (resState.socket) {
         resState.socket.writable = false;
       }
-      (resState.res as unknown as EventEmitter).emit('close');
+      resState.emitter.emit('close');
 
       releaseCreate();
-      await flushMicrotasks(20);
+      await deleteCalled;
+      await new Promise<void>((resolve) => setImmediate(resolve));
 
       assert.equal(calls.length, 2);
       assert.equal(calls[1].cmd, 'deleteSession');

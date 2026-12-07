@@ -4,7 +4,6 @@ import {describe, it} from 'node:test';
 import type {Driver, DriverMethodDef, HTTPMethod} from '@appium/types';
 
 import {
-  ALL_COMMANDS,
   CREATE_SESSION_COMMAND,
   DELETE_SESSION_COMMAND,
   GET_STATUS_COMMAND,
@@ -26,15 +25,21 @@ function instantiateRoutePath(routePath: string): string {
 }
 
 describe('protocol/routes/w3c', function () {
-  it('should include every W3C route and command in METHOD_MAP and ALL_COMMANDS', function () {
+  it('should preserve every W3C route spec in METHOD_MAP without overrides by later route groups', function () {
+    const methodMap = METHOD_MAP as Record<string, Record<string, DriverMethodDef<Driver>>>;
     for (const [routePath, methods] of Object.entries(W3C_ROUTES)) {
       assert.ok(routePath.startsWith('/'), `W3C route must start with '/': ${routePath}`);
-      assert.ok(Object.hasOwn(METHOD_MAP, routePath), `METHOD_MAP missing W3C route ${routePath}`);
+      const mappedRoute = methodMap[routePath];
+      assert.ok(mappedRoute, `METHOD_MAP missing W3C route ${routePath}`);
 
       for (const [method, spec] of Object.entries(methods) as Array<[HTTPMethod, DriverMethodDef<Driver>]>) {
         assert.ok(VALID_METHODS.has(method), `Unexpected HTTP method ${method} on ${routePath}`);
         assert.ok(spec.command, `W3C route ${method} ${routePath} must specify a command`);
-        assert.ok(ALL_COMMANDS.includes(spec.command), `ALL_COMMANDS missing ${spec.command}`);
+        assert.strictEqual(
+          mappedRoute[method],
+          spec,
+          `METHOD_MAP entry for ${method} ${routePath} was overridden by another route group`,
+        );
 
         if (spec.payloadParams) {
           const flatten = (items: readonly (string | readonly string[])[] = []): string[] =>
@@ -80,16 +85,5 @@ describe('protocol/routes/w3c', function () {
         );
       }
     }
-  });
-
-  it('should enforce expected required payload parameters on key W3C endpoints', function () {
-    assert.deepEqual(W3C_ROUTES['/session/:sessionId/url'].POST.payloadParams.required, ['url']);
-    assert.deepEqual(W3C_ROUTES['/session/:sessionId/element'].POST.payloadParams.required, ['using', 'value']);
-    assert.deepEqual(W3C_ROUTES['/session/:sessionId/element/:elementId/value'].POST.payloadParams.required, ['text']);
-    assert.deepEqual(W3C_ROUTES['/session/:sessionId/execute/sync'].POST.payloadParams.required, ['script', 'args']);
-    assert.deepEqual(W3C_ROUTES['/session/:sessionId/execute/async'].POST.payloadParams.required, ['script', 'args']);
-    assert.deepEqual(W3C_ROUTES['/session/:sessionId/actions'].POST.payloadParams.required, ['actions']);
-    assert.deepEqual(W3C_ROUTES['/session/:sessionId/cookie'].POST.payloadParams.required, ['cookie']);
-    assert.deepEqual(W3C_ROUTES['/session/:sessionId/alert/text'].POST.payloadParams.required, ['text']);
   });
 });

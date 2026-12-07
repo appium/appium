@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import {EventEmitter} from 'node:events';
 import {describe, it} from 'node:test';
 
-import type {Request, Response} from 'express';
+import type {Request} from 'express';
 
 import {handleIdempotency, preserveIdempotentSessionResponse} from '../../../lib/protocol/idempotency.js';
+import {createMockReq, createMockRes} from '../../helpers.js';
 
 let keyCounter = 0;
 function uniqueKey(prefix: string): string {
@@ -12,145 +12,52 @@ function uniqueKey(prefix: string): string {
   return `unit-idem-${prefix}-${keyCounter}`;
 }
 
-interface MockSocket {
-  writable: boolean;
-  destroyed: boolean;
-  written: Buffer[];
-  write: (chunk: string | Uint8Array, encoding?: any, cb?: any) => boolean;
-}
-
-interface MockIdemResponse {
-  res: Response;
-  emitter: EventEmitter;
-  socket: MockSocket | null;
-  statusCode: number;
-  headers: Record<string, string | string[]>;
-  sentBody?: string;
-  writableFinished: boolean;
-  destroyed: boolean;
-}
-
-function createMockIdemRes(opts?: {noSocket?: boolean; destroyed?: boolean}): MockIdemResponse {
-  const emitter = new EventEmitter();
-  const written: Buffer[] = [];
-
-  const socket: MockSocket | null = opts?.noSocket
-    ? null
-    : {
-        writable: !opts?.destroyed,
-        destroyed: Boolean(opts?.destroyed),
-        written,
-        write(chunk: string | Uint8Array, encoding?: any, cb?: any): boolean {
-          let callback = cb;
-          let enc = encoding;
-          if (typeof enc === 'function') {
-            callback = enc;
-            enc = undefined;
-          }
-          written.push(typeof chunk === 'string' ? Buffer.from(chunk, enc) : Buffer.from(chunk));
-          callback?.();
-          return true;
-        },
-      };
-
-  const state: MockIdemResponse = {
-    res: null as unknown as Response,
-    emitter,
-    socket,
-    statusCode: 200,
-    headers: {},
-    sentBody: undefined,
-    writableFinished: false,
-    destroyed: Boolean(opts?.destroyed),
-  };
-
-  const res = Object.assign(emitter, {
-    get statusCode() {
-      return state.statusCode;
-    },
-    set statusCode(code: number) {
-      state.statusCode = code;
-    },
-    get writableFinished() {
-      return state.writableFinished;
-    },
-    set writableFinished(v: boolean) {
-      state.writableFinished = v;
-    },
-    get destroyed() {
-      return state.destroyed;
-    },
-    set destroyed(v: boolean) {
-      state.destroyed = v;
-    },
-    get socket() {
-      return state.socket;
-    },
-    status(code: number) {
-      state.statusCode = code;
-      return res;
-    },
-    set(headers: Record<string, string | string[]>) {
-      Object.assign(state.headers, headers);
-      return res;
-    },
-    getHeaders() {
-      return {...state.headers};
-    },
-    send(body: string) {
-      state.sentBody = body;
-      state.writableFinished = true;
-      return res;
-    },
-  });
-
-  state.res = res as unknown as Response;
-  return state;
-}
-
-function createMockReq(overrides: Partial<Request> = {}): Request {
-  return {
-    method: 'POST',
-    path: '/session',
-    headers: {},
-    ...overrides,
-  } as unknown as Request;
+function createIdemReq(overrides: Partial<Request> = {}): Request {
+  return createMockReq({method: 'POST', path: '/session', ...overrides});
 }
 
 describe('protocol/idempotency', function () {
   it('should call next() without caching when header is missing, empty, or method is not monitored', async function () {
     for (const req of [
-      createMockReq({method: 'POST', headers: {}}),
-      createMockReq({method: 'POST', headers: {'x-idempotency-key': ''}}),
-      createMockReq({method: 'GET', headers: {'x-idempotency-key': uniqueKey('get')}}),
-      createMockReq({method: 'DELETE', headers: {'x-idempotency-key': uniqueKey('delete')}}),
+      createIdemReq({method: 'POST', headers: {}}),
+      createIdemReq({method: 'POST', headers: {'x-idempotency-key': ''}}),
+      createIdemReq({method: 'GET', headers: {'x-idempotency-key': uniqueKey('get')}}),
+      createIdemReq({method: 'DELETE', headers: {'x-idempotency-key': uniqueKey('delete')}}),
     ]) {
       let nextCalls = 0;
-      const mockRes = createMockIdemRes();
+      const mockRes = createMockRes();
+      const originalWrite = mockRes.socket!.write;
       await handleIdempotency(req, mockRes.res, () => {
         nextCalls += 1;
       });
       assert.equal(nextCalls, 1);
+      assert.strictEqual(mockRes.socket!.write, originalWrite);
+      assert.equal(mockRes.emitter.listenerCount('finish'), 0);
     }
   });
 
   it('should skip caching when res.socket is absent', async function () {
     const key = uniqueKey('nosock');
     let nextCalls = 0;
-    await handleIdempotency(
-      createMockReq({headers: {'x-idempotency-key': key}}),
-      createMockIdemRes({noSocket: true}).res,
-      () => {
-        nextCalls += 1;
-      },
-    );
+    const noSockRes = createMockRes({noSocket: true});
+    await handleIdempotency(createIdemReq({headers: {'x-idempotency-key': key}}), noSockRes.res, () => {
+      nextCalls += 1;
+    });
     assert.equal(nextCalls, 1);
+    assert.equal(noSockRes.emitter.listenerCount('finish'), 0);
+
+    // A follow-up request with the same key must still hit next() rather than wait on or replay a cached entry
+    let followUpNext = 0;
+    await handleIdempotency(createIdemReq({headers: {'x-idempotency-key': key}}), createMockRes().res, () => {
+      followUpNext += 1;
+    });
+    assert.equal(followUpNext, 1);
   });
 
   it('should capture socket writes and replay the cached buffer for matching POST/PATCH requests', async function () {
     const key = uniqueKey('replay');
-    const req1 = createMockReq({method: 'PATCH', path: '/session/1/settings', headers: {'x-idempotency-key': [key]}});
-    const res1 = createMockIdemRes();
+    const req1 = createIdemReq({method: 'PATCH', path: '/session/1/settings', headers: {'x-idempotency-key': [key]}});
+    const res1 = createMockRes();
     let next1 = 0;
     await handleIdempotency(req1, res1.res, () => {
       next1 += 1;
@@ -166,8 +73,8 @@ describe('protocol/idempotency', function () {
     res1.writableFinished = true;
     res1.emitter.emit('finish');
 
-    const req2 = createMockReq({method: 'PATCH', path: '/session/1/settings', headers: {'x-idempotency-key': key}});
-    const res2 = createMockIdemRes();
+    const req2 = createIdemReq({method: 'PATCH', path: '/session/1/settings', headers: {'x-idempotency-key': key}});
+    const res2 = createMockRes();
     let next2 = 0;
     await handleIdempotency(req2, res2.res, () => {
       next2 += 1;
@@ -178,9 +85,9 @@ describe('protocol/idempotency', function () {
 
   it('should bypass cache when the same idempotency key is reused for a different method or path', async function () {
     const key = uniqueKey('mismatch');
-    const res1 = createMockIdemRes();
+    const res1 = createMockRes();
     await handleIdempotency(
-      createMockReq({method: 'POST', path: '/a', headers: {'x-idempotency-key': key}}),
+      createIdemReq({method: 'POST', path: '/a', headers: {'x-idempotency-key': key}}),
       res1.res,
       () => {},
     );
@@ -190,8 +97,8 @@ describe('protocol/idempotency', function () {
 
     let nextDiffPath = 0;
     await handleIdempotency(
-      createMockReq({method: 'POST', path: '/b', headers: {'x-idempotency-key': key}}),
-      createMockIdemRes().res,
+      createIdemReq({method: 'POST', path: '/b', headers: {'x-idempotency-key': key}}),
+      createMockRes().res,
       () => {
         nextDiffPath += 1;
       },
@@ -200,8 +107,8 @@ describe('protocol/idempotency', function () {
 
     let nextDiffMethod = 0;
     await handleIdempotency(
-      createMockReq({method: 'PATCH', path: '/a', headers: {'x-idempotency-key': key}}),
-      createMockIdemRes().res,
+      createIdemReq({method: 'PATCH', path: '/a', headers: {'x-idempotency-key': key}}),
+      createMockRes().res,
       () => {
         nextDiffMethod += 1;
       },
@@ -211,15 +118,15 @@ describe('protocol/idempotency', function () {
 
   it('should ignore duplicate requests whose socket is already destroyed or non-writable', async function () {
     const key = uniqueKey('destroyed-dup');
-    const res1 = createMockIdemRes();
-    await handleIdempotency(createMockReq({headers: {'x-idempotency-key': key}}), res1.res, () => {});
+    const res1 = createMockRes();
+    await handleIdempotency(createIdemReq({headers: {'x-idempotency-key': key}}), res1.res, () => {});
     res1.socket!.write('cached');
     res1.writableFinished = true;
     res1.emitter.emit('finish');
 
-    const res2 = createMockIdemRes({destroyed: true});
+    const res2 = createMockRes({disconnected: true});
     let next2 = 0;
-    await handleIdempotency(createMockReq({headers: {'x-idempotency-key': key}}), res2.res, () => {
+    await handleIdempotency(createIdemReq({headers: {'x-idempotency-key': key}}), res2.res, () => {
       next2 += 1;
     });
     assert.equal(next2, 0);
@@ -228,13 +135,13 @@ describe('protocol/idempotency', function () {
 
   it('should queue concurrent retries and replay to active waiters while skipping closed waiters', async function () {
     const key = uniqueKey('concurrent');
-    const req = createMockReq({headers: {'x-idempotency-key': key}});
+    const req = createIdemReq({headers: {'x-idempotency-key': key}});
 
-    const res1 = createMockIdemRes();
+    const res1 = createMockRes();
     await handleIdempotency(req, res1.res, () => {});
 
-    const res2 = createMockIdemRes();
-    const res3 = createMockIdemRes();
+    const res2 = createMockRes();
+    const res3 = createMockRes();
     let next2 = 0;
     let next3 = 0;
     await handleIdempotency(req, res2.res, () => {
@@ -262,12 +169,12 @@ describe('protocol/idempotency', function () {
 
   it('should let a waiting retry take over when the initial request disconnects before finishing', async function () {
     const key = uniqueKey('takeover');
-    const req = createMockReq({headers: {'x-idempotency-key': key}});
+    const req = createIdemReq({headers: {'x-idempotency-key': key}});
 
-    const res1 = createMockIdemRes();
+    const res1 = createMockRes();
     await handleIdempotency(req, res1.res, () => {});
 
-    const res2 = createMockIdemRes();
+    const res2 = createMockRes();
     let next2 = 0;
     await handleIdempotency(req, res2.res, () => {
       next2 += 1;
@@ -283,34 +190,34 @@ describe('protocol/idempotency', function () {
 
   it('should drop responses exceeding 1 MiB from the cache instead of storing them', async function () {
     const key = uniqueKey('oversized');
-    const req = createMockReq({headers: {'x-idempotency-key': key}});
+    const req = createIdemReq({headers: {'x-idempotency-key': key}});
 
-    const res1 = createMockIdemRes();
+    const res1 = createMockRes();
     await handleIdempotency(req, res1.res, () => {});
     res1.socket!.write(Buffer.alloc(1024 * 1024 + 10, 65));
     res1.writableFinished = true;
     res1.emitter.emit('finish');
 
     let next2 = 0;
-    await handleIdempotency(req, createMockIdemRes().res, () => {
+    await handleIdempotency(req, createMockRes().res, () => {
       next2 += 1;
     });
     assert.equal(next2, 1);
   });
 
   it('should preserve session responses for retries even after the initial client disconnects', async function () {
-    assert.equal(preserveIdempotentSessionResponse(createMockIdemRes().res), undefined);
+    assert.equal(preserveIdempotentSessionResponse(createMockRes().res), undefined);
 
     const key = uniqueKey('preserve-session');
-    const req = createMockReq({path: '/session', headers: {'x-idempotency-key': key}});
+    const req = createIdemReq({path: '/session', headers: {'x-idempotency-key': key}});
 
-    const res1 = createMockIdemRes();
+    const res1 = createMockRes();
     await handleIdempotency(req, res1.res, () => {});
     const abandonIfDisconnected = preserveIdempotentSessionResponse(res1.res);
     assert.equal(typeof abandonIfDisconnected, 'function');
 
     // A retry connects while session creation is still in progress
-    const res2 = createMockIdemRes();
+    const res2 = createMockRes();
     await handleIdempotency(req, res2.res, () => {
       assert.fail('retry should wait for preserved session response');
     });
@@ -331,7 +238,7 @@ describe('protocol/idempotency', function () {
     assert.equal(res2.sentBody, '{"value":{"sessionId":"sid-preserved"}}');
 
     // A later third request also replays the preserved SessionResponse directly
-    const res3 = createMockIdemRes();
+    const res3 = createMockRes();
     await handleIdempotency(req, res3.res, () => {
       assert.fail('third request should replay cached session response');
     });
@@ -341,9 +248,9 @@ describe('protocol/idempotency', function () {
 
   it('should report abandonment when both initial and pending session clients have disconnected', async function () {
     const key = uniqueKey('preserve-abandon');
-    const req = createMockReq({path: '/session', headers: {'x-idempotency-key': key}});
+    const req = createIdemReq({path: '/session', headers: {'x-idempotency-key': key}});
 
-    const res1 = createMockIdemRes();
+    const res1 = createMockRes();
     await handleIdempotency(req, res1.res, () => {});
     const abandonIfDisconnected = preserveIdempotentSessionResponse(res1.res)!;
 
@@ -356,7 +263,7 @@ describe('protocol/idempotency', function () {
     assert.equal(abandonIfDisconnected(), true);
 
     let nextAfterAbandon = 0;
-    await handleIdempotency(req, createMockIdemRes().res, () => {
+    await handleIdempotency(req, createMockRes().res, () => {
       nextAfterAbandon += 1;
     });
     assert.equal(nextAfterAbandon, 1);

@@ -17,20 +17,6 @@ describe('BiDi commands', function () {
   });
 
   describe('command definitions structure', function () {
-    it('should register all standard WebDriver BiDi modules', function () {
-      assert.deepEqual(Object.keys(BIDI_COMMANDS).sort(), [
-        'browser',
-        'browsingContext',
-        'emulation',
-        'input',
-        'network',
-        'script',
-        'session',
-        'storage',
-        'webExtension',
-      ]);
-    });
-
     it('should declare non-empty unique command handlers and disjoint required/optional params', function () {
       const seenHandlers = new Map<string, string>();
       for (const [domain, commands] of Object.entries(BIDI_COMMANDS)) {

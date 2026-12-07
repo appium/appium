@@ -1649,6 +1649,28 @@ describe('forwarded connections', function () {
       }
     });
 
+    it('should remove the completion subscription after the module subscription is removed by ID', async function () {
+      const {driver, upstream, connect} = await setup();
+      const client = await connect();
+      const params = {events: [CLOCK, 'network']};
+      await client.subscribe(params.events);
+      driver.failLocalUnsubscribe = true;
+      assert.equal((await client.request('session.unsubscribe', params)).type, 'error');
+      driver.failLocalUnsubscribe = false;
+
+      const moduleId = subscriptionIdOf(await client.subscribe(['network']));
+      assert.equal((await client.request('session.unsubscribe', {events: [NETWORK]})).type, 'success');
+      upstream.failUnsubscribe = true;
+      assert.equal((await client.request('session.unsubscribe', params)).type, 'error');
+      upstream.failUnsubscribe = false;
+
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [moduleId]})).type, 'success');
+      assert.deepEqual([...upstream.subscriptions.values()], [[NETWORK]]);
+      assert.equal((await client.request('session.unsubscribe', params)).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
     it('should complete a partially removed module before retrying', async function () {
       const {driver, upstream, connect} = await setup();
       upstream.omitSubscriptionId = true;

@@ -543,7 +543,12 @@ export class ForwardedSubscriptions {
       }
       if (group.missing.length) {
         // Legacy servers reject removing a module if even one member is already absent.
-        await this.upstream.execute('session.subscribe', {...params, events: group.missing}, undefined, cmd.channel);
+        await this.upstream.execute(
+          'session.subscribe',
+          {...params, events: group.missing},
+          (result) => this.recordRestore(cmd.channel, group.missing, group.contexts, cmd.params.userContexts, result),
+          cmd.channel,
+        );
       }
       await this.upstream.execute(
         'session.unsubscribe',

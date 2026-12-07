@@ -429,7 +429,10 @@ were the plugin not active (i.e., the driver's own handling of that method, or t
 commands executed with the same name by other active plugins).
 
 Note that, currently, if a driver has BiDi proxying turned on, plugins will not be able to override
-BiDi methods handled by the proxy. Also note that since these are custom BiDi commands, our module
+BiDi methods handled by the proxy. The only things that plugins still handle in that case are the
+events they emit themselves and the local part of `session.subscribe`/`session.unsubscribe` for these
+events; declare them in the static `newBidiEvents` of the plugin class, as described for
+[drivers](./build-drivers.md#proxy-bidi-commands-to-another-bidi-implementation). Also note that since these are custom BiDi commands, our module
 name should include a vendor prefix (we chose `appium:`, but you can/should choose something that
 makes sense for your extension).
 
@@ -465,8 +468,8 @@ inside the plugin class:
 2. The implementation of the command method as defined in `executeMethodMap` (in this case,
    `plugMeIn`)
 3. The overriding/handling of the `execute` command. Just like any plugin command handlers, the
-   first two arguments are `next` and `driver`, followed by the script name and args. `BasePlugin`
-   implements a helper method which we can simply call with all of these arguments.
+first two arguments are `next` and `driver`, followed by the script name and args. `BasePlugin`
+implements a helper method which we can simply call with all of these arguments.
 
 Overriding Execute Methods from drivers works as you'd expect: if your plugin defines an Execute
 Method with the same name as that of a driver, your command (in this case `plugMeIn`) will be

@@ -209,6 +209,33 @@ function getUniversalName(
   return null;
 }
 
+// the characters the builder has to write as references. tab, line feed and carriage return are
+// allowed in attribute values, but an XML parser turns each of them into a space (attribute-value
+// normalization), so in attributes they have to be written as character references
+const TEXT_ESCAPE_PATTERN = /[&<>"']/g;
+const ATTR_ESCAPE_PATTERN = /[&<>"'\t\n\r]/g;
+const XML_ESCAPES: Readonly<Record<string, string>> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&apos;',
+  '\t': '&#9;',
+  '\n': '&#10;',
+  '\r': '&#13;',
+};
+
+/**
+ * Escapes the characters matched by `pattern` in a string value for the XML builder
+ *
+ * @param value - The value to escape. Values that are not strings are returned unchanged
+ * @param pattern - The characters to escape, either `TEXT_ESCAPE_PATTERN` or `ATTR_ESCAPE_PATTERN`
+ * @returns The escaped value
+ */
+function escapeXml(value: unknown, pattern: RegExp): unknown {
+  return typeof value === 'string' ? value.replace(pattern, (char) => XML_ESCAPES[char]) : value;
+}
+
 const singletonXmlBuilder = util.memoize(function makeXmlBuilder() {
   return new XMLBuilder({
     ignoreAttributes: false,
@@ -216,6 +243,10 @@ const singletonXmlBuilder = util.memoize(function makeXmlBuilder() {
     suppressBooleanAttributes: false,
     format: true,
     preserveOrder: true,
+    // the built-in escaping only knows the five predefined entities, so escape here instead
+    processEntities: false,
+    attributeValueProcessor: (_name, value) => escapeXml(value, ATTR_ESCAPE_PATTERN),
+    tagValueProcessor: (_name, value) => escapeXml(value, TEXT_ESCAPE_PATTERN),
   });
 });
 
@@ -225,5 +256,12 @@ const singletonXmlParser = util.memoize(function makeXmlParser() {
     ignoreDeclaration: true,
     attributeNamePrefix: ATTR_PREFIX,
     preserveOrder: true,
+    // decode numeric character references such as &#10; for a line break in an attribute value.
+    // otherwise they stay literal text and the builder escapes their '&' again
+    htmlEntities: true,
+    // keep spaces at the start and end of attribute values. text nodes are still trimmed, which
+    // drops the whitespace-only ones between elements, so the output indentation stays the same
+    trimValues: false,
+    tagValueProcessor: (_name, value) => value.trim(),
   });
 });

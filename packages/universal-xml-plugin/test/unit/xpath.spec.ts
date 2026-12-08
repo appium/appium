@@ -59,6 +59,17 @@ describe('xpath functions', function () {
       assert.equal(branches[0], '/*[1]');
       assert.equal(branches.length, runQuery('//*', xml).length - 1);
     });
+    it('should match attribute values that contain line breaks or edge spaces', async function () {
+      const source = [
+        '<hierarchy index="0" rotation="0">',
+        '  <android.widget.TextView index="0" text="Line 1&#10;Line 2" />',
+        '  <android.widget.TextView index="1" text=" padded " />',
+        '</hierarchy>',
+      ].join('\n');
+      const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+      assert.equal(transformQuery('//Text[@text="Line 1\nLine 2"]', xml, false), '/*[1]/*[1]');
+      assert.equal(transformQuery('//Text[@text=" padded "]', xml, false), '/*[1]/*[2]');
+    });
     it('should resolve positions and sibling axes in the android device order', async function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_ANDROID_SIBLINGS), 'android', {
         addIndexPath: true,

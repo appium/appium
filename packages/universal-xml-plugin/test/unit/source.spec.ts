@@ -47,6 +47,28 @@ describe('source functions', function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_IOS_SIBLINGS), 'ios');
       assert.equal(xml, await readFixture(FIXTURES.XML_IOS_SIBLINGS_TRANSFORMED));
     });
+    it('should keep attribute values that contain character references or edge spaces', async function () {
+      const source = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<hierarchy index="0" rotation="0">',
+        '  <android.widget.TextView index="0" text="Line 1&#10;Line 2&#9;end&#13;" />',
+        '  <android.widget.TextView index="1" text=" padded " content-desc="&#x2713; done" />',
+        '  <android.widget.TextView index="2" text="&amp;#10; &amp;lt; &lt;b&gt; &quot;q&quot; &apos;s&apos;" />',
+        '</hierarchy>',
+      ].join('\n');
+      const {xml} = await transformSourceXml(source, 'android');
+      assert.equal(
+        xml,
+        [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<UI>',
+          '  <Text text="Line 1&#10;Line 2&#9;end&#13;"></Text>',
+          '  <Text text=" padded " axId="\u2713 done"></Text>',
+          '  <Text text="&amp;#10; &amp;lt; &lt;b&gt; &quot;q&quot; &apos;s&apos;"></Text>',
+          '</UI>',
+        ].join('\n'),
+      );
+    });
   });
   describe('transformChildNodes', function () {
     it('should loop through child nodes and transform them based on platform', function () {

@@ -157,9 +157,14 @@ type RunAppiumJsonCurried = {
   (appiumHome: string, args: CliExtArgs | CliArgs): Promise<unknown>;
 };
 
-async function _runAppiumJson(appiumHome: string, args: CliExtArgs | CliArgs): Promise<unknown> {
+/** Runs the JSON CLI with optional environment overrides for the child process. */
+export async function runAppiumJsonWithEnv(
+  appiumHome: string,
+  args: CliExtArgs | CliArgs,
+  env?: Record<string, string>,
+): Promise<unknown> {
   const a = args.includes('--json') ? args : ([...args, '--json'] as CliExtArgs | CliArgs);
-  const stdout = await runAppium(appiumHome, a);
+  const {stdout} = await run(appiumHome, a, {env});
   try {
     return JSON.parse(stdout);
   } catch (err) {
@@ -167,7 +172,7 @@ async function _runAppiumJson(appiumHome: string, args: CliExtArgs | CliArgs): P
     throw err;
   }
 }
-export const runAppiumJson: RunAppiumJsonCurried = curry2(_runAppiumJson) as RunAppiumJsonCurried;
+export const runAppiumJson: RunAppiumJsonCurried = curry2(runAppiumJsonWithEnv) as RunAppiumJsonCurried;
 
 export async function installLocalExtension<ExtType extends DriverType | PluginType>(
   appiumHome: string,

@@ -2,7 +2,6 @@ import {util} from '@appium/support';
 import {type ArgumentOptions, ArgumentTypeError} from 'argparse';
 import type {JSONSchema7, JSONSchema7TypeName} from 'json-schema';
 
-import {log} from '../logger.js';
 import {kebabCase} from '../utils/index.js';
 import type {ArgSpec} from './arg-spec.js';
 import {
@@ -100,21 +99,6 @@ function parseCliNumber(
     onCoerced?.({value, flag, parsed});
   }
   return parsed;
-}
-
-// log filters run on the whole line, so a cut token could slip past one
-function cliNumberWarning({value, flag, parsed}: CliNumberCoercion, omitValue = false): string {
-  if (omitValue || value.length > 100) {
-    return `The value of ${flag} was coerced to ${parsed}`;
-  }
-  return `The value '${value}' of ${flag} was coerced to ${parsed}`;
-}
-
-/** Logs the number coercions found while arguments were parsed. */
-export function emitCliNumberCoercionWarnings(warnings: readonly CliNumberCoercion[], omitValue = false): void {
-  for (const warning of warnings) {
-    log.warn(cliNumberWarning(warning, omitValue));
-  }
 }
 
 function makeDescription(schema: AppiumJSONSchema): string {

@@ -6,6 +6,7 @@ import {after, before, describe, it, type TestContext} from 'node:test';
 
 import {log as globalLog, type MessageObject} from '@appium/logger';
 
+import {emitCliNumberCoercionWarnings} from '../../../lib/bootstrap/appium-initializer.js';
 import {log} from '../../../lib/logger.js';
 import {clear as clearLogSink} from '../../../lib/logsink.js';
 import {init} from '../../../lib/main.js';
@@ -43,6 +44,39 @@ describe('bootstrap/appium-initializer', function () {
       } finally {
         await rm(appiumHome, {recursive: true, force: true});
       }
+    });
+  });
+
+  describe('emitCliNumberCoercionWarnings', function () {
+    it('should log each coerced value', function (t) {
+      const warn = t.mock.method(log, 'warn');
+      emitCliNumberCoercionWarnings([
+        {value: '4723abc', flag: '--port', parsed: 4723},
+        {value: '7abc', flag: '--plugin-blob-foo', parsed: 7},
+      ]);
+      assert.deepStrictEqual(
+        warn.mock.calls.map((call) => call.arguments[0]),
+        [`The value '4723abc' of --port was coerced to 4723`, `The value '7abc' of --plugin-blob-foo was coerced to 7`],
+      );
+    });
+
+    it('should leave a value longer than 100 characters out of the warning', async function (t) {
+      const warn = t.mock.method(log, 'warn');
+      const value = `10-${'a'.repeat(92)}-private`;
+      try {
+        await log.unwrap().loadSecureValuesPreprocessingRules([{pattern: `(?<=The value ')${value}`}]);
+        emitCliNumberCoercionWarnings([{value, flag: '--port', parsed: 10}]);
+        assert.deepStrictEqual(warn.mock.calls[0].arguments, [`The value of --port was coerced to 10`]);
+        assert.strictEqual(warn.mock.callCount(), 1);
+      } finally {
+        await log.unwrap().loadSecureValuesPreprocessingRules([]);
+      }
+    });
+
+    it('should leave the value out when asked to', function (t) {
+      const warn = t.mock.method(log, 'warn');
+      emitCliNumberCoercionWarnings([{value: '4723abc', flag: '--port', parsed: 4723}], true);
+      assert.deepStrictEqual(warn.mock.calls[0].arguments, [`The value of --port was coerced to 4723`]);
     });
   });
 

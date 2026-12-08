@@ -26,7 +26,7 @@ import {
   isServerCommandArgs,
   isSetupCommandArgs,
 } from '../schema/cli-args-guards.js';
-import {type CliNumberCoercion, emitCliNumberCoercionWarnings} from '../schema/cli-args.js';
+import type {CliNumberCoercion} from '../schema/cli-args.js';
 import {getDefaultsForSchema} from '../schema/schema.js';
 import {defaultsDeep, resolveAppiumHome} from '../utils/index.js';
 import {readConfigFile} from './config-file.js';
@@ -34,6 +34,21 @@ import type {InitResult, PreConfigArgs} from './init-types.js';
 import {determineAppiumHomeSource, preflightChecks} from './main-helpers.js';
 import {adjustNodePath, requireDir, showDebugInfo} from './node-helpers.js';
 import {getNonDefaultServerArgs, showConfig} from './startup-config.js';
+
+// log filters run on the whole line, so a cut token could slip past one
+function cliNumberWarning({value, flag, parsed}: CliNumberCoercion, omitValue = false): string {
+  if (omitValue || value.length > 100) {
+    return `The value of ${flag} was coerced to ${parsed}`;
+  }
+  return `The value '${value}' of ${flag} was coerced to ${parsed}`;
+}
+
+/** Logs the number coercions found while arguments were parsed. */
+export function emitCliNumberCoercionWarnings(warnings: readonly CliNumberCoercion[], omitValue = false): void {
+  for (const warning of warnings) {
+    logger.warn(cliNumberWarning(warning, omitValue));
+  }
+}
 
 /**
  * Parses CLI/programmatic args, loads config and extensions, and returns server-ready state or runs extension/setup flows.

@@ -1309,6 +1309,53 @@ describe('forwarded connections', function () {
       assert.deepEqual(Object.keys(driver.bidiEventSubs), [PLUGIN_EVENT]);
     });
 
+    it('should bound pending ID batches without evicting their removed browser IDs', async function () {
+      const {driver, upstream, connect} = await setup();
+      const client = await connect();
+      const owner = subscriptionIdOf(await client.subscribe([CLOCK]));
+      const other = subscriptionIdOf(await client.subscribe([PLUGIN_EVENT]));
+      driver.failLocalUnsubscribe = true;
+      const batches = [];
+      for (let i = 0; i < MAX_SUBSCRIPTIONS; i++) {
+        const subscriptions = [owner, subscriptionIdOf(await client.subscribe([NETWORK]))];
+        batches.push(subscriptions);
+        assert.equal((await client.request('session.unsubscribe', {subscriptions})).error, 'unknown error');
+      }
+      const subscriptions = [other, subscriptionIdOf(await client.subscribe([NETWORK]))];
+      const frames = upstream.frames.length;
+      assert.equal((await client.request('session.unsubscribe', {subscriptions})).error, 'invalid argument');
+      assert.equal(upstream.frames.length, frames);
+      driver.failLocalUnsubscribe = false;
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: batches[0]})).type, 'success');
+      assert.equal((await client.request('session.unsubscribe', {subscriptions})).type, 'success');
+    });
+
+    it('should let the upstream decide whether a browser ID can be removed on another connection', async function () {
+      const {upstream, connect} = await setup();
+      const first = await connect();
+      const second = await connect();
+      const browser = subscriptionIdOf(await first.subscribe([NETWORK]));
+      assert.equal((await second.request('session.unsubscribe', {subscriptions: [browser]})).type, 'success');
+      assert.equal(upstream.subscriptions.size, 0);
+    });
+
+    it('should finish a pending ID batch after another removal completes one of its owners', async function () {
+      const {driver, upstream, connect} = await setup();
+      const client = await connect();
+      const first = subscriptionIdOf(await client.subscribe([CLOCK]));
+      const second = subscriptionIdOf(await client.subscribe([PLUGIN_EVENT]));
+      const browser = subscriptionIdOf(await client.subscribe([NETWORK]));
+      const subscriptions = [first, second, browser];
+      driver.failLocalUnsubscribe = true;
+      assert.equal((await client.request('session.unsubscribe', {subscriptions})).type, 'error');
+      driver.failLocalUnsubscribe = false;
+      assert.equal((await client.request('session.unsubscribe', {subscriptions: [first]})).type, 'success');
+      const frames = upstream.frames.length;
+      assert.equal((await client.request('session.unsubscribe', {subscriptions})).type, 'success');
+      assert.equal(upstream.frames.length, frames);
+      assert.deepEqual(driver.bidiEventSubs, {});
+    });
+
     it('should answer both of two overlapping commands', async function () {
       const {upstream, connect} = await setup();
       const client = await connect();
@@ -1609,6 +1656,47 @@ describe('forwarded connections', function () {
         assert.equal(driver.bidiEventSubs[CLOCK], undefined);
       });
     }
+
+    it('should retry an empty context list as a global removal', async function () {
+      const {driver, upstream, connect} = await setup();
+      upstream.omitSubscriptionId = true;
+      const client = await connect();
+      const events = [CLOCK, NETWORK];
+      await client.subscribe(events);
+      await client.subscribe(events, {contexts: ['tab']});
+      driver.failLocalUnsubscribe = true;
+      assert.equal((await client.request('session.unsubscribe', {events, contexts: []})).type, 'error');
+      assert.deepEqual(JSON.parse(upstream.frames.at(-1) as string).params.contexts, []);
+      driver.failLocalUnsubscribe = false;
+      await client.subscribe([NETWORK]);
+      assert.equal((await client.request('session.unsubscribe', {events})).type, 'success');
+      assert.deepEqual(driver.bidiEventSubs[CLOCK], ['tab']);
+      upstream.emit(NETWORK, {}, 'tab');
+      assert.equal((await until(() => client.events[0])).method, NETWORK);
+      assert.equal(upstream.subscriptions.size, 1);
+    });
+
+    it('should bound pending name removals and preserve retries at capacity', async function () {
+      const {driver, upstream, connect} = await setup();
+      upstream.omitSubscriptionId = true;
+      const client = await connect();
+      await client.subscribe([CLOCK], {contexts: ['x']});
+      const params = (i: number) => ({events: [CLOCK, NETWORK], contexts: ['x', String(i)]});
+      driver.failLocalUnsubscribe = true;
+      for (let i = 0; i < MAX_SUBSCRIPTIONS; i++) {
+        await client.subscribe([NETWORK], {contexts: params(i).contexts});
+        assert.equal((await client.request('session.unsubscribe', params(i))).error, 'unknown error');
+      }
+      const extra = params(MAX_SUBSCRIPTIONS);
+      await client.subscribe([NETWORK], {contexts: extra.contexts});
+      const frames = upstream.frames.length;
+      assert.equal((await client.request('session.unsubscribe', extra)).error, 'invalid argument');
+      assert.equal(upstream.frames.length, frames);
+      driver.failLocalUnsubscribe = false;
+      assert.equal((await client.request('session.unsubscribe', params(0))).type, 'success');
+      await client.subscribe([NETWORK], {contexts: extra.contexts});
+      assert.equal((await client.request('session.unsubscribe', extra)).type, 'success');
+    });
 
     it('should recheck later retry groups after an intervening browser removal', async function () {
       const {driver, upstream, connect} = await setup();

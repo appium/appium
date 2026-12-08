@@ -47,7 +47,7 @@ export class ForwardedSubscriptions {
   // whether the upstream server returns subscription ids (unknown until it answers a subscription)
   private serverIds: boolean | undefined;
   // browser ids that a failed batch has removed upstream already, by batch, so that it can be sent again
-  private readonly removedUpstream = new Map<string, Set<string>>();
+  private readonly removedUpstream = new Map<string, {removed: Set<string>; owners: Set<string>}>();
   // After upstream removal, only pairs subscribed again need to be sent on a retry.
   private readonly removedByName = new Map<string, RemovalRetry>();
   // The public ID whose removal failed owns the retry for each affected subscription.
@@ -256,14 +256,18 @@ export class ForwardedSubscriptions {
     const rest = ids.filter((id) => !this.owned.has(id));
     // the state of a failed batch is for the same batch only
     const batch = JSON.stringify([...ids].sort());
-    const removed = this.removedUpstream.get(batch) ?? new Set<string>();
+    const pending = this.removedUpstream.get(batch);
+    if (!pending && rest.length && this.removedUpstream.size >= MAX_BIDI_SUBSCRIPTIONS) {
+      return await this.reply(cmd, invalidArgument(cmd.id, 'Too many pending subscription ID removals'));
+    }
+    const removed = pending?.removed ?? new Set<string>();
     const sent = rest.filter((id) => !removed.has(id));
     try {
       // first, so that an unknown id leaves the partners alone; it is atomic upstream
       if (sent.length) {
         await this.upstream.execute('session.unsubscribe', {subscriptions: sent}, () => this.removedIds(sent));
         sent.forEach((id) => removed.add(id));
-        this.removedUpstream.set(batch, removed);
+        this.removedUpstream.set(batch, {removed, owners: new Set(local)});
       }
       const failure = await this.removeUpstream(local.map((id) => this.owned.get(id) as Owned));
       if (failure) {
@@ -289,8 +293,23 @@ export class ForwardedSubscriptions {
     if (!failure) {
       local.forEach((id) => this.owned.delete(id));
       this.removedUpstream.delete(batch);
+      this.forgetRemovedOwners(local);
     }
     await this.reply(cmd, failure ? unknownError(cmd.id, failure) : success(cmd.id));
+  }
+
+  // An ID can disappear via another batch or when an empty subscription is evicted.
+  private forgetRemovedOwners(ids: string[]): void {
+    for (const [key, pending] of this.removedUpstream) {
+      for (const id of ids) {
+        if (pending.owners.delete(id)) {
+          pending.removed.add(id);
+        }
+      }
+      if (!pending.owners.size) {
+        this.removedUpstream.delete(key);
+      }
+    }
   }
 
   private async unsubscribeEvents(cmd: Unsubscribe, local: string[], remote: string[]): Promise<void> {
@@ -304,14 +323,17 @@ export class ForwardedSubscriptions {
     }
     // Upstream goes first, so that a rejected request changes nothing. If the local part fails then, the
     // events that were removed upstream are remembered, since the server rejects them the second time.
-    const request = JSON.stringify([cmd.channel, [...local, ...remote].sort(), cmd.params.contexts?.toSorted()]);
+    const contexts = cmd.params.contexts?.length ? [...new Set(cmd.params.contexts)].sort() : [''];
+    const request = JSON.stringify([cmd.channel, [...new Set([...local, ...remote])].sort(), contexts]);
+    if (remote.length && !this.removedByName.has(request) && this.removedByName.size >= MAX_BIDI_SUBSCRIPTIONS) {
+      return await this.reply(cmd, invalidArgument(cmd.id, 'Too many pending subscription removals by name'));
+    }
     try {
       if (remote.length) {
-        await this.removeByName(cmd, request, remote);
+        await this.removeByName(cmd, request, remote, contexts);
       }
       // Only the subscriptions of this connection and channel are touched, the store of the driver is shared;
       // the records change only once the driver does.
-      const contexts = cmd.params.contexts ?? [''];
       let failure: string | undefined;
       for (const entry of this.owned.values()) {
         if (entry.channel !== cmd.channel) {
@@ -531,14 +553,13 @@ export class ForwardedSubscriptions {
     }
   }
 
-  private async removeByName(cmd: Unsubscribe, request: string, events: string[]): Promise<void> {
-    const contexts = cmd.params.contexts ?? [''];
+  private async removeByName(cmd: Unsubscribe, request: string, events: string[], contexts: string[]): Promise<void> {
     const previous = this.removedByName.get(request);
     const state = previous ?? new RemovalRetry(cmd.channel, events, contexts);
     const removals = previous ? previous.groups() : [{events, contexts, missing: []}];
     for (const group of removals) {
       const params = {...cmd.params, events: group.events};
-      if (cmd.params.contexts !== undefined) {
+      if (previous && cmd.params.contexts?.length) {
         params.contexts = group.contexts;
       }
       if (group.missing.length) {
@@ -577,6 +598,7 @@ export class ForwardedSubscriptions {
         !this.pendingRestore.has(entry)
       ) {
         this.owned.delete(id);
+        this.forgetRemovedOwners([id]);
         return;
       }
     }

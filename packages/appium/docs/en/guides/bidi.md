@@ -93,8 +93,9 @@ entries. Do not pass `contexts` to get both kinds of events: subscribe globally 
 
 ## Good to know
 
-- A subscription ID is valid on the connection that created it. An ID that was created on another
-  connection, or by other means, is passed to the downstream server, which rejects it.
+- Appium tracks its own subscription IDs per connection. It forwards unrecognized IDs to the
+  downstream server, which determines their scope. A server that shares subscription IDs across
+  a browser session can accept an ID created through another connection to that session.
 - Appium removes its part of the subscriptions of a connection when the connection closes.
 - The events of Appium cover the whole session, so they also reach the other connections that
   subscribed to them. A forwarded connection only receives the events that it has subscribed to itself.
@@ -105,7 +106,11 @@ entries. Do not pass `contexts` to get both kinds of events: subscribe globally 
   them, also for a subscription that is then rejected.
 - `session.unsubscribe` removes the downstream part first. If Appium then fails to remove its own part,
   the error is returned although the downstream part is already gone. Send the same command again to
-  finish the removal. An unknown ID is rejected before anything is removed.
+  finish the removal. If the downstream server rejects an ID, Appium returns the error before
+  removing its local subscriptions.
+- Each connection can retain up to 100 partially completed mixed removals by name and 100 mixed
+  ID batches with browser IDs already removed. At either limit, Appium returns `invalid argument`
+  for a new removal that needs a slot of that kind. Retrying a pending request can free a slot.
 - A connection can have up to 1000 records of subscriptions that Appium forwards untouched to a
   downstream server that returns no subscription IDs (e.g., Chromedriver 133), one for each browsing
   context, channel and set of user contexts. Subscriptions share a record when they have the same

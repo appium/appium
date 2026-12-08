@@ -6,6 +6,8 @@ import type {ExternalDriver, Plugin} from '@appium/types';
 
 import {type InspectorHost, listCommands, listExtensions} from '../../lib/inspector-commands.js';
 
+// Param names follow the @appium/types contracts (either-of arrays only in `required`), except for the
+// numeric names, which check that the converters drop names that are not strings.
 class FakeDriver {
   static newMethodMap = {
     '/session/:sessionId/fake': {
@@ -14,7 +16,7 @@ class FakeDriver {
         command: 'setFake',
         payloadParams: {
           required: ['value', ['alpha', 'beta'], 42],
-          optional: ['extra', ['gamma']],
+          optional: ['extra', 'gamma'],
         },
       },
     },
@@ -27,7 +29,7 @@ class FakeDriver {
       doThing: {
         command: 'doFakeThing',
         info: 'Does a thing',
-        params: {required: ['first', ['either', 'or']], optional: ['last']},
+        params: {required: ['first', ['either', 'or'], 7], optional: ['last']},
       },
       noParams: {command: 'fakeNoParams', deprecated: true, params: {}},
     },
@@ -36,7 +38,7 @@ class FakeDriver {
     'fake: run': {
       command: 'runFake',
       info: 'Runs fake',
-      params: {required: ['script'], optional: [['args', 'arguments'], 'timeout']},
+      params: {required: ['script', ['args', 'arguments']], optional: ['timeout']},
     },
     'fake: noop': {command: 'noopFake', deprecated: true},
   };
@@ -105,6 +107,18 @@ describe('inspector commands', function () {
       assert.deepEqual(host.calls, []);
       assert.deepEqual(Object.keys(res.rest.base), Object.keys(METHOD_MAP));
       assert.deepEqual(Object.keys(res.bidi.base), Object.keys(BIDI_COMMANDS));
+      assert.deepEqual(res.rest.base['/session/:sessionId/url'].POST, {
+        command: METHOD_MAP['/session/:sessionId/url'].POST.command,
+        params: [{name: 'url', required: true}],
+      });
+      assert.deepEqual(res.bidi.base.session.subscribe, {
+        command: BIDI_COMMANDS.session.subscribe.command,
+        params: [
+          {name: 'events', required: true},
+          {name: 'contexts', required: false},
+          {name: 'userContexts', required: false},
+        ],
+      });
       assert.deepEqual(res.rest.driver, {});
       assert.deepEqual(res.rest.plugins, {});
       assert.deepEqual(res.bidi.driver, {});

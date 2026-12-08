@@ -6,11 +6,7 @@ import type {ArgumentOptions} from 'argparse';
 
 import {PLUGIN_TYPE} from '../../../lib/constants.js';
 import {log} from '../../../lib/logger.js';
-import {
-  discardCliNumberCoercionWarnings,
-  emitCliNumberCoercionWarnings,
-  toParserArgs,
-} from '../../../lib/schema/cli-args.js';
+import {type CliNumberCoercion, emitCliNumberCoercionWarnings, toParserArgs} from '../../../lib/schema/cli-args.js';
 import {finalizeSchema, registerSchema, resetSchema} from '../../../lib/schema/index.js';
 
 type ParserArgSpec = ArgumentOptions & {
@@ -20,6 +16,8 @@ type ParserArgSpec = ArgumentOptions & {
 type ParserArgsMap = Record<string, ParserArgSpec>;
 
 describe('cli-args', function () {
+  let coerced: CliNumberCoercion[];
+
   interface GetArgsOpts {
     extName?: string;
     extType?: string;
@@ -32,7 +30,8 @@ describe('cli-args', function () {
       await registerSchema(extType as ExtensionType, extName, schema as Parameters<typeof registerSchema>[2]);
     }
     await finalizeSchema();
-    return Object.fromEntries(toParserArgs()) as ParserArgsMap;
+    coerced = [];
+    return Object.fromEntries(toParserArgs((warning) => coerced.push(warning))) as ParserArgsMap;
   }
 
   beforeEach(resetSchema);
@@ -109,7 +108,7 @@ describe('cli-args', function () {
           it('should parse the value as a float', function (t) {
             const warn = t.mock.method(log, 'warn');
             assert.strictEqual(result['--plugin-blob-foo'].type!('10.5'), 10.5);
-            emitCliNumberCoercionWarnings();
+            emitCliNumberCoercionWarnings(coerced);
             assert.strictEqual(warn.mock.callCount(), 0);
           });
 
@@ -117,7 +116,7 @@ describe('cli-args', function () {
             const warn = t.mock.method(log, 'warn');
             assert.strictEqual(result['--plugin-blob-foo'].type!('7abc'), 7);
             assert.strictEqual(warn.mock.callCount(), 0);
-            emitCliNumberCoercionWarnings();
+            emitCliNumberCoercionWarnings(coerced);
             assert.strictEqual(warn.mock.callCount(), 1);
             assert.deepStrictEqual(warn.mock.calls[0].arguments, [
               `The value '7abc' of --plugin-blob-foo was coerced to 7`,
@@ -142,7 +141,7 @@ describe('cli-args', function () {
             const warn = t.mock.method(log, 'warn');
             assert.strictEqual(result['--plugin-blob-foo'].type!('4723'), 4723);
             assert.strictEqual(result['--plugin-blob-foo'].type!('+10'), 10);
-            emitCliNumberCoercionWarnings();
+            emitCliNumberCoercionWarnings(coerced);
             assert.strictEqual(warn.mock.callCount(), 0);
           });
 
@@ -152,7 +151,7 @@ describe('cli-args', function () {
             assert.strictEqual(result['--plugin-blob-foo'].type!('4723abc'), 4723);
             assert.strictEqual(result['--plugin-blob-foo'].type!('0x10'), 0);
             assert.strictEqual(warn.mock.callCount(), 0);
-            emitCliNumberCoercionWarnings();
+            emitCliNumberCoercionWarnings(coerced);
             assert.strictEqual(warn.mock.callCount(), 3);
             assert.deepStrictEqual(
               warn.mock.calls.map((call) => call.arguments[0]),
@@ -170,13 +169,12 @@ describe('cli-args', function () {
             try {
               assert.strictEqual(result['--plugin-blob-foo'].type!(value), 10);
               await log.unwrap().loadSecureValuesPreprocessingRules([{pattern: `(?<=The value ')${value}`}]);
-              emitCliNumberCoercionWarnings();
+              emitCliNumberCoercionWarnings(coerced);
               assert.deepStrictEqual(warn.mock.calls[0].arguments, [
                 `The value of --plugin-blob-foo was coerced to 10`,
               ]);
               assert.strictEqual(warn.mock.callCount(), 1);
             } finally {
-              discardCliNumberCoercionWarnings();
               await log.unwrap().loadSecureValuesPreprocessingRules([]);
             }
           });

@@ -12,7 +12,7 @@ import {DRIVER_TYPE, PLUGIN_TYPE, SETUP_SUBCOMMAND} from '../../lib/constants.js
 import {INSTALL_TYPES} from '../../lib/extension/manifest/index.js';
 import {log} from '../../lib/logger.js';
 import {stripColorCodes} from '../../lib/logsink.js';
-import {emitCliNumberCoercionWarnings, takeCliNumberCoercionWarnings} from '../../lib/schema/cli-args.js';
+import {emitCliNumberCoercionWarnings} from '../../lib/schema/cli-args.js';
 import * as schema from '../../lib/schema/schema.js';
 import {resolveFixture} from '../helpers.js';
 
@@ -227,37 +227,31 @@ describe('parser', function () {
         assert.ok(Object.hasOwn(p.parseArgs(['--log-filters', LOG_FILTERS_FIXTURE]), 'logFilters'));
       });
 
-      it('should warn when an integer server argument is coerced', function (t) {
+      it('should return a warning when an integer server argument is coerced', function (t) {
+        const warn = t.mock.method(log, 'warn');
+        const {args, warnings} = p.parseArgsWithWarnings(['--port', '4723abc']);
+        assert.strictEqual(args.port, 4723);
+        assert.strictEqual(warn.mock.callCount(), 0);
+        emitCliNumberCoercionWarnings(warnings);
+        assert.strictEqual(warn.mock.callCount(), 1);
+        assert.deepStrictEqual(warn.mock.calls[0].arguments, [`The value '4723abc' of --port was coerced to 4723`]);
+      });
+
+      it('should keep coercion warnings with the parse that found them', function () {
+        const first = p.parseArgsWithWarnings(['--port', '4723abc']);
+        const second = p.parseArgsWithWarnings(['--port', '4723']);
+        assert.deepStrictEqual(first.warnings, [{value: '4723abc', flag: '--port', parsed: 4723}]);
+        assert.deepStrictEqual(second.warnings, []);
+      });
+
+      it('should not carry warnings from a failed parse into the next one', function () {
+        assert.throws(() => p.parseArgsWithWarnings(['--port', '4723abc', '--address', '-42']));
+        assert.deepStrictEqual(p.parseArgsWithWarnings(['--port', '4723']).warnings, []);
+      });
+
+      it('should not log when parseArgs coerces a value', function (t) {
         const warn = t.mock.method(log, 'warn');
         assert.strictEqual(p.parseArgs(['--port', '4723abc']).port, 4723);
-        assert.strictEqual(warn.mock.callCount(), 0);
-        emitCliNumberCoercionWarnings();
-        assert.strictEqual(warn.mock.callCount(), 1);
-        assert.deepStrictEqual(warn.mock.calls[0].arguments, [`The value '4723abc' of --port was coerced to 4723`]);
-      });
-
-      it('should drop a coercion warning from an earlier parse', function (t) {
-        const warn = t.mock.method(log, 'warn');
-        p.parseArgs(['--port', '4723abc']);
-        assert.strictEqual(p.parseArgs(['--port', '4723']).port, 4723);
-        emitCliNumberCoercionWarnings();
-        assert.strictEqual(warn.mock.callCount(), 0);
-      });
-
-      it('should keep a taken coercion warning when another parse starts', function (t) {
-        const warn = t.mock.method(log, 'warn');
-        p.parseArgs(['--port', '4723abc']);
-        const claimed = takeCliNumberCoercionWarnings();
-        assert.strictEqual(p.parseArgs(['--port', '4723']).port, 4723);
-        emitCliNumberCoercionWarnings(claimed);
-        assert.strictEqual(warn.mock.callCount(), 1);
-        assert.deepStrictEqual(warn.mock.calls[0].arguments, [`The value '4723abc' of --port was coerced to 4723`]);
-      });
-
-      it('should drop a coercion warning when the parse fails', function (t) {
-        const warn = t.mock.method(log, 'warn');
-        assert.throws(() => p.parseArgs(['--port', '4723abc', '--address', '-42']));
-        emitCliNumberCoercionWarnings();
         assert.strictEqual(warn.mock.callCount(), 0);
       });
     });

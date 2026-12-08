@@ -13,8 +13,7 @@ import {
   PLUGIN_TYPE,
 } from '../constants.js';
 import {INSTALL_TYPES} from '../extension/manifest/index.js';
-import {toParserArgs} from '../schema/cli-args.js';
-import type {ArgumentDefinitions} from '../schema/cli-args.js';
+import {type ArgumentDefinitions, type CliNumberCoercion, toParserArgs} from '../schema/cli-args.js';
 const DRIVER_EXAMPLE = 'xcuitest';
 const PLUGIN_EXAMPLE = 'images';
 
@@ -69,8 +68,8 @@ export const getExtensionArgs = util.memoize(function getExtensionArgs(): Record
  * This includes schema-derived options and additional CLI-only options which
  * are intentionally disallowed in config files.
  */
-export function getServerArgs(): ArgumentDefinitions {
-  return new Map([...toParserArgs(), ...serverArgsDisallowedInConfig]);
+export function getServerArgs(onCoerced?: (warning: CliNumberCoercion) => void): ArgumentDefinitions {
+  return new Map([...toParserArgs(onCoerced), ...serverArgsDisallowedInConfig]);
 }
 
 /**

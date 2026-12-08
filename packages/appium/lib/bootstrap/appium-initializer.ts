@@ -26,11 +26,7 @@ import {
   isServerCommandArgs,
   isSetupCommandArgs,
 } from '../schema/cli-args-guards.js';
-import {
-  emitCliNumberCoercionWarnings,
-  type PendingCliNumberWarning,
-  takeCliNumberCoercionWarnings,
-} from '../schema/cli-args.js';
+import {type CliNumberCoercion, emitCliNumberCoercionWarnings} from '../schema/cli-args.js';
 import {getDefaultsForSchema} from '../schema/schema.js';
 import {defaultsDeep, resolveAppiumHome} from '../utils/index.js';
 import {readConfigFile} from './config-file.js';
@@ -101,7 +97,7 @@ export class AppiumInitializer {
     SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void,
   >(
     args?: Args<Cmd, SubCmd>,
-  ): Promise<{preConfigArgs: PreConfigArgs; throwInsteadOfExit: boolean; warnings: PendingCliNumberWarning[]}> {
+  ): Promise<{preConfigArgs: PreConfigArgs; throwInsteadOfExit: boolean; warnings: CliNumberCoercion[]}> {
     const parser = await getParser();
     let throwInsteadOfExit = false;
 
@@ -118,9 +114,8 @@ export class AppiumInitializer {
       return {preConfigArgs, throwInsteadOfExit, warnings: []};
     }
 
-    const preConfigArgs = parser.parseArgs() as PreConfigArgs;
-    // taken before the next await, so a parse in another init cannot drop them
-    return {preConfigArgs, throwInsteadOfExit, warnings: takeCliNumberCoercionWarnings()};
+    const {args: preConfigArgs, warnings} = parser.parseArgsWithWarnings();
+    return {preConfigArgs: preConfigArgs as PreConfigArgs, throwInsteadOfExit, warnings};
   }
 
   private assertConfigFileOk(configResult: Awaited<ReturnType<typeof readConfigFile>>): void {
@@ -145,7 +140,7 @@ export class AppiumInitializer {
     pluginConfig: ExtensionConfigs['pluginConfig'],
     appiumHome: string,
     appiumHomeSourceName: string,
-    warnings: PendingCliNumberWarning[],
+    warnings: CliNumberCoercion[],
   ): Promise<InitResult<Cmd>> {
     const defaults = getDefaultsForSchema(false);
     const serverArgs = defaultsDeep(
@@ -158,11 +153,7 @@ export class AppiumInitializer {
     if (preConfigArgs.showConfig) {
       showConfig(getNonDefaultServerArgs(preConfigArgs as Args), configResult, defaults, serverArgs);
       this.printValidationSummaries(driverConfig, pluginConfig);
-      // filters throw on a bad rule, so only load them when a warning needs redacting
-      if (warnings.length) {
-        await this.applyLogFilters(serverArgs);
-      }
-      emitCliNumberCoercionWarnings(warnings);
+      await this.emitCliNumberWarnings(serverArgs, warnings);
       return {} as InitResult<Cmd>;
     }
 
@@ -173,11 +164,7 @@ export class AppiumInitializer {
         appiumHome,
       });
       this.printValidationSummaries(driverConfig, pluginConfig);
-      // filters throw on a bad rule, so only load them when a warning needs redacting
-      if (warnings.length) {
-        await this.applyLogFilters(serverArgs);
-      }
-      emitCliNumberCoercionWarnings(warnings);
+      await this.emitCliNumberWarnings(serverArgs, warnings);
       return {} as InitResult<Cmd>;
     }
 
@@ -212,6 +199,24 @@ export class AppiumInitializer {
   ): void {
     driverConfig.printValidationSummary(logger);
     pluginConfig.printValidationSummary(logger);
+  }
+
+  /** These commands have already printed, so a bad filter rule leaves the token out instead of failing them. */
+  private async emitCliNumberWarnings(
+    serverArgs: ParsedArgs<CliCommandServer>,
+    warnings: CliNumberCoercion[],
+  ): Promise<void> {
+    if (!warnings.length) {
+      return;
+    }
+    try {
+      await this.applyLogFilters(serverArgs);
+      emitCliNumberCoercionWarnings(warnings);
+    } catch {
+      // the error message quotes the rules, which may hold the secret
+      logger.warn('The log filtering rules could not be loaded');
+      emitCliNumberCoercionWarnings(warnings, true);
+    }
   }
 
   private async applyLogFilters(serverArgs: ParsedArgs<CliCommandServer>): Promise<void> {

@@ -35,9 +35,11 @@ const SHORT_ARG_CUTOFF = 3;
  * Converts the finalized, flattened schema representation into
  * `ArgumentDefinitions` for handoff to `argparse`.
  */
-export function toParserArgs(): ArgumentDefinitions {
+export function toParserArgs(onCoerced?: (warning: CliNumberCoercion) => void): ArgumentDefinitions {
   const flattened = flattenSchema().filter(({schema}) => !schema.appiumCliIgnored);
-  return new Map(flattened.map(({schema, argSpec}) => subSchemaToArgDef(schema as AppiumJSONSchema, argSpec)));
+  return new Map(
+    flattened.map(({schema, argSpec}) => subSchemaToArgDef(schema as AppiumJSONSchema, argSpec, onCoerced)),
+  );
 }
 
 /**
@@ -79,47 +81,40 @@ function getSchemaValidator<Coerced>(
   };
 }
 
-// argparse runs before the log file and filters exist, so the warning waits
-const pendingCliNumberWarnings: PendingCliNumberWarning[] = [];
-
-export interface PendingCliNumberWarning {
+// argparse runs before the log file and filters exist, so the warning is logged later
+export interface CliNumberCoercion {
   value: string;
   flag: string;
   parsed: number;
 }
 
 // parseInt('4723abc') and parseFloat('7abc') drop the rest of the token without an error
-function parseCliNumber(value: string, parse: (value: string) => number, flag: string): number {
+function parseCliNumber(
+  value: string,
+  parse: (value: string) => number,
+  flag: string,
+  onCoerced?: (warning: CliNumberCoercion) => void,
+): number {
   const parsed = parse(value);
   if (!Number.isNaN(parsed) && Number(value) !== parsed) {
-    pendingCliNumberWarnings.push({value, flag, parsed});
+    onCoerced?.({value, flag, parsed});
   }
   return parsed;
 }
 
-/** Moves stored warnings off the shared queue. */
-export function takeCliNumberCoercionWarnings(): PendingCliNumberWarning[] {
-  return pendingCliNumberWarnings.splice(0);
-}
-
 // log filters run on the whole line, so a cut token could slip past one
-function cliNumberWarning({value, flag, parsed}: PendingCliNumberWarning): string {
-  if (value.length > 100) {
+function cliNumberWarning({value, flag, parsed}: CliNumberCoercion, omitValue = false): string {
+  if (omitValue || value.length > 100) {
     return `The value of ${flag} was coerced to ${parsed}`;
   }
   return `The value '${value}' of ${flag} was coerced to ${parsed}`;
 }
 
-/** Logs number-coercion warnings stored while arguments were parsed. */
-export function emitCliNumberCoercionWarnings(warnings?: readonly PendingCliNumberWarning[]): void {
-  for (const warning of warnings ?? pendingCliNumberWarnings.splice(0)) {
-    log.warn(cliNumberWarning(warning));
+/** Logs the number coercions found while arguments were parsed. */
+export function emitCliNumberCoercionWarnings(warnings: readonly CliNumberCoercion[], omitValue = false): void {
+  for (const warning of warnings) {
+    log.warn(cliNumberWarning(warning, omitValue));
   }
-}
-
-/** Clears stored number-coercion warnings. */
-export function discardCliNumberCoercionWarnings(): void {
-  pendingCliNumberWarnings.length = 0;
 }
 
 function makeDescription(schema: AppiumJSONSchema): string {
@@ -131,7 +126,11 @@ function makeDescription(schema: AppiumJSONSchema): string {
   return desc;
 }
 
-function subSchemaToArgDef(subSchema: AppiumJSONSchema, argSpec: ArgSpec): ArgDef {
+function subSchemaToArgDef(
+  subSchema: AppiumJSONSchema,
+  argSpec: ArgSpec,
+  onCoerced?: (warning: CliNumberCoercion) => void,
+): ArgDef {
   const {type, appiumCliAliases, appiumCliTransformer, enum: enumValues} = subSchema;
   const {name, arg} = argSpec;
 
@@ -174,11 +173,13 @@ function subSchemaToArgDef(subSchema: AppiumJSONSchema, argSpec: ArgSpec): ArgDe
       break;
     }
     case TYPENAMES.NUMBER: {
-      argTypeFunction = getSchemaValidator(argSpec, (v) => parseCliNumber(v, parseFloat, aliases[0]));
+      argTypeFunction = getSchemaValidator(argSpec, (v) => parseCliNumber(v, parseFloat, aliases[0], onCoerced));
       break;
     }
     case TYPENAMES.INTEGER: {
-      argTypeFunction = getSchemaValidator(argSpec, (v) => parseCliNumber(v, (s) => parseInt(s, 10), aliases[0]));
+      argTypeFunction = getSchemaValidator(argSpec, (v) =>
+        parseCliNumber(v, (s) => parseInt(s, 10), aliases[0], onCoerced),
+      );
       break;
     }
     case TYPENAMES.STRING: {

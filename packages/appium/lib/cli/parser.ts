@@ -18,7 +18,7 @@ import {
   SETUP_SUBCOMMAND,
 } from '../constants.js';
 import {APPIUM_VER} from '../helpers/build.js';
-import {discardCliNumberCoercionWarnings} from '../schema/cli-args.js';
+import type {CliNumberCoercion} from '../schema/cli-args.js';
 import type {ArgumentDefinitions} from '../schema/index.js';
 import {finalizeSchema, getAllArgSpecs, getArgSpec, hasArgSpec} from '../schema/index.js';
 import {setPath} from '../utils/index.js';
@@ -59,6 +59,8 @@ export class ArgParser {
   readonly parser: ArgumentParser;
   readonly rawArgs: ArgumentDefinitions;
   readonly parse_args: ArgParser['parseArgs'];
+  // set only while a parse runs; argparse calls the type functions synchronously
+  private coercions?: CliNumberCoercion[];
 
   /**
    * @param debug - if true, throw instead of exiting on parse errors
@@ -91,7 +93,7 @@ export class ArgParser {
     // add the 'server' subcommand, and store the raw arguments on the parser
     // object as a way for other parts of the code to work with the arguments
     // conceptually rather than just through argparse
-    const serverArgs = ArgParser._addServerToParser(subParsers);
+    const serverArgs = ArgParser._addServerToParser(subParsers, (warning) => this.coercions?.push(warning));
 
     this.rawArgs = serverArgs;
 
@@ -159,7 +161,10 @@ export class ArgParser {
   /**
    * Adds the `server` subcommand parser and returns its argument definitions.
    */
-  private static _addServerToParser(subParser: SubparsersAction): ArgumentDefinitions {
+  private static _addServerToParser(
+    subParser: SubparsersAction,
+    onCoerced: (warning: CliNumberCoercion) => void,
+  ): ArgumentDefinitions {
     const serverParser = subParser.add_parser('server', {
       add_help: true,
       help: 'Start an Appium server',
@@ -168,7 +173,7 @@ export class ArgParser {
 
     ArgParser._patchExit(serverParser);
 
-    const serverArgs = getServerArgs();
+    const serverArgs = getServerArgs(onCoerced);
     for (const [flagsOrNames, opts] of serverArgs) {
       // @ts-ignore TS doesn't like the spread operator here.
       serverParser.add_argument(...flagsOrNames, {...opts});
@@ -308,7 +313,27 @@ export class ArgParser {
    * `parse_args` is a backwards-compatible alias of this method.
    */
   parseArgs(args: string[] = process.argv.slice(2)): TransformedArgsMap {
-    discardCliNumberCoercionWarnings();
+    return this.parseArgsWithWarnings(args).args;
+  }
+
+  /**
+   * Same as {@link ArgParser.parseArgs}, but also returns the numeric values this parse coerced,
+   * so the caller can log them once logging is set up.
+   */
+  parseArgsWithWarnings(args: string[] = process.argv.slice(2)): {
+    args: TransformedArgsMap;
+    warnings: CliNumberCoercion[];
+  } {
+    const warnings: CliNumberCoercion[] = [];
+    this.coercions = warnings;
+    try {
+      return {args: this._parseArgs(args), warnings};
+    } finally {
+      this.coercions = undefined;
+    }
+  }
+
+  private _parseArgs(args: string[]): TransformedArgsMap {
     if (!NON_SERVER_ARGS.has(args[0])) {
       args.unshift(SERVER_SUBCOMMAND);
     }
@@ -337,7 +362,6 @@ export class ArgParser {
       }
       return ArgParser._transformParsedArgs(knownArgs);
     } catch (err) {
-      discardCliNumberCoercionWarnings();
       if (this.debug) {
         throw err;
       }

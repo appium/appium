@@ -7,7 +7,8 @@ import type {ExternalDriver} from '@appium/types';
 
 import {ExecuteDriverPlugin} from '../../lib/plugin.js';
 
-function fakeDriver(serverHost = '127.0.0.1', secure?: boolean) {
+function fakeDriver(serverHost = '127.0.0.1', secure?: boolean, boundAddress?: string) {
+  const address = () => (boundAddress ? {address: boundAddress, family: 'IPv6', port: 4723} : null);
   return {
     isFeatureEnabled: () => true,
     serverHost,
@@ -16,7 +17,7 @@ function fakeDriver(serverHost = '127.0.0.1', secure?: boolean) {
     sessionId: 'fake-session-id',
     caps: {},
     opts: {},
-    ...(secure === undefined ? {} : {server: {isSecure: () => secure}}),
+    ...(secure === undefined ? {} : {server: {isSecure: () => secure, address}}),
   } as unknown as ExternalDriver;
 }
 
@@ -33,7 +34,13 @@ function dyingProcess(code: number | null, signal: string | null) {
   return scriptProc;
 }
 
-async function runScript(scriptProc: any, timeoutMs: number, serverHost?: string, secure?: boolean) {
+async function runScript(
+  scriptProc: any,
+  timeoutMs: number,
+  serverHost?: string,
+  secure?: boolean,
+  boundAddress?: string,
+) {
   const originalFork = cp.fork;
   (cp as any).fork = (_modulePath: string, args?: unknown, options?: unknown) => {
     scriptProc.forkOptions = args != null && !Array.isArray(args) ? args : options;
@@ -43,7 +50,7 @@ async function runScript(scriptProc: any, timeoutMs: number, serverHost?: string
     const plugin = new ExecuteDriverPlugin('execute-driver');
     return await plugin.executeDriverScript(
       async () => {},
-      fakeDriver(serverHost, secure),
+      fakeDriver(serverHost, secure, boundAddress),
       'return 1',
       'webdriverio',
       timeoutMs,
@@ -180,6 +187,16 @@ describe('execute driver plugin', function () {
     assert.equal(child.options().protocol, 'https');
     assert.equal(child.options().strictSSL, false);
     assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes('localhost'));
+  });
+
+  it('should connect to the address a localhost TLS server is bound to', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, 'localhost', true, '::1');
+
+    assert.equal(child.options().hostname, '[::1]');
+    assert.equal(child.options().strictSSL, false);
+    assert.ok(child.scriptProc.forkOptions.env.NO_PROXY.split(/[\s,;]+/).includes('[::1]'));
   });
 
   it('should bypass the proxy when NO_PROXY already contains localhost in another case', async function () {

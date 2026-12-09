@@ -2805,6 +2805,8 @@
       
         
       
+        
+      
     
     
     
@@ -3005,6 +3007,34 @@
     
   
     Retrieving Event Timings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/bidi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    BiDi Subscriptions on Forwarded Connections
   
 
     
@@ -4661,7 +4691,10 @@ owning the session, and calling <code>await next()</code> will execute/return th
 were the plugin not active (i.e., the driver's own handling of that method, or the chain of
 commands executed with the same name by other active plugins).</p>
 <p>Note that, currently, if a driver has BiDi proxying turned on, plugins will not be able to override
-BiDi methods handled by the proxy. Also note that since these are custom BiDi commands, our module
+BiDi methods handled by the proxy. The only things that plugins still handle in that case are the
+events they emit themselves and the local part of <code>session.subscribe</code>/<code>session.unsubscribe</code> for these
+events; declare them in the static <code>newBidiEvents</code> of the plugin class, as described for
+<a href="../build-drivers/#proxy-bidi-commands-to-another-bidi-implementation">drivers</a>. Also note that since these are custom BiDi commands, our module
 name should include a vendor prefix (we chose <code>appium:</code>, but you can/should choose something that
 makes sense for your extension).</p>
 <h4 id="overloading-execute-script">Overloading Execute Script<a class="headerlink" href="#overloading-execute-script" title="Permanent link">&para;</a></h4>
@@ -4692,8 +4725,8 @@ inside the plugin class:</p>
 <li>The implementation of the command method as defined in <code>executeMethodMap</code> (in this case,
    <code>plugMeIn</code>)</li>
 <li>The overriding/handling of the <code>execute</code> command. Just like any plugin command handlers, the
-   first two arguments are <code>next</code> and <code>driver</code>, followed by the script name and args. <code>BasePlugin</code>
-   implements a helper method which we can simply call with all of these arguments.</li>
+first two arguments are <code>next</code> and <code>driver</code>, followed by the script name and args. <code>BasePlugin</code>
+implements a helper method which we can simply call with all of these arguments.</li>
 </ol>
 <p>Overriding Execute Methods from drivers works as you'd expect: if your plugin defines an Execute
 Method with the same name as that of a driver, your command (in this case <code>plugMeIn</code>) will be
@@ -4783,7 +4816,7 @@ development guide.</p>
     <span class="md-icon" title="最終更新日">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年11月22日 07:54:40 UTC"><span class="timeago" datetime="2026-11-22T07:54:40+00:00" locale="ja"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年11月22日 07:54:40 UTC">2026-11-22</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月7日 10:05:03 UTC"><span class="timeago" datetime="2026-12-07T10:05:03+00:00" locale="ja"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月7日 10:05:03 UTC">2026-12-07</span>
   </span>
 
     

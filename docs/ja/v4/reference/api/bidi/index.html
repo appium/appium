@@ -2981,6 +2981,8 @@
       
         
       
+        
+      
     
     
     
@@ -3181,6 +3183,34 @@
     
   
     Retrieving Event Timings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../guides/bidi/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    BiDi Subscriptions on Forwarded Connections
   
 
     
@@ -3978,6 +4008,9 @@
 commands supported in Appium.</p>
 <p>Unlike other protocols that specify URL endpoints, the WebDriver BiDi protocol specifies commands
 sent as a websocket event, that both drivers and clients can emit or listen to.</p>
+<p>When a driver proxies the BiDi connection of a session to another server (e.g., Chromedriver in a
+webview context), Appium still handles the subscriptions to the events that it emits itself. See
+<a href="../../../guides/bidi/">BiDi Subscriptions on Forwarded Connections</a> for the details.</p>
 <h3 id="bidistatus">bidiStatus<a class="headerlink" href="#bidistatus" title="Permanent link">&para;</a></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>session.status
 </span></code></pre></div>
@@ -4096,7 +4129,7 @@ error without removing any subscriptions. Subscription IDs are cleared when the 
     <span class="md-icon" title="最終更新日">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年11月21日 10:49:08 UTC"><span class="timeago" datetime="2026-11-21T10:49:08+00:00" locale="ja"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年11月21日 10:49:08 UTC">2026-11-21</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月7日 10:05:03 UTC"><span class="timeago" datetime="2026-12-07T10:05:03+00:00" locale="ja"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月7日 10:05:03 UTC">2026-12-07</span>
   </span>
 
     

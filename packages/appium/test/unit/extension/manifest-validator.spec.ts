@@ -120,6 +120,34 @@ describe('manifestValidator', function () {
       );
     });
 
+    for (const entry of [undefined, null, 42, ['iOS']]) {
+      it(`should report both fields for a ${JSON.stringify(entry)} entry`, function () {
+        assert.deepEqual(manifestValidator.getDriverManifestProblems(entry), [
+          {err: PLATFORM_NAMES_ERR, val: undefined},
+          {err: AUTOMATION_NAME_ERR, val: undefined},
+        ]);
+      });
+    }
+
+    it('should report both fields as missing for an empty object', function () {
+      assert.deepEqual(manifestValidator.getDriverManifestProblems({}), [
+        {err: PLATFORM_NAMES_ERR, val: undefined},
+        {err: AUTOMATION_NAME_ERR, val: undefined},
+      ]);
+    });
+
+    it('should report a missing platformNames list alone', function () {
+      assert.deepEqual(manifestValidator.getDriverManifestProblems({automationName: 'Fake'}), [
+        {err: PLATFORM_NAMES_ERR, val: undefined},
+      ]);
+    });
+
+    it('should report a missing automationName alone', function () {
+      assert.deepEqual(manifestValidator.getDriverManifestProblems({platformNames: ['iOS']}), [
+        {err: AUTOMATION_NAME_ERR, val: undefined},
+      ]);
+    });
+
     it('should report each incorrectly formatted platform name', function () {
       assert.deepEqual(
         manifestValidator.getDriverManifestProblems({automationName: 'Fake', platformNames: [1, 'iOS', null]}),

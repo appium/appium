@@ -1817,11 +1817,21 @@ describe('forwarded connections', function () {
       const params = {events: [CLOCK, NETWORK], contexts: ['x']};
       await client.subscribe(params.events, {contexts: params.contexts});
       const frames = upstream.frames.length;
-      for (const contexts of [params.contexts, []]) {
-        assert.equal((await client.request('session.unsubscribe', {...params, contexts})).error, 'invalid argument');
-      }
+      assert.equal((await client.request('session.unsubscribe', params)).error, 'invalid argument');
       assert.equal(upstream.frames.length, frames);
       assert.ok(driver.bidiEventSubs[CLOCK]);
+      assert.equal((await client.request('session.unsubscribe', {...params, events: [NETWORK]})).type, 'success');
+    });
+
+    it('should remove a global mixed subscription by name with an empty contexts list', async function () {
+      const {upstream, connect} = await setup();
+      const client = await connect();
+      const events = [CLOCK, NETWORK];
+      const scoped = subscriptionIdOf(await client.subscribe([NETWORK], {contexts: ['x']}));
+      await client.subscribe(events);
+
+      assert.equal((await client.request('session.unsubscribe', {events, contexts: []})).type, 'success');
+      assert.deepEqual([...upstream.subscriptions.keys()], [scoped]);
     });
 
     it('should retry just the restored member of a removed module', async function () {

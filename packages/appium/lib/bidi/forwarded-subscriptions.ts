@@ -318,7 +318,7 @@ export class ForwardedSubscriptions {
     if (invalid) {
       return await this.reply(cmd, invalidArgument(cmd.id, invalid));
     }
-    if (remote.length && cmd.params.contexts !== undefined && this.serverIds !== false) {
+    if (remote.length && cmd.params.contexts?.length && this.serverIds !== false) {
       return await this.reply(cmd, invalidArgument(cmd.id, 'Use subscription IDs to remove scoped browser events'));
     }
     // Upstream goes first, so that a rejected request changes nothing. If the local part fails then, the

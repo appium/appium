@@ -152,6 +152,30 @@ describe('BidiUpstreamChannel', function () {
       assert.deepEqual(seen, [[{subscription: 'x'}, 0]]);
     });
 
+    it('should match out-of-order responses when a client reuses an observed command ID', async function () {
+      const {channel, socket, serverFrames, clientFrames, received} = await setup();
+      const seen: string[] = [];
+      const frame = (event: string) =>
+        Buffer.from(JSON.stringify({id: 7, method: 'session.subscribe', params: {events: [event]}}));
+      const first = channel.forward(frame('a.one'), () => seen.push('one'));
+      await received(1);
+      const second = channel.forward(frame('a.two'), () => seen.push('two'));
+      await received(2);
+      const [one, two] = serverFrames.map(({text}) => JSON.parse(text).id);
+      socket.send(JSON.stringify({id: two, type: 'success', result: {}, 'goog:channel': 'b'}));
+      socket.send(JSON.stringify({id: one, type: 'error', error: 'invalid argument', message: 'unknown event'}));
+      await Promise.all([first, second]);
+
+      assert.deepEqual(seen, ['two']);
+      assert.deepEqual(
+        clientFrames.map(({text}) => JSON.parse(text)),
+        [
+          {id: 7, type: 'success', result: {}, 'goog:channel': 'b'},
+          {id: 7, type: 'error', error: 'invalid argument', message: 'unknown event'},
+        ],
+      );
+    });
+
     it('should not report an error response', async function () {
       const {channel, socket, received} = await setup();
       const seen: unknown[] = [];

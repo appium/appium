@@ -126,7 +126,10 @@ export function onBidiConnection(this: BidiHost, ws: WebSocket, req: IncomingMes
       send,
       guard,
       subscriptions,
-      onDispose: () => BIDI_CONNECTION_CLEANUPS.delete(ws),
+      onDispose: () => {
+        BIDI_CONNECTION_CLEANUPS.delete(ws);
+        void subscriptions?.dispose(SESSION_CLOSED_SOCKETS.has(ws));
+      },
     });
     BIDI_CONNECTION_CLEANUPS.set(ws, dispose);
   } catch (err) {
@@ -440,7 +443,7 @@ function initBidiSocketHandlers(host: BidiHost, connection: BidiConnection): For
       logSocketErr(err instanceof Error ? err : new Error(String(err)));
     }
   });
-  ws.on('close', (code, reason) => handleClientClose(connection, subscriptions, code, reason));
+  ws.on('close', (code, reason) => handleClientClose(connection, code, reason));
   return subscriptions;
 }
 
@@ -463,16 +466,8 @@ async function handleClientMessage(
   }
 }
 
-function handleClientClose(
-  {ws, proxyClient, upstream, driver}: BidiConnection,
-  subscriptions: ForwardedSubscriptions | null,
-  code: number,
-  reason: Buffer,
-): void {
+function handleClientClose({proxyClient, upstream, driver}: BidiConnection, code: number, reason: Buffer): void {
   upstream?.releaseClientCommands();
-  if (subscriptions && !SESSION_CLOSED_SOCKETS.has(ws)) {
-    void subscriptions.dispose();
-  }
   // Not sure if we need to do anything here if the client closes the websocket connection.
   // Probably if a session was started via the socket, and the socket closes, we should end the
   // associated session to free up resources. But otherwise, for sockets attached to existing

@@ -466,11 +466,7 @@ async function handleClientMessage(
   }
 }
 
-function handleClientClose(
-  {proxyClient, upstream, driver}: BidiConnection,
-  code: number,
-  reason: Buffer,
-): void {
+function handleClientClose({proxyClient, upstream, driver}: BidiConnection, code: number, reason: Buffer): void {
   upstream?.releaseClientCommands();
   // Not sure if we need to do anything here if the client closes the websocket connection.
   // Probably if a session was started via the socket, and the socket closes, we should end the

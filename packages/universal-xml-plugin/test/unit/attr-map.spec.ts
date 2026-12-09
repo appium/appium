@@ -3,19 +3,11 @@ import {describe, it} from 'node:test';
 
 import {ATTR_MAP, REMOVE_ATTRS} from '../../lib/attr-map.js';
 import {getUniversalAttrName} from '../../lib/source.js';
-import {entriesOf} from './name-map-entries.js';
+import {entriesOf, findMisresolvedNames} from './name-map-entries.js';
 
 describe('ATTR_MAP', function () {
   it('should map each platform-specific attribute name to only one universal name', function () {
-    // getUniversalAttrName() returns the first match, so a name listed twice resolves to the wrong one
-    const mismatches = entriesOf(ATTR_MAP)
-      .map(([universalName, platform, name]) => [
-        `${platform}:${name}`,
-        getUniversalAttrName(name, platform),
-        universalName,
-      ])
-      .filter(([, actual, expected]) => actual !== expected);
-    assert.deepEqual(mismatches, []);
+    assert.deepEqual(findMisresolvedNames(ATTR_MAP, getUniversalAttrName), []);
   });
 
   it('should map accessibility ids and texts of both platforms to the same names', function () {

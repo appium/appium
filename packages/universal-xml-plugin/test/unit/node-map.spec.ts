@@ -3,19 +3,11 @@ import {describe, it} from 'node:test';
 
 import NODE_MAP from '../../lib/node-map.js';
 import {getUniversalNodeName} from '../../lib/source.js';
-import {entriesOf} from './name-map-entries.js';
+import {findMisresolvedNames} from './name-map-entries.js';
 
 describe('NODE_MAP', function () {
   it('should map each platform-specific node name to only one universal name', function () {
-    // getUniversalNodeName() returns the first match, so a name listed twice resolves to the wrong one
-    const mismatches = entriesOf(NODE_MAP)
-      .map(([universalName, platform, name]) => [
-        `${platform}:${name}`,
-        getUniversalNodeName(name, platform),
-        universalName,
-      ])
-      .filter(([, actual, expected]) => actual !== expected);
-    assert.deepEqual(mismatches, []);
+    assert.deepEqual(findMisresolvedNames(NODE_MAP, getUniversalNodeName), []);
   });
 
   it('should group equivalent native controls under one universal name', function () {

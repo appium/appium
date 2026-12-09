@@ -8,3 +8,21 @@ export function entriesOf(nameMap: UniversalNameMap): [string, string, string][]
     ),
   );
 }
+
+/**
+ * Returns `[platform:name, resolved name, expected universal name]` for every platform-specific
+ * name that the lookup does not resolve to its own universal name. The lookups return the first
+ * match, so a name listed under two universal names resolves to the wrong one.
+ */
+export function findMisresolvedNames(
+  nameMap: UniversalNameMap,
+  lookup: (name: string, platform: string) => string | null,
+): [string, string | null, string][] {
+  return entriesOf(nameMap)
+    .map(([universalName, platform, name]): [string, string | null, string] => [
+      `${platform}:${name}`,
+      lookup(name, platform),
+      universalName,
+    ])
+    .filter(([, actual, expected]) => actual !== expected);
+}

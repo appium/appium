@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.1.0](https://github.com/appium/appium/compare/appium@4.0.2...appium@4.1.0) (2026-12-09)
+
+### Features
+
+* **appium:** deliver Appium&#x27;s own BiDi events on forwarded connections ([#23264](https://github.com/appium/appium/issues/23264)) ([7a54ebc](https://github.com/appium/appium/commit/7a54ebcc5cf73f5370587f002a87353d4786a011))
+
+### Bug Fixes
+
+* **appium:** isolate BiDi subscription retries and handle overlapping responses ([#23282](https://github.com/appium/appium/issues/23282)) ([d5eace4](https://github.com/appium/appium/commit/d5eace4237fb95ff0dd40a8d0d7d43db0a51f5ce))
+
+
 ## [4.0.2](https://github.com/appium/appium/compare/appium@4.0.1...appium@4.0.2) (2026-11-27)
 
 ### Bug Fixes

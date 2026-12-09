@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [6.1.0](https://github.com/appium/appium/compare/@appium/images-plugin@6.0.2...@appium/images-plugin@6.1.0) (2026-12-09)
+
+### Features
+
+* **images-plugin:** support finding by image inside native elements ([#23263](https://github.com/appium/appium/issues/23263)) ([46e0e29](https://github.com/appium/appium/commit/46e0e29f21d52294d41ef24a81dd7371db916fcb))
+
+
 ## [6.0.2](https://github.com/appium/appium/compare/@appium/images-plugin@6.0.1...@appium/images-plugin@6.0.2) (2026-11-27)
 
 **Note:** Version bump only for package @appium/images-plugin

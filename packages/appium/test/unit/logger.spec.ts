@@ -75,4 +75,16 @@ describe('logging', function () {
 
     assert.strictEqual(stdoutSpy.callCount, 0);
   });
+
+  it('should color a long log prefix with a valid 256-color code', async function () {
+    await logsinkInit({loglevel: 'info', logFormat: 'text'} as Parameters<typeof logsinkInit>[0]);
+    const prefix = 'AndroidUiautomator2Driver@1a2b';
+
+    logger.getLogger(prefix).info('some info');
+
+    const match = /\[38;5;(-?\d+)m\[AndroidUiautomator2Driver@1a2b\]/.exec(stdoutSpy.args[0][0]);
+    assert.ok(match, `No colored prefix in '${stdoutSpy.args[0][0]}'`);
+    const color = parseInt(match[1], 10);
+    assert.ok(color >= 17 && color <= 231, `Unexpected color code ${color}`);
+  });
 });

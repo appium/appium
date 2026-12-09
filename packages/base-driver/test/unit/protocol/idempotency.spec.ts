@@ -228,12 +228,12 @@ describe('protocol/idempotency', function () {
     res1.emitter.emit('close');
     assert.equal(abandonIfDisconnected!(), false);
 
-    res1.statusCode = 200;
+    res1.statusCode = 201;
     res1.headers['content-type'] = 'application/json; charset=utf-8';
     res1.res.send('{"value":{"sessionId":"sid-preserved"}}');
     await Promise.resolve();
 
-    assert.equal(res2.statusCode, 200);
+    assert.equal(res2.statusCode, 201);
     assert.equal(res2.headers['content-type'], 'application/json; charset=utf-8');
     assert.equal(res2.sentBody, '{"value":{"sessionId":"sid-preserved"}}');
 
@@ -242,7 +242,7 @@ describe('protocol/idempotency', function () {
     await handleIdempotency(req, res3.res, () => {
       assert.fail('third request should replay cached session response');
     });
-    assert.equal(res3.statusCode, 200);
+    assert.equal(res3.statusCode, 201);
     assert.equal(res3.sentBody, '{"value":{"sessionId":"sid-preserved"}}');
   });
 
@@ -257,9 +257,9 @@ describe('protocol/idempotency', function () {
     // Still connected -> do not abandon
     assert.equal(abandonIfDisconnected(), false);
 
-    // Disconnect -> abandon returns true and clears cache
+    // Disconnect via res.destroyed alone (leaving socket.writable intact to exercise the res.destroyed check)
     res1.destroyed = true;
-    res1.socket!.writable = false;
+    assert.equal(res1.res.destroyed, true);
     assert.equal(abandonIfDisconnected(), true);
 
     let nextAfterAbandon = 0;

@@ -405,8 +405,8 @@ describe('protocol/route-handler', function () {
       );
     });
 
-    it('should unpack createSession responses and force deleteSession responses to null', async function () {
-      const {driver} = createMockDriver({
+    it('should unpack createSession responses without deleting healthy sessions and force deleteSession responses to null', async function () {
+      const {driver, calls} = createMockDriver({
         executeCommand: async (cmd) => {
           if (cmd === 'createSession') {
             return ['new-sid-42', {platformName: 'Android'}];
@@ -430,14 +430,21 @@ describe('protocol/route-handler', function () {
         createRes.res,
       );
       await createRes.done;
+      await new Promise<void>((resolve) => setImmediate(resolve));
 
       assert.equal(createRes.statusCode, 200);
+      assert.equal(createRes.res.writableFinished, true);
+      assert.equal(createRes.res.closed, true);
       assert.deepEqual(createRes.body, {
         value: {
           sessionId: 'new-sid-42',
           capabilities: {platformName: 'Android'},
         },
       });
+      assert.deepEqual(
+        calls.map((c) => c.cmd),
+        ['createSession'],
+      );
 
       const deleteRes = createMockRes();
       routes.get('DELETE /session/:sessionId')!(
@@ -452,6 +459,10 @@ describe('protocol/route-handler', function () {
 
       assert.equal(deleteRes.statusCode, 200);
       assert.deepEqual(deleteRes.body, {value: null});
+      assert.deepEqual(
+        calls.map((c) => c.cmd),
+        ['createSession', 'deleteSession'],
+      );
     });
 
     it('should delete an abandoned session when the client disconnects before createSession finishes', async function () {

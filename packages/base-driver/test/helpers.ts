@@ -154,86 +154,90 @@ export function createMockRes(opts?: {noSocket?: boolean; disconnected?: boolean
     state.writableFinished = true;
     state.ended = true;
     emitter.emit('finish');
+    state.closed = true;
     emitter.emit('close');
     resolveDone();
   };
 
-  const res = Object.assign(emitter, {
-    get statusCode() {
-      return state.statusCode;
-    },
-    set statusCode(code: number) {
-      state.statusCode = code;
-    },
-    get writableFinished() {
-      return state.writableFinished;
-    },
-    set writableFinished(v: boolean) {
-      state.writableFinished = v;
-    },
-    get destroyed() {
-      return state.destroyed;
-    },
-    set destroyed(v: boolean) {
-      state.destroyed = v;
-    },
-    get closed() {
-      return state.closed;
-    },
-    set closed(v: boolean) {
-      state.closed = v;
-    },
-    get socket() {
-      return state.socket;
-    },
-    set socket(s: MockSocket | null) {
-      state.socket = s;
-    },
-    status(code: number) {
-      state.statusCode = code;
-      return res;
-    },
-    set(key: string | Record<string, string | string[]>, value?: string | string[]) {
-      if (typeof key === 'string' && value !== undefined) {
-        state.headers[key.toLowerCase()] = value;
-      } else if (typeof key === 'object') {
-        for (const [k, v] of Object.entries(key)) {
-          state.headers[k.toLowerCase()] = v;
+  const res = Object.defineProperties(
+    emitter,
+    Object.getOwnPropertyDescriptors({
+      get statusCode() {
+        return state.statusCode;
+      },
+      set statusCode(code: number) {
+        state.statusCode = code;
+      },
+      get writableFinished() {
+        return state.writableFinished;
+      },
+      set writableFinished(v: boolean) {
+        state.writableFinished = v;
+      },
+      get destroyed() {
+        return state.destroyed;
+      },
+      set destroyed(v: boolean) {
+        state.destroyed = v;
+      },
+      get closed() {
+        return state.closed;
+      },
+      set closed(v: boolean) {
+        state.closed = v;
+      },
+      get socket() {
+        return state.socket;
+      },
+      set socket(s: MockSocket | null) {
+        state.socket = s;
+      },
+      status(code: number) {
+        state.statusCode = code;
+        return res;
+      },
+      set(key: string | Record<string, string | string[]>, value?: string | string[]) {
+        if (typeof key === 'string' && value !== undefined) {
+          state.headers[key.toLowerCase()] = value;
+        } else if (typeof key === 'object') {
+          for (const [k, v] of Object.entries(key)) {
+            state.headers[k.toLowerCase()] = v;
+          }
         }
-      }
-      return res;
-    },
-    setHeader(key: string, value: string | string[]) {
-      state.headers[key.toLowerCase()] = value;
-      return res;
-    },
-    getHeaders() {
-      return {...state.headers};
-    },
-    json(payload: unknown) {
-      state.body = payload;
-      finishResponse();
-      return res;
-    },
-    send(payload: unknown) {
-      if (typeof payload === 'string') {
-        state.sentBody = payload;
-        try {
-          state.body = JSON.parse(payload);
-        } catch {
+        return res;
+      },
+      setHeader(key: string, value: string | string[]) {
+        state.headers[key.toLowerCase()] = value;
+        return res;
+      },
+      getHeaders() {
+        return {...state.headers};
+      },
+      json(payload: unknown) {
+        state.body = payload;
+        finishResponse();
+        return res;
+      },
+      send(payload: unknown) {
+        if (typeof payload === 'string') {
+          state.sentBody = payload;
+          try {
+            state.body = JSON.parse(payload);
+          } catch {
+            state.body = payload;
+          }
+        } else {
           state.body = payload;
         }
-      } else {
-        state.body = payload;
-      }
-      finishResponse();
-      return res;
-    },
-    end() {
-      finishResponse();
-      return res;
-    },
-  });
+        finishResponse();
+        return res;
+      },
+      end() {
+        finishResponse();
+        return res;
+      },
+    }),
+  );
 
   state.res = res as unknown as Response;
   return state;

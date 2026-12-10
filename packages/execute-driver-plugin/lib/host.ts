@@ -3,7 +3,8 @@ import {type AddressInfo, isIP} from 'node:net';
 
 import {net} from '@appium/support';
 
-const ENV_PROXY_FLAG = '--use-env-proxy';
+// Node accepts dashes or underscores in option names, and NODE_OPTIONS may put a flag in double quotes.
+const ENV_PROXY_FLAG = /^"?--use[-_]env[-_]proxy"?$/;
 
 /**
  * Returns the hostname of the server as it appears in a request URL, or `null` if it is not a valid host.
@@ -58,6 +59,14 @@ export function connectHost(serverHost: string, server?: {address(): AddressInfo
   return address && typeof address === 'object' ? address.address : serverHost;
 }
 
+function nodeOptionTokens(value: string): string[] {
+  return value.match(/(?:[^\s"]+|"(?:\\.|[^"\\])*")+/g) ?? [];
+}
+
+function withoutEnvProxyFlag(args: string[]): string[] {
+  return args.filter((arg) => !ENV_PROXY_FLAG.test(arg));
+}
+
 /**
  * Returns the fork options of a child that skips TLS checks for the given host.
  * Webdriver reads only NO_PROXY, when the child starts, and matches it as written.
@@ -70,10 +79,13 @@ export function childForkOptions(bypassHost: string): ForkOptions {
     NO_PROXY: [process.env.NO_PROXY, bypassHost].filter(Boolean).join(','),
   };
   delete env.NODE_USE_ENV_PROXY;
-  if (env.NODE_OPTIONS?.includes(ENV_PROXY_FLAG)) {
-    env.NODE_OPTIONS = env.NODE_OPTIONS.split(/\s+/)
-      .filter((opt) => opt !== ENV_PROXY_FLAG)
-      .join(' ');
+  if (env.NODE_OPTIONS) {
+    const kept = withoutEnvProxyFlag(nodeOptionTokens(env.NODE_OPTIONS));
+    if (kept.length) {
+      env.NODE_OPTIONS = kept.join(' ');
+    } else {
+      delete env.NODE_OPTIONS;
+    }
   }
-  return {env, execArgv: process.execArgv.filter((arg) => arg !== ENV_PROXY_FLAG)};
+  return {env, execArgv: withoutEnvProxyFlag(process.execArgv)};
 }

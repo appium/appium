@@ -56,6 +56,8 @@ describe('host', function () {
       saved = {};
       for (const name of names) {
         saved[name] = process.env[name];
+      }
+      for (const name of names) {
         delete process.env[name];
       }
     });
@@ -88,6 +90,30 @@ describe('host', function () {
         assert.equal(env?.NODE_USE_ENV_PROXY, undefined);
         assert.equal(env?.NODE_OPTIONS, '--max-old-space-size=4096');
         assert.ok(!execArgv?.includes('--use-env-proxy'));
+      } finally {
+        process.execArgv.pop();
+      }
+    });
+
+    it('should turn off a quoted env proxy flag in NODE_OPTIONS', function () {
+      process.env.NODE_OPTIONS = '--max-old-space-size=4096 "--use-env-proxy"';
+      const {env} = childForkOptions('127.0.0.1');
+      assert.equal(env?.NODE_OPTIONS, '--max-old-space-size=4096');
+    });
+
+    it('should keep other NODE_OPTIONS values with escaped quotes and spaces', function () {
+      process.env.NODE_OPTIONS = String.raw`--title="a\"b" --use-env-proxy --require "./my path/x.js"`;
+      const {env} = childForkOptions('127.0.0.1');
+      assert.equal(env?.NODE_OPTIONS, String.raw`--title="a\"b" --require "./my path/x.js"`);
+    });
+
+    it('should turn off the underscore spelling of the env proxy flag', function () {
+      process.env.NODE_OPTIONS = '--use_env_proxy';
+      process.execArgv.push('--use_env_proxy');
+      try {
+        const {env, execArgv} = childForkOptions('127.0.0.1');
+        assert.equal(env?.NODE_OPTIONS, undefined);
+        assert.ok(!execArgv?.includes('--use_env_proxy'));
       } finally {
         process.execArgv.pop();
       }

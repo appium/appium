@@ -1,11 +1,13 @@
 import cp from 'node:child_process';
+import {X509Certificate} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
-import {timing, net} from '@appium/support';
+import {fs, timing, net} from '@appium/support';
 import type {ExternalDriver, MethodMap, NextPluginCallback, PluginCommand} from '@appium/types';
 import {BasePlugin} from 'appium/plugin.js';
 
 import {childForkOptions, connectHost, isLocalServerHost, requestHostname} from './host.js';
+import type {DriverScriptMessageEvent} from './types.js';
 
 const FEAT_FLAG = 'execute_driver_script';
 const DEFAULT_SCRIPT_TIMEOUT_MS = 1000 * 60 * 60; // default to 1 hour timeout
@@ -66,24 +68,25 @@ export class ExecuteDriverPlugin extends BasePlugin {
         throw new TypeError('Timeout parameter must be a number');
       }
 
-      const {driverOpts, forkOptions} = this.childOptions(driver, driver.serverHost);
+      const {driverOpts, forkOptions, certFingerprint} = await this.childOptions(driver, driver.serverHost);
       this.log.info(`Constructed webdriverio driver options; W3C mode is ${driverOpts.isW3C ? 'on' : 'off'}`);
 
       // fork the execution script as a child process
       const childScript = fileURLToPath(new URL('./execute-child.js', import.meta.url));
       this.log.info(`Forking process to run webdriver script as child using ${childScript}`);
       const scriptProc = cp.fork(childScript, [], forkOptions);
-      return await this.runChild(scriptProc, {driverOpts, script, timeoutMs}, timeoutMs);
+      return await this.runChild(scriptProc, {driverOpts, script, timeoutMs, certFingerprint});
     };
 
-  private childOptions(driver: ExternalDriver, serverHost: string) {
+  private async childOptions(driver: ExternalDriver, serverHost: string) {
     if (!driver.server) {
       this.log.debug('The driver has no server object, so the execute-driver child will use http');
     }
 
     const secure = driver.server?.isSecure() === true;
     // The cert from --ssl-cert-path is not in the child trust store, and its name usually does not
-    // match --address. Checks are skipped only for loopback and wildcard addresses.
+    // match --address. For loopback and wildcard addresses the child skips these checks and accepts
+    // only that exact cert instead, as another local process may be listening on the same port.
     const skipTlsChecks = secure && isLocalServerHost(serverHost);
     if (secure && !skipTlsChecks) {
       this.log.debug(
@@ -91,7 +94,15 @@ export class ExecuteDriverPlugin extends BasePlugin {
           `so it must be trusted by Node.js and match that address`,
       );
     }
+    const certFingerprint = skipTlsChecks ? await this.serverCertFingerprint(driver) : undefined;
     const host = skipTlsChecks ? connectHost(serverHost, driver.server) : serverHost;
+    let capabilities = driver.caps;
+    if (skipTlsChecks && capabilities?.webSocketUrl) {
+      // webdriverio would open the BiDi socket outside of undici, where the cert pin does not apply
+      this.log.debug('The execute-driver child does not connect to BiDi on a TLS server it cannot verify');
+      capabilities = {...capabilities};
+      delete capabilities.webSocketUrl;
+    }
     const driverOpts = {
       sessionId: driver.sessionId,
       options: {
@@ -104,13 +115,22 @@ export class ExecuteDriverPlugin extends BasePlugin {
       },
       isW3C: true,
       isMobile: true,
-      capabilities: driver.caps,
+      capabilities,
     };
     const forkOptions = skipTlsChecks ? childForkOptions(requestHostname(host) ?? host) : undefined;
-    return {driverOpts, forkOptions};
+    return {driverOpts, forkOptions, certFingerprint};
   }
 
-  private async runChild(scriptProc: cp.ChildProcess, payload: object, timeoutMs: number): Promise<any> {
+  private async serverCertFingerprint(driver: ExternalDriver): Promise<string> {
+    const certPath = driver.opts.sslCertificatePath;
+    if (!certPath) {
+      throw new Error('The server uses TLS, but the path of its certificate is unknown');
+    }
+    return new X509Certificate(await fs.readFile(certPath)).fingerprint256;
+  }
+
+  private async runChild(scriptProc: cp.ChildProcess, payload: DriverScriptMessageEvent): Promise<any> {
+    const {timeoutMs} = payload;
     // keep track of whether we have canceled the script timeout, so we can stop
     // waiting for it and allow this process to finish gracefully
     let timeoutCanceled = false;

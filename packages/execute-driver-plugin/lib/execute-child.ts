@@ -1,3 +1,5 @@
+import diagnosticsChannel from 'node:diagnostics_channel';
+import {TLSSocket} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import vm from 'node:vm';
@@ -15,6 +17,28 @@ let send: (res: ScriptResult) => Promise<void>;
 export const W3C_ELEMENT_KEY = util.W3C_WEB_ELEMENT_IDENTIFIER;
 export const MJSONWP_ELEMENT_KEY = 'ELEMENT';
 
+const UNDICI_CONNECTED_CHANNEL = 'undici:client:connected';
+
+/**
+ * Closes every connection made by undici, which webdriverio sends its requests through, unless the
+ * peer presents the certificate with the given fingerprint. undici publishes the connection after
+ * the TLS handshake and before it writes any request to the socket.
+ * @param fingerprint256 - SHA-256 fingerprint of the expected certificate
+ * @returns a function that removes the check
+ * @internal Exposed for tests
+ */
+export function pinServerCertificate(fingerprint256: string): () => void {
+  const onConnected = (message: unknown) => {
+    const {socket} = message as {socket: unknown};
+    const actual = socket instanceof TLSSocket ? socket.getPeerCertificate().fingerprint256 : undefined;
+    if (actual !== fingerprint256) {
+      (socket as TLSSocket).destroy(new Error('The server certificate does not match the one Appium was started with'));
+    }
+  };
+  diagnosticsChannel.subscribe(UNDICI_CONNECTED_CHANNEL, onConnected);
+  return () => diagnosticsChannel.unsubscribe(UNDICI_CONNECTED_CHANNEL, onConnected);
+}
+
 /**
  * Run the script in a VM.
  * @param eventParams - The driver script message event parameters
@@ -22,9 +46,12 @@ export const MJSONWP_ELEMENT_KEY = 'ELEMENT';
  * @throws {TypeError}
  */
 async function runScript(eventParams: DriverScriptMessageEvent): Promise<RunScriptResult> {
-  const {driverOpts, script, timeoutMs} = eventParams;
+  const {driverOpts, script, timeoutMs, certFingerprint} = eventParams;
   if (typeof timeoutMs !== 'number' || Number.isNaN(timeoutMs)) {
     throw new TypeError('Timeout parameter must be a number');
+  }
+  if (certFingerprint) {
+    pinServerCertificate(certFingerprint);
   }
 
   /**

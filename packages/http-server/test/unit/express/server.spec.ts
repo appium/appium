@@ -10,6 +10,7 @@ import type {Driver, MethodMap} from '@appium/types';
 import express from 'express';
 import {createSandbox} from 'sinon';
 
+import {createHostValidator} from '../../../lib/middleware/index.js';
 import {configureServer, normalizeBasePath, server} from '../../../lib/server.js';
 
 // stand-in for the router `configureHttp` normally creates
@@ -208,10 +209,15 @@ describe('server configuration', function () {
     assert.strictEqual(app.all.callCount, 0);
   });
 
-  it('should install the foreign-host middleware when denyForeignHosts is enabled', function () {
+  it('should install the foreign-host middleware when a host validator is provided', function () {
     const app = fakeApp() as any;
     const configureRoutes = () => {};
-    configureServer({app, addRoutes: configureRoutes, frontRouter: fakeFrontRouter, denyForeignHosts: true});
+    configureServer({
+      app,
+      addRoutes: configureRoutes,
+      frontRouter: fakeFrontRouter,
+      isAllowedHost: createHostValidator([]),
+    });
     assert.strictEqual(app.use.callCount, 14);
     assert.strictEqual(app.all.callCount, 0);
 

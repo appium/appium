@@ -16,7 +16,8 @@ export type HostPredicate = (host: string | undefined) => boolean;
  * hostname can read and write the API same-origin. IP-literal and loopback hosts cannot
  * be rebound this way and are always allowed, as are hostnames passed in
  * `allowedHostnames` (e.g. the configured server address). Requests without a Host
- * header (HTTP/1.0 clients) are also allowed. Malformed bracketed values are rejected.
+ * header (HTTP/1.0 clients) are also allowed, but an empty Host header is not. Malformed
+ * bracketed values are rejected.
  *
  * @param allowedHostnames - Extra hostnames to accept (case-insensitive; one trailing dot is ignored)
  * @returns Predicate over the raw `Host` header value
@@ -24,20 +25,21 @@ export type HostPredicate = (host: string | undefined) => boolean;
 export function createHostValidator(allowedHostnames: string[] = []): HostPredicate {
   const allowed = new Set(allowedHostnames.filter(Boolean).map((h) => normalizeAllowedHostname(h)));
   return (host: string | undefined): boolean => {
-    if (!host) {
+    if (host === undefined) {
       // HTTP/1.0 clients may omit Host; keep serving them.
       return true;
+    }
+    if (host === '') {
+      return false;
     }
     const hostName = hostHeaderName(String(host));
     if (hostName === null) {
       return false;
     }
-    return (
-      Boolean(net.isIP(hostName)) ||
+    const isLoopbackName =
       hostName === 'localhost' ||
-      hostName.endsWith('.localhost') ||
-      allowed.has(hostName)
-    );
+      (hostName.endsWith('.localhost') && /^[a-z0-9_.-]+$/.test(hostName.slice(0, -'.localhost'.length)));
+    return Boolean(net.isIP(hostName)) || isLoopbackName || allowed.has(hostName);
   };
 }
 
@@ -52,7 +54,7 @@ export function createHostValidator(allowedHostnames: string[] = []): HostPredic
  * @param subject - What is being rejected, for the warning message (e.g. "request")
  */
 export function ensureAllowedHost(host: string | undefined, isAllowed: HostPredicate, subject: string): boolean {
-  if (isAllowed(host ? String(host) : undefined)) {
+  if (isAllowed(host === undefined ? undefined : String(host))) {
     return true;
   }
   // Node accepts Host values up to ~16KB; cap what a client can inject into the log.
@@ -78,12 +80,10 @@ export function invalidHostResponseBody(): Record<string, unknown> {
  * Rejects requests whose Host header is neither an IP literal, a loopback name, nor one
  * of the explicitly allowed hostnames.
  *
- * @param allowedHostnames - Extra hostnames to accept (case-insensitive), or a predicate
- *   built once by the caller and shared with the native upgrade path
+ * @param isAllowed - Predicate built once by the caller and shared with the native upgrade path
  * @returns Express request handler
  */
-export function rejectForeignHosts(allowedHostnames: string[] | HostPredicate = []): RequestHandler {
-  const isAllowed = typeof allowedHostnames === 'function' ? allowedHostnames : createHostValidator(allowedHostnames);
+export function rejectForeignHosts(isAllowed: HostPredicate): RequestHandler {
   return function hostHeaderValidation(req: Request, res: Response, next: NextFunction): void {
     if (ensureAllowedHost(req.headers.host, isAllowed, 'request')) {
       next();
@@ -138,7 +138,7 @@ function hostHeaderName(host: string): string | null {
     }
     const inner = host.slice(1, bracketEnd);
     const suffix = host.slice(bracketEnd + 1);
-    if (!net.isIPv6(inner) || (suffix !== '' && !/^:\d+$/.test(suffix))) {
+    if (inner.includes('%') || !net.isIPv6(inner) || (suffix !== '' && !/^:\d+$/.test(suffix))) {
       return null;
     }
     return inner.toLowerCase();

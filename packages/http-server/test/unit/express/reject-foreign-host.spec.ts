@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
-import {rejectForeignHosts} from '../../../lib/middleware/index.js';
+import {createHostValidator, rejectForeignHosts} from '../../../lib/middleware/index.js';
 
 function fakeRes() {
   const res: any = {
@@ -26,7 +26,7 @@ function fakeRes() {
 function runMiddleware(host: string | undefined, allowed: string[] = []): Promise<{nextCalled: boolean; res: any}> {
   return new Promise((resolve) => {
     const res = fakeRes();
-    const mw = rejectForeignHosts(allowed);
+    const mw = rejectForeignHosts(createHostValidator(allowed));
     const req: any = {headers: host === undefined ? {} : {host}, url: '/status'};
     void mw(req, res, () => resolve({nextCalled: true, res}));
     setImmediate(() => resolve({nextCalled: false, res}));
@@ -61,6 +61,26 @@ describe('rejectForeignHosts', function () {
 
   it('should allow requests without a Host header', async function () {
     assert.strictEqual((await runMiddleware(undefined)).nextCalled, true);
+  });
+
+  it('should reject an empty Host header', async function () {
+    const {nextCalled, res} = await runMiddleware('');
+    assert.strictEqual(nextCalled, false);
+    assert.strictEqual(res.statusCode, 403);
+  });
+
+  it('should reject non-hostname values that merely end in .localhost', async function () {
+    for (const host of ['evil.com@x.localhost:4723', 'evil.com/.localhost:4723', 'a b.localhost:4723']) {
+      const {nextCalled, res} = await runMiddleware(host);
+      assert.strictEqual(nextCalled, false, host);
+      assert.strictEqual(res.statusCode, 403, host);
+    }
+  });
+
+  it('should reject a bracketed IPv6 literal with a zone id', async function () {
+    const {nextCalled, res} = await runMiddleware('[::1%evil.com]:80');
+    assert.strictEqual(nextCalled, false);
+    assert.strictEqual(res.statusCode, 403);
   });
 
   it('should reject foreign hostnames (DNS rebinding)', async function () {

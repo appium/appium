@@ -3,6 +3,7 @@ import http from 'node:http';
 import type net from 'node:net';
 import {after, before, beforeEach, describe, it} from 'node:test';
 
+import {createHostValidator} from '../../lib/middleware/index.js';
 import {configureHttp} from '../../lib/server.js';
 
 const WS_PATH = '/session/abc/bidi';
@@ -53,8 +54,7 @@ describe('configureHttp Host validation on native WebSocket upgrades', function 
       allowCors: true,
       keepAliveTimeout: 1000,
       gracefulShutdownTimeout: 5000,
-      denyForeignHosts: true,
-      allowedHostnames: [],
+      isAllowedHost: createHostValidator([]),
     }) as unknown as {webSocketsMapping: Record<string, unknown>};
     appiumServer.webSocketsMapping[WS_PATH] = wsServer as never;
     await new Promise<void>((resolve) => {

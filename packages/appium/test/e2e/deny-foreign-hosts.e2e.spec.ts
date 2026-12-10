@@ -11,6 +11,7 @@ import {getTestPort} from '../helpers.js';
 import {EXECUTABLE} from './e2e-helpers.js';
 
 const MIN_NODE_VERSION = (npmPackage.engines as Record<string, string>).node;
+const REQUEST_TIMEOUT_MS = 5000;
 
 /**
  * Exercises the `--deny-foreign-hosts` flag wiring end to end: the CLI arg must reach the
@@ -48,6 +49,9 @@ describeIfNodeSupported('deny-foreign-hosts server wiring', function () {
     const deadline = Date.now() + 30000;
     let lastError: unknown = null;
     while (Date.now() < deadline) {
+      if ((serverProcess as unknown as {isRunning?: boolean}).isRunning === false) {
+        throw new Error('Appium server exited before accepting connections');
+      }
       try {
         await request(port, '127.0.0.1');
         lastError = null;
@@ -81,6 +85,9 @@ describeIfNodeSupported('deny-foreign-hosts server wiring', function () {
           body += String(chunk);
         });
         res.on('end', () => resolve({status: res.statusCode ?? 0, body}));
+      });
+      req.setTimeout(REQUEST_TIMEOUT_MS, () => {
+        req.destroy(new Error(`request timed out after ${REQUEST_TIMEOUT_MS}ms`));
       });
       req.on('error', reject);
       req.end();

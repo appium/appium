@@ -38,7 +38,7 @@ export type BidiMaxBufferedBytesConfig = number;
  */
 export type BidiMaxBufferedMsConfig = number;
 /**
- * Reject requests whose Host header is neither an IP address, a loopback name, nor the configured server address. Hardens an unauthenticated server against DNS rebinding. Disabled by default, so existing deployments (reverse proxies, Docker service names, mDNS names) are unaffected.
+ * Reject requests whose Host header is neither an IP address, a loopback name, nor the configured server address (or, when listening on a broadcast address, the machine hostname). Hardens an unauthenticated server against DNS rebinding. Disabled by default, so existing deployments (reverse proxies, Docker service names, mDNS names) are unaffected.
  */
 export type DenyForeignHostsConfig = boolean;
 /**

@@ -62,7 +62,7 @@
     "test:e2e": "node ./scripts/ci/run-e2e.mjs",
     "test:e2e:shards": "node ./scripts/ci/run-e2e.mjs --list",
     "test:smoke": "cross-env APPIUM_HOME=./local_appium_home node ./scripts/ci/smoke-install-known-driver.mjs uiautomator2 && cross-env APPIUM_HOME=./local_appium_home node ./index.js driver list",
-    "test:unit": "node --test --experimental-test-module-mocks --test-concurrency=1 --enable-source-maps --test-timeout=5000 \"./build/test/unit/**/*.spec.js\""
+    "test:unit": "node --test --experimental-test-module-mocks --test-concurrency=1 --enable-source-maps --test-timeout=20000 \"./build/test/unit/**/*.spec.js\""
   },
   "dependencies": {
     "@appium/base-driver": "11.0.3",

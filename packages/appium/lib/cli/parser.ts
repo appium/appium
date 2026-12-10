@@ -319,6 +319,8 @@ export class ArgParser {
   /**
    * Same as {@link ArgParser.parseArgs}, but also returns the numeric values this parse coerced,
    * so the caller can log them once logging is set up.
+   *
+   * @returns The parsed arguments and the numeric values this parse coerced
    */
   parseArgsWithWarnings(args: string[] = process.argv.slice(2)): {
     args: TransformedArgsMap;

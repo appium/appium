@@ -33,6 +33,8 @@ const SHORT_ARG_CUTOFF = 3;
 /**
  * Converts the finalized, flattened schema representation into
  * `ArgumentDefinitions` for handoff to `argparse`.
+ *
+ * @param onCoerced - Called when `parseInt` or `parseFloat` drops the rest of a numeric value
  */
 export function toParserArgs(onCoerced?: (warning: CliNumberCoercion) => void): ArgumentDefinitions {
   const flattened = flattenSchema().filter(({schema}) => !schema.appiumCliIgnored);
@@ -80,7 +82,10 @@ function getSchemaValidator<Coerced>(
   };
 }
 
-// argparse runs before the log file and filters exist, so the warning is logged later
+/**
+ * A numeric CLI token that `parseInt` or `parseFloat` shortened.
+ * Recorded during parsing and logged once the log file and filters exist.
+ */
 export interface CliNumberCoercion {
   value: string;
   flag: string;

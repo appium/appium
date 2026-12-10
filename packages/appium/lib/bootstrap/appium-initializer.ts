@@ -35,16 +35,20 @@ import {determineAppiumHomeSource, preflightChecks} from './main-helpers.js';
 import {adjustNodePath, requireDir, showDebugInfo} from './node-helpers.js';
 import {getNonDefaultServerArgs, showConfig} from './startup-config.js';
 
-// log filters run on the whole line, so a cut token could slip past one
+// A control character could forge a log line, and escaping it would change the text a log
+// filter has to match. Such a value is withheld like a long one, numeric prefix included.
+// oxlint-disable-next-line no-control-regex
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
+
 function cliNumberWarning({value, flag, parsed}: CliNumberCoercion, omitValue = false): string {
-  if (omitValue || value.length > 100) {
-    return `The value of ${flag} was coerced to ${parsed}`;
+  if (omitValue || value.length > 100 || CONTROL_CHARACTER.test(value)) {
+    return `The value of ${flag} was coerced`;
   }
   return `The value '${value}' of ${flag} was coerced to ${parsed}`;
 }
 
 /** Logs the number coercions found while arguments were parsed. */
-export function emitCliNumberCoercionWarnings(warnings: readonly CliNumberCoercion[], omitValue = false): void {
+function emitCliNumberCoercionWarnings(warnings: readonly CliNumberCoercion[], omitValue = false): void {
   for (const warning of warnings) {
     logger.warn(cliNumberWarning(warning, omitValue));
   }
@@ -96,13 +100,11 @@ export class AppiumInitializer {
 
     if (isSetupCommandArgs(preConfigArgs)) {
       this.printValidationSummaries(driverConfig, pluginConfig);
-      emitCliNumberCoercionWarnings(warnings);
       await runSetupCommand(preConfigArgs, driverConfig, pluginConfig);
       return {} as InitResult<Cmd>;
     }
 
     await requireDir(appiumHome, true, appiumHomeSourceName);
-    emitCliNumberCoercionWarnings(warnings);
     await this.runExtensionCliIfNeeded(preConfigArgs, driverConfig, pluginConfig);
     return {} as InitResult<Cmd>;
   }
@@ -226,12 +228,13 @@ export class AppiumInitializer {
     }
     try {
       await this.applyLogFilters(serverArgs);
-      emitCliNumberCoercionWarnings(warnings);
     } catch {
       // the error message quotes the rules, which may hold the secret
       logger.warn('The log filtering rules could not be loaded');
       emitCliNumberCoercionWarnings(warnings, true);
+      return;
     }
+    emitCliNumberCoercionWarnings(warnings);
   }
 
   private async applyLogFilters(serverArgs: ParsedArgs<CliCommandServer>): Promise<void> {

@@ -67,6 +67,8 @@ export const getExtensionArgs = util.memoize(function getExtensionArgs(): Record
  *
  * This includes schema-derived options and additional CLI-only options which
  * are intentionally disallowed in config files.
+ *
+ * @param onCoerced - Called when a numeric server argument is coerced
  */
 export function getServerArgs(onCoerced?: (warning: CliNumberCoercion) => void): ArgumentDefinitions {
   return new Map([...toParserArgs(onCoerced), ...serverArgsDisallowedInConfig]);

@@ -6,7 +6,6 @@ import {describe, it, beforeEach, before, after} from 'node:test';
 
 import fakeDriverSchema from '@appium/fake-driver/build/lib/fake-driver-schema.js';
 
-import {emitCliNumberCoercionWarnings} from '../../lib/bootstrap/appium-initializer.js';
 import {readConfigFile} from '../../lib/bootstrap/config-file.js';
 import {ArgParser, getParser} from '../../lib/cli/parser.js';
 import {DRIVER_TYPE, PLUGIN_TYPE, SETUP_SUBCOMMAND} from '../../lib/constants.js';
@@ -231,10 +230,8 @@ describe('parser', function () {
         const warn = t.mock.method(log, 'warn');
         const {args, warnings} = p.parseArgsWithWarnings(['--port', '4723abc']);
         assert.strictEqual(args.port, 4723);
+        assert.deepStrictEqual(warnings, [{value: '4723abc', flag: '--port', parsed: 4723}]);
         assert.strictEqual(warn.mock.callCount(), 0);
-        emitCliNumberCoercionWarnings(warnings);
-        assert.strictEqual(warn.mock.callCount(), 1);
-        assert.deepStrictEqual(warn.mock.calls[0].arguments, [`The value '4723abc' of --port was coerced to 4723`]);
       });
 
       it('should keep coercion warnings with the parse that found them', function () {

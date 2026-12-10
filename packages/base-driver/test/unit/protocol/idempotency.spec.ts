@@ -116,7 +116,7 @@ describe('protocol/idempotency', function () {
     assert.equal(nextDiffMethod, 1);
   });
 
-  it('should ignore duplicate requests whose socket is already destroyed or non-writable', async function () {
+  it('should ignore duplicate requests whose response is already destroyed or whose socket is non-writable', async function () {
     const key = uniqueKey('destroyed-dup');
     const res1 = createMockRes();
     await handleIdempotency(createIdemReq({headers: {'x-idempotency-key': key}}), res1.res, () => {});
@@ -124,16 +124,28 @@ describe('protocol/idempotency', function () {
     res1.writableFinished = true;
     res1.emitter.emit('finish');
 
-    const res2 = createMockRes({disconnected: true});
-    let next2 = 0;
-    await handleIdempotency(createIdemReq({headers: {'x-idempotency-key': key}}), res2.res, () => {
-      next2 += 1;
+    const destroyedOnly = createMockRes();
+    destroyedOnly.destroyed = true;
+    assert.equal(destroyedOnly.socket!.writable, true);
+    let nextDestroyed = 0;
+    await handleIdempotency(createIdemReq({headers: {'x-idempotency-key': key}}), destroyedOnly.res, () => {
+      nextDestroyed += 1;
     });
-    assert.equal(next2, 0);
-    assert.equal(res2.socket!.written.length, 0);
+    assert.equal(nextDestroyed, 0);
+    assert.equal(destroyedOnly.socket!.written.length, 0);
+
+    const nonWritableOnly = createMockRes();
+    nonWritableOnly.socket!.writable = false;
+    assert.equal(nonWritableOnly.destroyed, false);
+    let nextNonWritable = 0;
+    await handleIdempotency(createIdemReq({headers: {'x-idempotency-key': key}}), nonWritableOnly.res, () => {
+      nextNonWritable += 1;
+    });
+    assert.equal(nextNonWritable, 0);
+    assert.equal(nonWritableOnly.socket!.written.length, 0);
   });
 
-  it('should queue concurrent retries and replay to active waiters while skipping closed waiters', async function () {
+  it('should queue concurrent retries and replay to active waiters while skipping closed, destroyed, or non-writable waiters', async function () {
     const key = uniqueKey('concurrent');
     const req = createIdemReq({headers: {'x-idempotency-key': key}});
 
@@ -142,29 +154,53 @@ describe('protocol/idempotency', function () {
 
     const res2 = createMockRes();
     const res3 = createMockRes();
+    const res4 = createMockRes();
+    const res5 = createMockRes();
     let next2 = 0;
     let next3 = 0;
+    let next4 = 0;
+    let next5 = 0;
     await handleIdempotency(req, res2.res, () => {
       next2 += 1;
     });
     await handleIdempotency(req, res3.res, () => {
       next3 += 1;
     });
+    await handleIdempotency(req, res4.res, () => {
+      next4 += 1;
+    });
+    await handleIdempotency(req, res5.res, () => {
+      next5 += 1;
+    });
 
-    // res3 disconnects before res1 completes
+    // res3 emits close before res1 completes (exercising onClose removal)
     res3.destroyed = true;
     res3.socket!.writable = false;
     res3.emitter.emit('close');
 
+    // res4 and res5 stay registered (no close event) to exercise each disjunct in onReady
+    res4.destroyed = true;
+    assert.equal(res4.socket!.writable, true);
+    assert.equal(res4.emitter.listenerCount('close'), 1);
+    res5.socket!.writable = false;
+    assert.equal(res5.destroyed, false);
+    assert.equal(res5.emitter.listenerCount('close'), 1);
+
     res1.socket!.write('shared-response');
     res1.writableFinished = true;
     res1.emitter.emit('finish');
-    await Promise.resolve();
+    await new Promise((r) => setImmediate(r));
 
     assert.equal(next2, 0);
     assert.equal(next3, 0);
+    assert.equal(next4, 0);
+    assert.equal(next5, 0);
     assert.equal(Buffer.concat(res2.socket!.written).toString('utf8'), 'shared-response');
     assert.equal(res3.socket!.written.length, 0);
+    assert.equal(res4.socket!.written.length, 0);
+    assert.equal(res4.emitter.listenerCount('close'), 0);
+    assert.equal(res5.socket!.written.length, 0);
+    assert.equal(res5.emitter.listenerCount('close'), 0);
   });
 
   it('should let a waiting retry take over when the initial request disconnects before finishing', async function () {
@@ -183,7 +219,7 @@ describe('protocol/idempotency', function () {
 
     // First client aborts before writableFinished
     res1.emitter.emit('close');
-    await Promise.resolve();
+    await new Promise((r) => setImmediate(r));
 
     assert.equal(next2, 1);
   });
@@ -231,7 +267,7 @@ describe('protocol/idempotency', function () {
     res1.statusCode = 201;
     res1.headers['content-type'] = 'application/json; charset=utf-8';
     res1.res.send('{"value":{"sessionId":"sid-preserved"}}');
-    await Promise.resolve();
+    await new Promise((r) => setImmediate(r));
 
     assert.equal(res2.statusCode, 201);
     assert.equal(res2.headers['content-type'], 'application/json; charset=utf-8');

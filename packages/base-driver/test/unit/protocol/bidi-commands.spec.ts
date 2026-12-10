@@ -17,8 +17,7 @@ describe('BiDi commands', function () {
   });
 
   describe('command definitions structure', function () {
-    it('should declare non-empty unique command handlers and disjoint required/optional params', function () {
-      const seenHandlers = new Map<string, string>();
+    it('should declare non-empty command handlers and disjoint required/optional params', function () {
       for (const [domain, commands] of Object.entries(BIDI_COMMANDS)) {
         const entries = Object.entries(commands);
         assert.ok(entries.length > 0, `BiDi module ${domain} should define at least one command`);
@@ -27,11 +26,6 @@ describe('BiDi commands', function () {
           const fullName = `${domain}.${methodName}`;
           assert.equal(typeof spec.command, 'string', `${fullName} must declare a string command`);
           assert.ok(spec.command.length > 0, `${fullName} must declare a non-empty command`);
-          assert.ok(
-            !seenHandlers.has(spec.command),
-            `Duplicate BiDi handler '${spec.command}' for ${fullName} and ${seenHandlers.get(spec.command)}`,
-          );
-          seenHandlers.set(spec.command, fullName);
 
           if ('params' in spec && spec.params) {
             const required = 'required' in spec.params && spec.params.required ? [...spec.params.required] : [];

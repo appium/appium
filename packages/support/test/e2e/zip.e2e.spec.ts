@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readdirSync} from 'node:fs';
 import {utimes} from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {Readable} from 'node:stream';
 import {afterEach, beforeEach, describe, it} from 'node:test';
@@ -1218,6 +1219,21 @@ describe('#zip', function () {
     it('should store an absolute symlink relative to the link', {skip: isWindows()}, async function () {
       await fs.symlink(path.resolve(src, 'a', 'b', 'c.txt'), path.resolve(src, 'a', 'abs-link'));
       assert.strictEqual(await fs.readlink(await roundTrip('abs-link', 'a/abs-link')), 'b/c.txt');
+    });
+
+    it('should store an absolute in-tree symlink as readlink returned it on Windows', async function (t) {
+      const type = t.mock.method(os, 'type', () => 'Windows_NT');
+      const link = path.resolve(src, 'a', 'abs-link');
+      await fs.symlink(path.resolve(src, 'a', 'b', 'c.txt'), link);
+      const zipPath = await writtenZip('win-abs');
+      type.mock.restore();
+      const stored = path.resolve(tmpRoot, 'win-link-text');
+      await zip.readEntries(zipPath, async ({entry, extractEntryTo}) => {
+        if (entry.fileName === 'a/abs-link') {
+          await extractEntryTo(stored);
+        }
+      });
+      assert.strictEqual(await fs.readFile(path.resolve(stored, 'a', 'abs-link'), 'utf8'), await fs.readlink(link));
     });
 
     it(

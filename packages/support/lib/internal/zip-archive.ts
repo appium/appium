@@ -51,34 +51,82 @@ function within(child: string, parent: string): boolean {
   return child === parent || child.startsWith(`${parent}${path.sep}`);
 }
 
+// One archive repeats the same path prefix for every absolute link, so the lookups are remembered.
+interface FsLookup {
+  lstat(target: string): Promise<Stats | null>;
+  realpath(target: string): Promise<string | null>;
+}
+
+async function lookupStat(target: string): Promise<Stats | null> {
+  try {
+    return await lstat(target);
+  } catch {
+    return null;
+  }
+}
+
+async function lookupRealpath(target: string): Promise<string | null> {
+  try {
+    return await realpath(target);
+  } catch {
+    return null;
+  }
+}
+
+function fsLookup(): FsLookup {
+  const stats = new Map<string, Promise<Stats | null>>();
+  const paths = new Map<string, Promise<string | null>>();
+  return {
+    lstat(target) {
+      let pending = stats.get(target);
+      if (!pending) {
+        pending = lookupStat(target);
+        stats.set(target, pending);
+      }
+      return pending;
+    },
+    realpath(target) {
+      let pending = paths.get(target);
+      if (!pending) {
+        pending = lookupRealpath(target);
+        paths.set(target, pending);
+      }
+      return pending;
+    },
+  };
+}
+
 // The same directory can be named with another spelling. The stored target uses the real path.
-async function spelledAsRoot(candidate: string, realRoot: string): Promise<string> {
+async function spelledAsRoot(candidate: string, realRoot: string, lookup: FsLookup): Promise<string> {
   if (candidate === realRoot || within(candidate, realRoot)) {
     return candidate;
   }
-  try {
-    if ((await realpath(candidate)) === realRoot) {
-      return realRoot;
-    }
-  } catch {
-    // a path that cannot be resolved is not the source
+  // a path that cannot be resolved is not the source
+  if ((await lookup.realpath(candidate)) === realRoot) {
+    return realRoot;
   }
   return candidate;
 }
 
 // '..' is applied after a symlink is followed. A deep link to a short directory can leave the source
 // while the text of the path still looks inside. The path a symlink resolves to has to stay inside too.
-async function relativeTargetStaysInside(linkDir: string, realRoot: string, relativeTarget: string): Promise<boolean> {
+async function relativeTargetStaysInside(
+  linkDir: string,
+  realRoot: string,
+  relativeTarget: string,
+  lookup: FsLookup,
+): Promise<boolean> {
   if (!within(linkDir, realRoot)) {
     return false;
   }
   let acc = linkDir;
-  for (const part of relativeTarget.split(/[\\/]/)) {
+  // Stored targets use `/`. On POSIX `\` is part of a file name, so it is not a separator.
+  for (const part of relativeTarget.split('/')) {
     if (!part || part === '.') {
       continue;
     }
     if (part === '..') {
-      const parent = await spelledAsRoot(path.dirname(acc), realRoot);
+      const parent = await spelledAsRoot(path.dirname(acc), realRoot, lookup);
       if (!within(parent, realRoot)) {
         return false;
       }
@@ -86,18 +134,16 @@ async function relativeTargetStaysInside(linkDir: string, realRoot: string, rela
       continue;
     }
     const next = path.join(acc, part);
-    try {
-      if ((await lstat(next)).isSymbolicLink()) {
-        try {
-          acc = await spelledAsRoot(await realpath(next), realRoot);
-          continue;
-        } catch {
-          // a dangling link has no real path, so '..' applies to the path text
-        }
+    const stats = await lookup.lstat(next);
+    if (stats?.isSymbolicLink()) {
+      const resolved = await lookup.realpath(next);
+      if (resolved) {
+        acc = await spelledAsRoot(resolved, realRoot, lookup);
+        continue;
       }
-    } catch {
-      // a missing name stays in the path text
+      // a dangling link has no real path, so '..' applies to the path text
     }
+    // a real directory or a missing name stays in the path text
     acc = next;
   }
   return within(acc, realRoot);
@@ -115,9 +161,9 @@ interface WalkStep {
 }
 
 // A missing name or a symlink inside the source stays in the stored target.
-async function stepInside(acc: string, part: string): Promise<WalkStep | 'stop'> {
+async function stepInside(acc: string, part: string, lookup: FsLookup): Promise<WalkStep | 'stop'> {
   const next = path.join(acc, part);
-  const stats = await lstat(next).catch(() => null);
+  const stats = await lookup.lstat(next);
   if (!stats || stats.isSymbolicLink()) {
     return 'stop';
   }
@@ -125,24 +171,27 @@ async function stepInside(acc: string, part: string): Promise<WalkStep | 'stop'>
 }
 
 // A target that cannot be looked up is not known to be inside, and must not fail the archive.
-async function stepOutside(acc: string, part: string): Promise<WalkStep | null> {
+async function stepOutside(acc: string, part: string, lookup: FsLookup): Promise<WalkStep | null> {
   const next = path.join(acc, part);
-  try {
-    const stats = await lstat(next);
-    if (!stats.isSymbolicLink()) {
-      return {next, isDir: stats.isDirectory()};
-    }
-    const resolved = await realpath(next);
-    return {next: resolved, isDir: (await lstat(resolved)).isDirectory()};
-  } catch {
+  const stats = await lookup.lstat(next);
+  if (!stats) {
     return null;
   }
+  if (!stats.isSymbolicLink()) {
+    return {next, isDir: stats.isDirectory()};
+  }
+  const resolved = await lookup.realpath(next);
+  const resolvedStats = resolved ? await lookup.lstat(resolved) : null;
+  if (!resolved || !resolvedStats) {
+    return null;
+  }
+  return {next: resolved, isDir: resolvedStats.isDirectory()};
 }
 
 // Follow real components until the path is inside the source. '..' on a real directory is applied,
 // so a target that steps back out of the source stays absolute.
 // A symlink inside the source, the segments after it, and a trailing '.', stay in `rest`.
-async function pathInsideRoot(target: string, realRoot: string): Promise<RootLocation | null> {
+async function pathInsideRoot(target: string, realRoot: string, lookup: FsLookup): Promise<RootLocation | null> {
   const root = path.parse(target).root;
   if (root !== path.parse(realRoot).root) {
     return null;
@@ -173,10 +222,10 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<RootLoc
         restAt = i;
         break;
       }
-      acc = await spelledAsRoot(path.dirname(acc), realRoot);
+      acc = await spelledAsRoot(path.dirname(acc), realRoot, lookup);
       continue;
     }
-    const step = within(acc, realRoot) ? await stepInside(acc, part) : await stepOutside(acc, part);
+    const step = within(acc, realRoot) ? await stepInside(acc, part, lookup) : await stepOutside(acc, part, lookup);
     if (step === null) {
       return null;
     }
@@ -184,7 +233,7 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<RootLoc
       restAt = i;
       break;
     }
-    acc = await spelledAsRoot(step.next, realRoot);
+    acc = await spelledAsRoot(step.next, realRoot, lookup);
     accIsDir = step.isDir;
   }
   if (!within(acc, realRoot)) {
@@ -193,12 +242,22 @@ async function pathInsideRoot(target: string, realRoot: string): Promise<RootLoc
   return {base: acc, rest: parts.slice(restAt)};
 }
 
-async function symlinkTargetInRoot(absPath: string, linkPath: string, realRoot: string): Promise<string> {
+async function symlinkTargetInRoot(
+  absPath: string,
+  linkPath: string,
+  realRoot: string,
+  lookup: FsLookup,
+): Promise<string> {
+  // The rewrite splits targets on `/`. On Windows `\` is the separator and a trailing `/` is not
+  // `path.sep`, so the link text is stored as readlink returned it.
+  if (isWindows()) {
+    return linkPath;
+  }
   // '..' is applied after a link is followed, so a relative target is stored as written
   if (!path.isAbsolute(linkPath)) {
     return linkPath;
   }
-  const located = await pathInsideRoot(linkPath, realRoot);
+  const located = await pathInsideRoot(linkPath, realRoot, lookup);
   // An absolute link outside the tree stays absolute, so other unzip tools still restore it
   if (!located) {
     return linkPath;
@@ -210,7 +269,7 @@ async function symlinkTargetInRoot(absPath: string, linkPath: string, realRoot: 
   if (linkPath.endsWith(path.sep) && !target.endsWith('/')) {
     target += '/';
   }
-  if (!(await relativeTargetStaysInside(path.dirname(absPath), realRoot, target))) {
+  if (!(await relativeTargetStaysInside(path.dirname(absPath), realRoot, target, lookup))) {
     return linkPath;
   }
   return target;
@@ -275,7 +334,8 @@ async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: Z
   // Folders are matched both with and without the trailing slash, like `minimatch` does
   const matches = (isMatch: (name: string) => boolean, name: string, isDir: boolean) =>
     isMatch(name) || (isDir && isMatch(`${name}/`));
-  const linkTargetFor = (entryPath: string, linkPath: string) => symlinkTargetInRoot(entryPath, linkPath, root);
+  const lookup = fsLookup();
+  const linkTargetFor = (entryPath: string, linkPath: string) => symlinkTargetInRoot(entryPath, linkPath, root, lookup);
   for await (const {path: absPath, stats} of walk(root, {preserveSymlinks: true})) {
     if (output.destroyed) {
       return;

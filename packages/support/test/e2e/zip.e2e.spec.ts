@@ -1353,6 +1353,24 @@ describe('#zip', function () {
       );
     });
 
+    it(
+      'should keep an absolute symlink that steps out through a link named with a backslash',
+      {skip: isWindows()},
+      async function () {
+        await fs.writeFile(path.resolve(tmpRoot, 'z'), 'out');
+        await fs.symlink(path.resolve(tmpRoot, 'z'), path.resolve(src, 'x\\y'));
+        const target = [path.resolve(src, 'x\\y'), '..', 'z'].join('/');
+        await fs.symlink(target, path.resolve(src, 'bs-link'));
+        const stored = path.resolve(tmpRoot, 'bs-link-text');
+        await zip.readEntries(await writtenZip('bs-link'), async ({entry, extractEntryTo}) => {
+          if (entry.fileName === 'bs-link') {
+            await extractEntryTo(stored);
+          }
+        });
+        assert.strictEqual(await fs.readFile(path.resolve(stored, 'bs-link'), 'utf8'), target);
+      },
+    );
+
     it('should keep an absolute symlink that points at an outside link', {skip: isWindows()}, async function () {
       await fs.writeFile(path.resolve(tmpRoot, 'outside.txt'), 'out');
       await fs.symlink('../outside.txt', path.resolve(src, 'alias'));

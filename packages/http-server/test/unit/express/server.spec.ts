@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
 import {errors, routeConfiguringFunction, WebDriverProxy} from '@appium/base-driver';
@@ -7,6 +10,7 @@ import type {Driver, MethodMap} from '@appium/types';
 import express from 'express';
 import {createSandbox} from 'sinon';
 
+import {createHostValidator} from '../../../lib/middleware/index.js';
 import {configureServer, normalizeBasePath, server} from '../../../lib/server.js';
 
 // stand-in for the router `configureHttp` normally creates
@@ -200,8 +204,31 @@ describe('server configuration', function () {
     const app = fakeApp() as any;
     const configureRoutes = () => {};
     configureServer({app, addRoutes: configureRoutes, frontRouter: fakeFrontRouter});
+    // the foreign-host (DNS rebinding) middleware is opt-in and not installed by default
     assert.strictEqual(app.use.callCount, 13);
     assert.strictEqual(app.all.callCount, 0);
+  });
+
+  it('should install the foreign-host middleware when a host validator is provided', function () {
+    const app = fakeApp() as any;
+    const configureRoutes = () => {};
+    configureServer({
+      app,
+      addRoutes: configureRoutes,
+      frontRouter: fakeFrontRouter,
+      isAllowedHost: createHostValidator([]),
+    });
+    assert.strictEqual(app.use.callCount, 14);
+    assert.strictEqual(app.all.callCount, 0);
+
+    const req = {headers: {host: 'rebound.example.net'}} as any;
+    const res = {status: sandbox.stub().returnsThis(), json: sandbox.stub()};
+    const next = sandbox.stub();
+    // endLogFormatter and handleLogContext run first, then the foreign-host rejection handler
+    const mw = app.use.getCall(2).args[0];
+    mw(req, res, next);
+    assert.strictEqual(next.callCount, 0);
+    assert.strictEqual(res.status.calledWith(403), true);
   });
 
   it('should apply new methods in plugins to the standard method map', function () {
@@ -964,3 +991,111 @@ describe('server configuration', function () {
     });
   });
 });
+
+function getStatus(port: number, targetHost: string, hostHeader: string): Promise<{status: number}> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: targetHost,
+        port,
+        path: '/status',
+        // do not reuse a keep-alive socket: this helper may talk to a new server on the
+        // same port after the previous one was closed
+        agent: false,
+        headers: {host: hostHeader, accept: 'application/json'},
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve({status: res.statusCode ?? 0}));
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+describe('deny-foreign-hosts server boundary', function () {
+  let port: number;
+
+  beforeEach(async function () {
+    port = await getTestPort();
+  });
+
+  it('serves requests addressed to the configured hostname and rejects them when it is not configured', async function () {
+    const driver = fakeDriver();
+    // Bind and connect to loopback so the test does not depend on the runner
+    // resolving its own name, and use a made-up name for the Host check.
+    // `cliArgs.address` configures the check, while `hostname` picks the bind.
+    const _server = await server({
+      routeConfiguringFunction: routeConfiguringFunction(driver as any),
+      port,
+      hostname: '127.0.0.1',
+      cliArgs: {denyForeignHosts: true, address: 'appium.test'},
+    });
+    try {
+      const ok = await getStatus(port, '127.0.0.1', 'appium.test');
+      assert.strictEqual(ok.status, 200);
+      const foreign = await getStatus(port, '127.0.0.1', 'evil.example');
+      assert.strictEqual(foreign.status, 403);
+    } finally {
+      await _server.close();
+    }
+
+    // removing the configured hostname: the same request is now rejected
+    const _serverWithoutHostname = await server({
+      routeConfiguringFunction: routeConfiguringFunction(driver as any),
+      port,
+      hostname: '127.0.0.1',
+      cliArgs: {denyForeignHosts: true},
+    });
+    try {
+      const res = await getStatus(port, '127.0.0.1', 'appium.test');
+      assert.strictEqual(res.status, 403);
+    } finally {
+      await _serverWithoutHostname.close();
+    }
+  });
+
+  for (const address of ['0.0.0.0', '::']) {
+    it(`keeps the hostname BiDi advertises reachable when listening on ${address}`, async (t) => {
+      // some CI containers have no IPv6 loopback; binding to '::' then connecting to
+      // '::1' fails for reasons unrelated to the Host check
+      if (address === '::' && !(await isIpv6LoopbackAvailable())) {
+        t.skip('no IPv6 loopback available');
+        return;
+      }
+      const driver = fakeDriver();
+
+      const _server = await server({
+        routeConfiguringFunction: routeConfiguringFunction(driver as any),
+        port,
+        hostname: address,
+        cliArgs: {address, denyForeignHosts: true},
+      });
+      try {
+        // determineBiDiHost falls back to the machine hostname for a broadcast address
+        const targetHost = address === '::' ? '::1' : '127.0.0.1';
+        const res = await getStatus(port, targetHost, os.hostname());
+        assert.strictEqual(res.status, 200);
+        const foreign = await getStatus(port, targetHost, 'evil.example');
+        assert.strictEqual(foreign.status, 403);
+      } finally {
+        await _server.close();
+      }
+    });
+  }
+});
+
+/**
+ * Some CI containers have no IPv6 loopback. Probe by binding to `::1` so the `::` case can
+ * be skipped instead of failing on EAFNOSUPPORT/EADDRNOTAVAIL from the connection.
+ *
+ * @returns Promise resolving to `true` when `::1` can be bound
+ */
+async function isIpv6LoopbackAvailable(): Promise<boolean> {
+  return await new Promise((resolve) => {
+    const probe = net.createServer();
+    probe.once('error', () => resolve(false));
+    probe.listen(0, '::1', () => probe.close(() => resolve(true)));
+  });
+}

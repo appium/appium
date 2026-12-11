@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {describe, it, before, after} from 'node:test';
-import {setTimeout as sleep} from 'node:timers/promises';
 
 import {fs, tempDir} from '@appium/support';
+import {waitForCondition} from 'asyncbox';
 import {SubProcess} from 'teen_process';
 
 import {stripColorCodes} from '../../lib/logsink.js';
@@ -36,16 +36,19 @@ async function assertServerStarts(appiumHome: string, args: string[], basePath =
   proc.once('exit', onExit);
   try {
     await proc.start(0);
-    const deadline = Date.now() + SERVER_START_TIMEOUT_MS;
-    while (!(await isStatusOk(statusUrl))) {
-      if (exitError) {
-        throw exitError;
-      }
-      if (Date.now() >= deadline) {
-        throw new Error(`${statusUrl} did not answer within ${SERVER_START_TIMEOUT_MS}ms`);
-      }
-      await sleep(STATUS_POLL_INTERVAL_MS);
-    }
+    await waitForCondition(
+      async () => {
+        if (exitError) {
+          throw exitError;
+        }
+        return isStatusOk(statusUrl);
+      },
+      {
+        waitMs: SERVER_START_TIMEOUT_MS,
+        intervalMs: STATUS_POLL_INTERVAL_MS,
+        error: `${statusUrl} did not answer within ${SERVER_START_TIMEOUT_MS}ms`,
+      },
+    );
   } catch (err) {
     throw new Error(`${(err as Error).message}\nOutput so far:\n${output}`, {cause: err});
   } finally {

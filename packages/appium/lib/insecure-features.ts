@@ -8,7 +8,10 @@ import {kebabCase} from './utils/index.js';
 export interface InsecureFeaturesHost {
   readonly args: {relaxedSecurityEnabled?: boolean; allowInsecure?: string[]; denyInsecure?: string[]};
   readonly log: Pick<AppiumLogger, 'info' | 'warn'>;
-  readonly driverConfig?: {installedExtensions?: Record<string, {automationName?: string}>};
+  readonly driverConfig?: {
+    installedExtensions?: Record<string, {automationName?: string}>;
+    getAutomationNames?(): Record<string, string>;
+  };
   relaxedSecurityEnabled: boolean;
   allowInsecure: string[];
   denyInsecure: string[];
@@ -55,16 +58,24 @@ export function configureGlobalFeatures(this: InsecureFeaturesHost) {
  * assign it to the driver instance
  *
  * @param driver - Driver instance receiving the security configuration.
- * @param driverName - Installed driver name used to look up the manifest's automationName;
+ * @param driverName - Active driver name used to look up its automationName;
  * not itself an insecure-feature scope.
  */
 export function configureDriverFeatures(this: InsecureFeaturesHost, driver: ExternalDriver, driverName: string) {
   // the docs tell users to scope a feature with the driver's automationName, which is also what
   // the driver itself compares against in `isFeatureEnabled`
-  const automationName = this.driverConfig?.installedExtensions?.[driverName]?.automationName;
+  const automationNames =
+    this.driverConfig?.getAutomationNames?.() ??
+    Object.fromEntries(
+      Object.entries(this.driverConfig?.installedExtensions ?? {}).map(([name, {automationName}]) => [
+        name,
+        automationName,
+      ]),
+    );
+  const automationName = Object.hasOwn(automationNames, driverName) ? automationNames[driverName] : undefined;
   const knownAutomationNames = new Set(
-    Object.values(this.driverConfig?.installedExtensions ?? {})
-      .map(({automationName}) => automationName?.toLowerCase())
+    Object.values(automationNames)
+      .map((automationName) => automationName?.toLowerCase())
       .filter(Boolean),
   );
   if (automationName) {

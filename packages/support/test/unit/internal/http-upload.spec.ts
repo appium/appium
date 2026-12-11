@@ -1,0 +1,349 @@
+import assert from 'node:assert/strict';
+import {createWriteStream} from 'node:fs';
+import http from 'node:http';
+import type {AddressInfo} from 'node:net';
+import path from 'node:path';
+import {after, before, describe, it} from 'node:test';
+
+import {AxiosError} from 'axios';
+import sinon from 'sinon';
+
+import {fs, tempDir} from '../../../lib/index.js';
+import {
+  closeStream,
+  DEFAULT_TIMEOUT_MS,
+  toAxiosAuth,
+  uploadFileToHttp,
+  type AuthLike,
+  type HttpUploadParams,
+} from '../../../lib/internal/http-upload.js';
+
+const FILE_CONTENT = '{"payload":true}';
+
+interface ReceivedRequest {
+  method: string | undefined;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
+}
+
+/** Starts a local server which records every request and answers with the given status */
+async function startServer(status = 201, respond = true) {
+  const requests: ReceivedRequest[] = [];
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      requests.push({method: req.method, headers: req.headers, body: Buffer.concat(chunks)});
+      if (respond) {
+        res.writeHead(status);
+        res.end();
+      }
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const {port} = server.address() as AddressInfo;
+  return {
+    url: new URL(`http://127.0.0.1:${port}/upload`),
+    requests,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+/** Parses a received multipart body with the native WHATWG parser */
+async function parseForm({headers, body}: ReceivedRequest): Promise<FormData> {
+  return await new Response(new Uint8Array(body), {
+    headers: {'content-type': String(headers['content-type'])},
+  }).formData();
+}
+
+function makeLog() {
+  return {debug: sinon.spy(), info: sinon.spy()};
+}
+
+describe('http-upload', function () {
+  describe('toAxiosAuth', function () {
+    const valid: [string, AuthLike, {username: string; password: string}][] = [
+      ['user/pass', {user: 'alice', pass: 'secret'}, {username: 'alice', password: 'secret'}],
+      ['username/password', {username: 'alice', password: 'secret'}, {username: 'alice', password: 'secret'}],
+      [
+        'username/password over user/pass',
+        {username: 'axios', password: 'new', user: 'legacy', pass: 'old'},
+        {username: 'axios', password: 'new'},
+      ],
+    ];
+    for (const [name, auth, expected] of valid) {
+      it(`should map ${name} credentials to {username, password}`, function () {
+        assert.deepEqual(toAxiosAuth(auth), expected);
+      });
+    }
+
+    const invalid: [string, unknown][] = [
+      [
+        'a non-plain object',
+        new (class {
+          user = 'alice';
+          pass = 'secret';
+        })(),
+      ],
+      ['a missing password', {user: 'alice'}],
+      ['an empty user', {user: '', pass: 'secret'}],
+      ['a non-string user', {user: 42, pass: 'secret'}],
+      ['a non-string password', {user: 'alice', pass: 42}],
+    ];
+    for (const [name, auth] of invalid) {
+      it(`should return null for ${name}`, function () {
+        assert.equal(toAxiosAuth(auth as AuthLike), null);
+      });
+    }
+  });
+
+  describe('closeStream', function () {
+    let tmpDir: string;
+
+    before(async function () {
+      tmpDir = await tempDir.openDir();
+    });
+
+    after(async function () {
+      await fs.rimraf(tmpDir);
+    });
+
+    it('should destroy an open stream and resolve only after it is closed', async function () {
+      const stream = createWriteStream(path.join(tmpDir, 'open.bin'));
+      await new Promise((resolve) => stream.once('open', resolve));
+      assert.equal(stream.closed, false);
+      await closeStream(stream);
+      assert.equal(stream.destroyed, true);
+      assert.equal(stream.closed, true);
+    });
+
+    it('should resolve at once for an already closed stream', async function () {
+      const stream = createWriteStream(path.join(tmpDir, 'closed.bin'));
+      await new Promise((resolve) => stream.end(resolve));
+      await new Promise((resolve) => stream.once('close', resolve));
+      // a closed stream never emits 'close' again, so waiting for it would hang
+      const result = await Promise.race([
+        closeStream(stream).then(() => 'resolved'),
+        new Promise((resolve) => setTimeout(() => resolve('timed out'), 1000)),
+      ]);
+      assert.equal(result, 'resolved');
+    });
+  });
+
+  describe('uploadFileToHttp', function () {
+    let tmpDir: string;
+    let jsonPath: string;
+
+    before(async function () {
+      tmpDir = await tempDir.openDir();
+      jsonPath = path.join(tmpDir, 'payload.json');
+      await fs.writeFile(jsonPath, FILE_CONTENT);
+    });
+
+    after(async function () {
+      await fs.rimraf(tmpDir);
+    });
+
+    async function upload(options: HttpUploadParams, {localPath = jsonPath, status = 201} = {}) {
+      const server = await startServer(status);
+      const log = makeLog();
+      try {
+        await uploadFileToHttp({localPath, url: server.url, options, log});
+      } finally {
+        await server.close();
+      }
+      assert.equal(server.requests.length, 1);
+      return {request: server.requests[0], log, url: server.url};
+    }
+
+    describe('multipart body', function () {
+      it('should POST the file in a "file" part with its name and MIME type by default', async function () {
+        const {request} = await upload({});
+        assert.equal(request.method, 'POST');
+        const form = await parseForm(request);
+        assert.deepEqual([...form.keys()], ['file']);
+        const file = form.get('file') as File;
+        assert.equal(file.name, 'payload.json');
+        assert.equal(file.type, 'application/json');
+        assert.equal(await file.text(), FILE_CONTENT);
+      });
+
+      it('should use the given method', async function () {
+        const {request} = await upload({method: 'PUT'});
+        assert.equal(request.method, 'PUT');
+      });
+
+      it('should put the file under the given fileFieldName', async function () {
+        const {request} = await upload({fileFieldName: 'attachment'});
+        const form = await parseForm(request);
+        assert.deepEqual([...form.keys()], ['attachment']);
+        assert.equal(await (form.get('attachment') as File).text(), FILE_CONTENT);
+      });
+
+      it('should send object formFields before the file part', async function () {
+        const {request} = await upload({formFields: {key: 'uploads/a.json', policy: 'p1'}});
+        const form = await parseForm(request);
+        assert.deepEqual([...form.keys()], ['key', 'policy', 'file']);
+        assert.equal(form.get('key'), 'uploads/a.json');
+        assert.equal(form.get('policy'), 'p1');
+      });
+
+      it('should send array formFields in order, keeping repeated names', async function () {
+        const {request} = await upload({
+          formFields: [
+            ['tag', 'a'],
+            ['tag', 'b'],
+          ],
+        });
+        const form = await parseForm(request);
+        assert.deepEqual([...form.keys()], ['tag', 'tag', 'file']);
+        assert.deepEqual(form.getAll('tag'), ['a', 'b']);
+      });
+
+      it('should drop a form field named like fileFieldName in any letter case', async function () {
+        const {request} = await upload({fileFieldName: 'Upload', formFields: {uPLOAD: 'spoof', keep: 'yes'}});
+        const form = await parseForm(request);
+        assert.deepEqual([...form.keys()], ['keep', 'Upload']);
+        assert.equal(await (form.get('Upload') as File).text(), FILE_CONTENT);
+      });
+
+      it('should send a number form field value as a string', async function () {
+        const {request} = await upload({formFields: {field: 42}});
+        assert.equal((await parseForm(request)).get('field'), '42');
+      });
+
+      it('should send a Blob form field value as a file part', async function () {
+        const {request} = await upload({formFields: {extra: new Blob(['blob body'], {type: 'text/plain'})}});
+        const extra = (await parseForm(request)).get('extra') as File;
+        assert.equal(extra.type, 'text/plain');
+        assert.equal(await extra.text(), 'blob body');
+      });
+
+      it('should send the given headers along with the multipart Content-Type', async function () {
+        const {request} = await upload({headers: {'X-Trace-Id': 'trace-1'}});
+        assert.equal(request.headers['x-trace-id'], 'trace-1');
+        assert.match(String(request.headers['content-type']), /^multipart\/form-data; boundary=/);
+      });
+    });
+
+    describe('raw body', function () {
+      it('should send the file bytes as the body with the given Content-Type when fileFieldName is empty', async function () {
+        const {request} = await upload({
+          method: 'PUT',
+          fileFieldName: '',
+          headers: {'Content-Type': 'video/mp4'},
+        });
+        assert.equal(request.method, 'PUT');
+        assert.equal(request.headers['content-type'], 'video/mp4');
+        assert.equal(request.body.toString(), FILE_CONTENT);
+      });
+
+      it('should ignore formFields', async function () {
+        const {request} = await upload({fileFieldName: '', formFields: {key: 'value'}});
+        assert.equal(request.body.toString(), FILE_CONTENT);
+      });
+    });
+
+    describe('auth', function () {
+      it('should send Basic auth built from user/pass credentials', async function () {
+        const {request} = await upload({auth: {user: 'alice', pass: 'secret'}});
+        assert.equal(request.headers.authorization, `Basic ${Buffer.from('alice:secret').toString('base64')}`);
+      });
+
+      it('should send no Authorization header for incomplete credentials', async function () {
+        const {request} = await upload({auth: {user: 'alice'}});
+        assert.equal(request.headers.authorization, undefined);
+      });
+    });
+
+    describe('logging', function () {
+      function loggedOptions(log: ReturnType<typeof makeLog>, prefix: string): Record<string, unknown> {
+        sinon.assert.calledOnce(log.debug);
+        const message: string = log.debug.firstCall.args[0];
+        assert.ok(message.startsWith(prefix), message);
+        return JSON.parse(message.slice(prefix.length));
+      }
+
+      it('should log the method, URL, given timeout and headers without the body', async function () {
+        const {log, url} = await upload({method: 'PATCH', timeout: 12345, headers: {'X-Trace-Id': 'trace-1'}});
+        const options = loggedOptions(log, `Performing PATCH to ${url.href} with options (excluding data): `);
+        assert.equal(options.url, url.href);
+        assert.equal(options.method, 'PATCH');
+        assert.equal(options.timeout, 12345);
+        assert.deepEqual(options.headers, {'X-Trace-Id': 'trace-1'});
+        assert.equal('data' in options, false);
+      });
+
+      it('should log the default timeout when none is given', async function () {
+        const {log, url} = await upload({});
+        const options = loggedOptions(log, `Performing POST to ${url.href} with options (excluding data): `);
+        assert.equal(options.timeout, DEFAULT_TIMEOUT_MS);
+      });
+
+      it('should log the response status and text', async function () {
+        const {log} = await upload({}, {status: 202});
+        sinon.assert.calledOnceWithExactly(log.info, 'Server response: 202 Accepted');
+      });
+    });
+
+    describe('errors', function () {
+      it('should reject a failed request without logging a server response', async function () {
+        const server = await startServer(500);
+        const log = makeLog();
+        try {
+          await assert.rejects(uploadFileToHttp({localPath: jsonPath, url: server.url, options: {}, log}), (err) => {
+            assert.ok(err instanceof AxiosError);
+            assert.equal(err.response?.status, 500);
+            return true;
+          });
+        } finally {
+          await server.close();
+        }
+        sinon.assert.notCalled(log.info);
+      });
+
+      it('should reject when the server does not answer within the given timeout', async function () {
+        const server = await startServer(200, false);
+        const log = makeLog();
+        try {
+          await assert.rejects(
+            uploadFileToHttp({localPath: jsonPath, url: server.url, options: {timeout: 300}, log}),
+            (err) => {
+              assert.ok(err instanceof AxiosError);
+              assert.equal(err.code, AxiosError.ECONNABORTED);
+              return true;
+            },
+          );
+        } finally {
+          await server.close();
+        }
+      });
+
+      it('should reject a Buffer form field with a TypeError naming it before sending anything', async function () {
+        const server = await startServer();
+        try {
+          await assert.rejects(
+            uploadFileToHttp({
+              localPath: jsonPath,
+              url: server.url,
+              options: {formFields: {signature: Buffer.from('x')}},
+              log: makeLog(),
+            }),
+            (err) => {
+              assert.ok(err instanceof TypeError);
+              assert.match(err.message, /formFields\.signature/);
+              return true;
+            },
+          );
+        } finally {
+          await server.close();
+        }
+        assert.equal(server.requests.length, 0);
+      });
+    });
+  });
+});

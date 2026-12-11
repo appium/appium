@@ -1,4 +1,5 @@
 import {util} from '@appium/support';
+import {DOMParser, MIME_TYPE, XMLSerializer} from '@xmldom/xmldom';
 import {XMLBuilder, XMLParser} from 'fast-xml-parser';
 
 import {ATTR_MAP, REMOVE_ATTRS} from './attr-map.js';
@@ -41,7 +42,7 @@ export async function transformSourceXml(
   // wrapper out of the hierarchy it runs queries against, so index paths have to be relative to
   // the node below it. the android <hierarchy> root does carry an index attribute and is part of
   // the queried hierarchy, so it keeps its index path
-  const xmlObj = singletonXmlParser().parse(xmlStr);
+  const xmlObj = singletonXmlParser().parse(normalizeAttributeValues(xmlStr));
   const {nodes, attrs} = transformChildNodes(xmlObj, platform, {
     metadata,
     addIndexPath,
@@ -234,6 +235,28 @@ const XML_ESCAPES: Readonly<Record<string, string>> = {
  */
 function escapeXml(value: unknown, pattern: RegExp): unknown {
   return typeof value === 'string' ? value.replace(pattern, (char) => XML_ESCAPES[char]) : value;
+}
+
+/**
+ * Applies XML attribute-value normalization to a source before it goes to the XML parser.
+ *
+ * fast-xml-parser does not do this itself: it keeps a literal tab, line feed or carriage return
+ * in an attribute value as is, and with `htmlEntities` it also turns `&#9;`, `&#10;` and `&#13;`
+ * into the same characters, so the two can no longer be told apart. An XML parser must turn the
+ * literal ones into spaces and keep the referenced ones, which is how the drivers and the XPath
+ * query side (xmldom) read the source. xmldom does the normalization here and writes the remaining
+ * tabs, line feeds and carriage returns back as character references for the parser to decode.
+ *
+ * @param xmlStr - The source XML
+ * @returns The normalized XML, or the source unchanged if xmldom cannot parse it
+ */
+function normalizeAttributeValues(xmlStr: string): string {
+  try {
+    const doc = new DOMParser({onError: () => {}}).parseFromString(xmlStr, MIME_TYPE.XML_TEXT);
+    return new XMLSerializer().serializeToString(doc);
+  } catch {
+    return xmlStr;
+  }
 }
 
 const singletonXmlBuilder = util.memoize(function makeXmlBuilder() {

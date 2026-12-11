@@ -70,6 +70,22 @@ describe('xpath functions', function () {
       assert.equal(transformQuery('//Text[@text="Line 1\nLine 2"]', xml, false), '/*[1]/*[1]');
       assert.equal(transformQuery('//Text[@text=" padded "]', xml, false), '/*[1]/*[2]');
     });
+    it('should match literal tabs and line breaks in attribute values as spaces', async function () {
+      const source = [
+        '<hierarchy index="0" rotation="0">',
+        '  <android.widget.TextView index="0" text="A\tB" />',
+        '  <android.widget.TextView index="1" text="A&#9;B" />',
+        '  <android.widget.TextView index="2" text="L1\nL2" />',
+        '  <android.widget.TextView index="3" text="L1&#10;L2" />',
+        '  <android.widget.TextView index="4" text="L1\r\nL2" />',
+        '</hierarchy>',
+      ].join('\n');
+      const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+      assert.equal(transformQuery('//Text[@text="A B"]', xml, false), '/*[1]/*[1]');
+      assert.equal(transformQuery('//Text[@text="A\tB"]', xml, false), '/*[1]/*[2]');
+      assert.equal(transformQuery('//Text[@text="L1 L2"]', xml, true), '/*[1]/*[3] | /*[1]/*[5]');
+      assert.equal(transformQuery('//Text[@text="L1\nL2"]', xml, false), '/*[1]/*[4]');
+    });
     it('should resolve positions and sibling axes in the android device order', async function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_ANDROID_SIBLINGS), 'android', {
         addIndexPath: true,

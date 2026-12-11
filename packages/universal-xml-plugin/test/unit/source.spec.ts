@@ -69,6 +69,25 @@ describe('source functions', function () {
         ].join('\n'),
       );
     });
+    it('should turn literal tabs and line breaks in attribute values into spaces', async function () {
+      const source = [
+        '<hierarchy index="0" rotation="0">',
+        '  <android.widget.TextView index="0" text="A\tB&#9;C" />',
+        '  <android.widget.TextView index="1" text="L1\nL2&#10;L3\r\nL4&#13;" />',
+        '</hierarchy>',
+      ].join('\n');
+      const {xml} = await transformSourceXml(source, 'android');
+      assert.equal(
+        xml,
+        [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<UI>',
+          '  <Text text="A B&#9;C"></Text>',
+          '  <Text text="L1 L2&#10;L3 L4&#13;"></Text>',
+          '</UI>',
+        ].join('\n'),
+      );
+    });
   });
   describe('transformChildNodes', function () {
     it('should loop through child nodes and transform them based on platform', function () {

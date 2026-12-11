@@ -7,6 +7,7 @@ import picomatch from 'picomatch';
 import {ZipFile} from 'yazl';
 
 import {isWindows} from './platform.js';
+import {SymlinkTargetMapper} from './symlink-target.js';
 import {walk} from './walker.js';
 
 export interface ZipArchiveOptions {
@@ -54,6 +55,7 @@ async function addEntry(
   name: string,
   stats: Stats,
   level: number,
+  linkTargetFor?: (absPath: string, linkPath: string) => Promise<string>,
 ): Promise<void> {
   const common = {
     mtime: stats.mtime,
@@ -64,7 +66,9 @@ async function addEntry(
   if (stats.isDirectory()) {
     zip.addEmptyDirectory(name, common);
   } else if (stats.isSymbolicLink()) {
-    zip.addBuffer(Buffer.from(await readlink(absPath)), name, {...common, compress: false});
+    const linkPath = await readlink(absPath);
+    const target = linkTargetFor ? await linkTargetFor(absPath, linkPath) : linkPath;
+    zip.addBuffer(Buffer.from(target), name, {...common, compress: false});
   } else if (stats.isFile()) {
     // Lazy, so only one file is open at a time (yazl API is callback-based)
     /* oxlint-disable promise/prefer-await-to-callbacks */
@@ -87,6 +91,7 @@ async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: Z
   const resolved = path.resolve(srcPath);
   // The root is followed if it is a symlink, while the entries below it are not
   if (!(await stat(resolved)).isDirectory()) {
+    // The link is stored at the archive root, away from its own folder, so its target is kept
     await addEntry(zip, output, resolved, path.basename(resolved), await lstat(resolved), level);
     zip.end();
     return;
@@ -102,6 +107,8 @@ async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: Z
   // Folders are matched both with and without the trailing slash, like `minimatch` does
   const matches = (isMatch: (name: string) => boolean, name: string, isDir: boolean) =>
     isMatch(name) || (isDir && isMatch(`${name}/`));
+  const mapper = new SymlinkTargetMapper(root);
+  const linkTargetFor = (entryPath: string, linkPath: string) => mapper.targetFor(entryPath, linkPath);
   for await (const {path: absPath, stats} of walk(root, {preserveSymlinks: true})) {
     if (output.destroyed) {
       return;
@@ -112,7 +119,7 @@ async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: Z
     const name = path.relative(root, absPath).split(path.sep).join('/');
     const isDir = stats.isDirectory();
     if (matches(isIncluded, name, isDir) && !matches(isIgnored, name, isDir)) {
-      await addEntry(zip, output, absPath, name, stats, level);
+      await addEntry(zip, output, absPath, name, stats, level, linkTargetFor);
     }
   }
   zip.end();

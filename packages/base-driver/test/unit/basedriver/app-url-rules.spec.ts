@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type {LookupAddress} from 'node:dns';
-import {afterEach, describe, it, mock} from 'node:test';
+import {afterEach, beforeEach, describe, it, mock} from 'node:test';
 import {promisify} from 'node:util';
 
 import type {AxiosRequestConfig} from 'axios';
@@ -264,6 +264,13 @@ describe('app-url-rules', function () {
     describe('with an HTTP proxy', function () {
       const env = {...process.env};
 
+      beforeEach(function () {
+        for (const key of ['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']) {
+          delete process.env[key];
+          delete process.env[key.toUpperCase()];
+        }
+      });
+
       afterEach(function () {
         for (const key of Object.keys(process.env)) {
           if (!(key in env)) {
@@ -277,8 +284,6 @@ describe('app-url-rules', function () {
         appUrlRules.configure({deny: ['127.0.0.0/8', '::1']});
         appUrlRules.assertRequestAllowed({url: 'http://example.com/app.apk'});
         process.env.HTTP_PROXY = 'http://user:pass@proxy.example.com:8080';
-        delete process.env.NO_PROXY;
-        delete process.env.no_proxy;
         assert.throws(
           () => appUrlRules.assertRequestAllowed({url: 'http://example.com/app.apk'}),
           (e: Error) => e.message.includes(NOT_ALLOWED) && !e.message.includes('pass'),
@@ -304,8 +309,6 @@ describe('app-url-rules', function () {
         // so they must not affect whether a request is considered proxied either
         appUrlRules.configure({deny: ['127.0.0.0/8']});
         process.env.HTTP_PROXY = 'http://proxy.example.com:8080';
-        delete process.env.NO_PROXY;
-        delete process.env.no_proxy;
         process.env.npm_config_no_proxy = '*';
         assert.throws(
           () => appUrlRules.assertRequestAllowed({url: 'http://example.com/app.apk'}),
@@ -333,8 +336,6 @@ describe('app-url-rules', function () {
       it('should allow a proxied request if only hostname rules are configured', function () {
         appUrlRules.configure({allow: ['*.example.com'], httpsOnly: true});
         process.env.HTTPS_PROXY = 'http://proxy.example.com:8080';
-        delete process.env.NO_PROXY;
-        delete process.env.no_proxy;
         appUrlRules.assertRequestAllowed({url: 'https://apps.example.com/app.apk'});
         // the proxy hostname is resolved instead of the destination, so no lookup must be installed
         const result = appUrlRules.applyToRequest({url: 'https://apps.example.com/app.apk'});

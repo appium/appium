@@ -31,7 +31,7 @@ runs:
         cache: npm
     - name: SocketDev Security Check
       if: ${{ inputs.socket-firewall == 'true' }}
-      uses: SocketDev/action@v1.3.2
+      uses: SocketDev/action@v1.4.0
       with:
         mode: firewall-free
     - name: Install dependencies

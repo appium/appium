@@ -103,42 +103,59 @@ export function createMockReq(overrides: Partial<Request> = {}): Request {
   } as unknown as Request;
 }
 
+const MOCK_RES_STATE_KEYS = ['statusCode', 'writableFinished', 'destroyed', 'closed', 'socket'] as const;
+
+function createMockSocket(disconnected: boolean): MockSocket {
+  const written: Buffer[] = [];
+  return {
+    writable: !disconnected,
+    destroyed: disconnected,
+    written,
+    write(chunk: string | Uint8Array, encoding?: any, cb?: any): boolean {
+      let callback = cb;
+      let enc = encoding;
+      if (typeof enc === 'function') {
+        callback = enc;
+        enc = undefined;
+      }
+      written.push(typeof chunk === 'string' ? Buffer.from(chunk, enc) : Buffer.from(chunk));
+      callback?.();
+      return true;
+    },
+  };
+}
+
+function defineStateAccessors<T extends object, K extends keyof T>(target: object, state: T, keys: readonly K[]): void {
+  for (const key of keys) {
+    Object.defineProperty(target, key, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        return state[key];
+      },
+      set(value: T[K]) {
+        state[key] = value;
+      },
+    });
+  }
+}
+
 /**
  * Create an in-memory Express-compatible {@link Response} stub backed by an {@link EventEmitter}
  * and optional mock socket. Shared across protocol middleware and route-handler unit tests.
  */
 export function createMockRes(opts?: {noSocket?: boolean; disconnected?: boolean}): MockExpressResponse {
   const emitter = new EventEmitter();
-  const written: Buffer[] = [];
   let resolveDone!: () => void;
   const done = new Promise<void>((resolve) => {
     resolveDone = resolve;
   });
 
   const disconnected = Boolean(opts?.disconnected);
-  const socket: MockSocket | null = opts?.noSocket
-    ? null
-    : {
-        writable: !disconnected,
-        destroyed: disconnected,
-        written,
-        write(chunk: string | Uint8Array, encoding?: any, cb?: any): boolean {
-          let callback = cb;
-          let enc = encoding;
-          if (typeof enc === 'function') {
-            callback = enc;
-            enc = undefined;
-          }
-          written.push(typeof chunk === 'string' ? Buffer.from(chunk, enc) : Buffer.from(chunk));
-          callback?.();
-          return true;
-        },
-      };
-
   const state: MockExpressResponse = {
     res: null as unknown as Response,
     emitter,
-    socket,
+    socket: opts?.noSocket ? null : createMockSocket(disconnected),
     statusCode: 200,
     headers: {},
     body: undefined,
@@ -159,85 +176,54 @@ export function createMockRes(opts?: {noSocket?: boolean; disconnected?: boolean
     resolveDone();
   };
 
-  const res = Object.defineProperties(
-    emitter,
-    Object.getOwnPropertyDescriptors({
-      get statusCode() {
-        return state.statusCode;
-      },
-      set statusCode(code: number) {
-        state.statusCode = code;
-      },
-      get writableFinished() {
-        return state.writableFinished;
-      },
-      set writableFinished(v: boolean) {
-        state.writableFinished = v;
-      },
-      get destroyed() {
-        return state.destroyed;
-      },
-      set destroyed(v: boolean) {
-        state.destroyed = v;
-      },
-      get closed() {
-        return state.closed;
-      },
-      set closed(v: boolean) {
-        state.closed = v;
-      },
-      get socket() {
-        return state.socket;
-      },
-      set socket(s: MockSocket | null) {
-        state.socket = s;
-      },
-      status(code: number) {
-        state.statusCode = code;
-        return res;
-      },
-      set(key: string | Record<string, string | string[]>, value?: string | string[]) {
-        if (typeof key === 'string' && value !== undefined) {
-          state.headers[key.toLowerCase()] = value;
-        } else if (typeof key === 'object') {
-          for (const [k, v] of Object.entries(key)) {
-            state.headers[k.toLowerCase()] = v;
-          }
-        }
-        return res;
-      },
-      setHeader(key: string, value: string | string[]) {
+  defineStateAccessors(emitter, state, MOCK_RES_STATE_KEYS);
+  const res = Object.assign(emitter, {
+    status(code: number) {
+      state.statusCode = code;
+      return res;
+    },
+    set(key: string | Record<string, string | string[]>, value?: string | string[]) {
+      if (typeof key === 'string' && value !== undefined) {
         state.headers[key.toLowerCase()] = value;
-        return res;
-      },
-      getHeaders() {
-        return {...state.headers};
-      },
-      json(payload: unknown) {
-        state.body = payload;
-        finishResponse();
-        return res;
-      },
-      send(payload: unknown) {
-        if (typeof payload === 'string') {
-          state.sentBody = payload;
-          try {
-            state.body = JSON.parse(payload);
-          } catch {
-            state.body = payload;
-          }
-        } else {
+      } else if (typeof key === 'object') {
+        for (const [k, v] of Object.entries(key)) {
+          state.headers[k.toLowerCase()] = v;
+        }
+      }
+      return res;
+    },
+    setHeader(key: string, value: string | string[]) {
+      state.headers[key.toLowerCase()] = value;
+      return res;
+    },
+    getHeaders() {
+      return {...state.headers};
+    },
+    json(payload: unknown) {
+      if (!state.headers['content-type']) {
+        state.headers['content-type'] = 'application/json; charset=utf-8';
+      }
+      return res.send(JSON.stringify(payload));
+    },
+    send(payload: unknown) {
+      if (typeof payload === 'string') {
+        state.sentBody = payload;
+        try {
+          state.body = JSON.parse(payload);
+        } catch {
           state.body = payload;
         }
-        finishResponse();
-        return res;
-      },
-      end() {
-        finishResponse();
-        return res;
-      },
-    }),
-  );
+      } else {
+        state.body = payload;
+      }
+      finishResponse();
+      return res;
+    },
+    end() {
+      finishResponse();
+      return res;
+    },
+  });
 
   state.res = res as unknown as Response;
   return state;

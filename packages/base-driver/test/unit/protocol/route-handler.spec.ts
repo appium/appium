@@ -57,6 +57,14 @@ interface MockDriverOpts {
   pluginsToHandleCmd?: (cmd: string, sessionId?: string) => any[];
 }
 
+function deferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return {promise, resolve};
+}
+
 function createMockDriver(opts: MockDriverOpts = {}) {
   const calls: Array<{cmd: string; args: any[]}> = [];
   const logMessages: Array<{level: string; args: any[]}> = [];
@@ -325,84 +333,117 @@ describe('protocol/route-handler', function () {
       assert.ok(deprecatedCommandsLogged.has('legacyCmd'));
     });
 
-    it('should unwrap marked protocol envelopes, preserve protocol command data, and normalize thrown values', async function () {
-      const {driver, logMessages} = createMockDriver({
-        executeCommand: async (cmd) => {
-          switch (cmd) {
-            case 'markedValue':
-              return markResponseEnvelope({value: {ok: true}});
-            case 'markedError':
-              return markResponseEnvelope({error: new errors.NoSuchElementError('missing el')});
-            case 'protocolData':
-              return {protocol: 'W3C', value: {error: 'not-an-error'}};
-            case 'embeddedW3cError':
-              return {value: {error: 'no such element', message: 'cannot find'}};
-            case 'proxyErr':
-              throw new errors.ProxyRequestError(
-                'proxy fail',
-                {
-                  value: {error: 'stale element reference', message: 'stale'},
-                },
-                404,
-              );
-            case 'duckErr':
-              throw {message: 'duck error', stack: 'duck stack'};
-            case 'nonErr':
-              throw 'raw-string-error';
-            default:
-              return undefined;
-          }
+    describe('response envelopes and error normalization', function () {
+      const cases: Array<{
+        title: string;
+        command: string;
+        path: string;
+        execute: () => Promise<any>;
+        verify: (resState: ReturnType<typeof createMockRes>, logMessages: Array<{level: string; args: any[]}>) => void;
+      }> = [
+        {
+          title: 'should unwrap marked response value envelopes',
+          command: 'markedValue',
+          path: '/marked-value',
+          execute: async () => markResponseEnvelope({value: {ok: true}}),
+          verify: (resState) => {
+            assert.equal(resState.statusCode, 200);
+            assert.deepEqual(resState.body, {value: {ok: true}});
+          },
         },
-      });
-      const {app, routes} = createMockApp();
-      const extraMethodMap = {
-        '/marked-value': {GET: {command: 'markedValue'}},
-        '/marked-error': {GET: {command: 'markedError'}},
-        '/protocol-data': {GET: {command: 'protocolData'}},
-        '/embedded-err': {GET: {command: 'embeddedW3cError'}},
-        '/proxy-err': {GET: {command: 'proxyErr'}},
-        '/duck-err': {GET: {command: 'duckErr'}},
-        '/non-err': {GET: {command: 'nonErr'}},
-      } as unknown as MethodMap<any>;
-      routeConfiguringFunction(driver)(app, {extraMethodMap});
+        {
+          title: 'should unwrap marked response error envelopes',
+          command: 'markedError',
+          path: '/marked-error',
+          execute: async () => markResponseEnvelope({error: new errors.NoSuchElementError('missing el')}),
+          verify: (resState) => {
+            assert.equal(resState.statusCode, 404);
+            assert.equal((resState.body as any).value.error, 'no such element');
+          },
+        },
+        {
+          title: 'should preserve protocol command data without treating it as an error',
+          command: 'protocolData',
+          path: '/protocol-data',
+          execute: async () => ({protocol: 'W3C', value: {error: 'not-an-error'}}),
+          verify: (resState) => {
+            assert.equal(resState.statusCode, 200);
+            assert.deepEqual(resState.body, {value: {protocol: 'W3C', value: {error: 'not-an-error'}}});
+          },
+        },
+        {
+          title: 'should extract embedded W3C error objects into protocol error responses',
+          command: 'embeddedW3cError',
+          path: '/embedded-err',
+          execute: async () => ({value: {error: 'no such element', message: 'cannot find'}}),
+          verify: (resState) => {
+            assert.equal(resState.statusCode, 404);
+            assert.equal((resState.body as any).value.error, 'no such element');
+          },
+        },
+        {
+          title: 'should unwrap ProxyRequestError into the downstream W3C error',
+          command: 'proxyErr',
+          path: '/proxy-err',
+          execute: async () => {
+            throw new errors.ProxyRequestError(
+              'proxy fail',
+              {value: {error: 'stale element reference', message: 'stale'}},
+              404,
+            );
+          },
+          verify: (resState) => {
+            assert.equal(resState.statusCode, 404);
+            assert.equal((resState.body as any).value.error, 'stale element reference');
+          },
+        },
+        {
+          title: 'should normalize duck-typed thrown error objects into 500 responses',
+          command: 'duckErr',
+          path: '/duck-err',
+          execute: async () => {
+            throw {message: 'duck error', stack: 'duck stack'};
+          },
+          verify: (resState) => {
+            assert.equal(resState.statusCode, 500);
+            assert.match((resState.body as any).value.message, /duck error/);
+          },
+        },
+        {
+          title: 'should normalize non-Error thrown primitives and log a warning',
+          command: 'nonErr',
+          path: '/non-err',
+          execute: async () => {
+            throw 'raw-string-error';
+          },
+          verify: (resState, logMessages) => {
+            assert.equal(resState.statusCode, 500);
+            assert.match((resState.body as any).value.message, /unknown error/i);
+            assert.ok(
+              logMessages.some((m) => m.level === 'warn' && String(m.args[0]).includes('valid instance of the Error')),
+            );
+          },
+        },
+      ];
 
-      const invoke = async (path: string) => {
-        const resState = createMockRes();
-        routes.get(`GET ${path}`)!(createMockReq({method: 'GET', path, params: {sessionId: 'sid-1'}}), resState.res);
-        await resState.done;
-        return resState;
-      };
+      for (const tc of cases) {
+        it(tc.title, async function () {
+          const {driver, logMessages} = createMockDriver({executeCommand: tc.execute});
+          const {app, routes} = createMockApp();
+          const extraMethodMap = {
+            [tc.path]: {GET: {command: tc.command}},
+          } as unknown as MethodMap<any>;
+          routeConfiguringFunction(driver)(app, {extraMethodMap});
 
-      const r1 = await invoke('/marked-value');
-      assert.equal(r1.statusCode, 200);
-      assert.deepEqual(r1.body, {value: {ok: true}});
-
-      const r2 = await invoke('/marked-error');
-      assert.equal(r2.statusCode, 404);
-      assert.equal((r2.body as any).value.error, 'no such element');
-
-      const r3 = await invoke('/protocol-data');
-      assert.equal(r3.statusCode, 200);
-      assert.deepEqual(r3.body, {value: {protocol: 'W3C', value: {error: 'not-an-error'}}});
-
-      const r4 = await invoke('/embedded-err');
-      assert.equal(r4.statusCode, 404);
-      assert.equal((r4.body as any).value.error, 'no such element');
-
-      const r5 = await invoke('/proxy-err');
-      assert.equal(r5.statusCode, 404);
-      assert.equal((r5.body as any).value.error, 'stale element reference');
-
-      const r6 = await invoke('/duck-err');
-      assert.equal(r6.statusCode, 500);
-      assert.match((r6.body as any).value.message, /duck error/);
-
-      const r7 = await invoke('/non-err');
-      assert.equal(r7.statusCode, 500);
-      assert.match((r7.body as any).value.message, /unknown error/i);
-      assert.ok(
-        logMessages.some((m) => m.level === 'warn' && String(m.args[0]).includes('valid instance of the Error')),
-      );
+          const resState = createMockRes();
+          routes.get(`GET ${tc.path}`)!(
+            createMockReq({method: 'GET', path: tc.path, params: {sessionId: 'sid-1'}}),
+            resState.res,
+          );
+          await resState.done;
+          tc.verify(resState, logMessages);
+        });
+      }
     });
 
     it('should unpack createSession responses without deleting healthy sessions and force deleteSession responses to null', async function () {
@@ -466,27 +507,18 @@ describe('protocol/route-handler', function () {
     });
 
     it('should delete an abandoned session when the client disconnects before createSession finishes', async function () {
-      let resolveCreateStarted!: () => void;
-      const createStarted = new Promise<void>((resolve) => {
-        resolveCreateStarted = resolve;
-      });
-      let releaseCreate!: () => void;
-      let resolveDeleteCalled!: () => void;
-      const deleteCalled = new Promise<void>((resolve) => {
-        resolveDeleteCalled = resolve;
-      });
+      const createStarted = deferred();
+      const releaseCreate = deferred();
+      const deleteCalled = deferred();
       const {driver, calls, logMessages} = createMockDriver({
         executeCommand: async (cmd) => {
           if (cmd === 'createSession') {
-            const pendingCreate = new Promise<void>((resolve) => {
-              releaseCreate = resolve;
-            });
-            resolveCreateStarted();
-            await pendingCreate;
+            createStarted.resolve();
+            await releaseCreate.promise;
             return ['abandoned-sid', {platformName: 'iOS'}];
           }
           if (cmd === 'deleteSession') {
-            resolveDeleteCalled();
+            deleteCalled.resolve();
             return {error: new Error('cleanup warning')};
           }
           return null;
@@ -504,7 +536,7 @@ describe('protocol/route-handler', function () {
         }),
         createRes.res,
       );
-      await createStarted;
+      await createStarted.promise;
 
       // Simulate client disconnect before createSession resolves
       createRes.destroyed = true;
@@ -515,8 +547,8 @@ describe('protocol/route-handler', function () {
       }
       createRes.emitter.emit('close');
 
-      releaseCreate();
-      await deleteCalled;
+      releaseCreate.resolve();
+      await deleteCalled.promise;
       await new Promise<void>((resolve) => setImmediate(resolve));
 
       assert.deepEqual(
@@ -529,28 +561,74 @@ describe('protocol/route-handler', function () {
       assert.ok(logMessages.some((m) => m.level === 'warn' && String(m.args[0]).includes('cleanup warning')));
     });
 
-    it('should delete an idempotent createSession when all waiting clients disconnect before completion', async function () {
-      let resolveCreateStarted!: () => void;
-      const createStarted = new Promise<void>((resolve) => {
-        resolveCreateStarted = resolve;
-      });
-      let releaseCreate!: () => void;
-      let resolveDeleteCalled!: () => void;
-      const deleteCalled = new Promise<void>((resolve) => {
-        resolveDeleteCalled = resolve;
-      });
+    it('should keep an idempotent createSession alive and replay to a connected waiter when the primary client disconnects', async function () {
+      const createStarted = deferred();
+      const releaseCreate = deferred();
       const {driver, calls} = createMockDriver({
         executeCommand: async (cmd) => {
           if (cmd === 'createSession') {
-            const pendingCreate = new Promise<void>((resolve) => {
-              releaseCreate = resolve;
-            });
-            resolveCreateStarted();
-            await pendingCreate;
+            createStarted.resolve();
+            await releaseCreate.promise;
+            return ['idem-kept-sid', {platformName: 'Android'}];
+          }
+          return null;
+        },
+      });
+      const {app, routes} = createMockApp();
+      routeConfiguringFunction(driver)(app);
+
+      const req = createMockReq({
+        method: 'POST',
+        path: '/session',
+        headers: {'x-idempotency-key': 'route-handler-kept-key-1'},
+        body: {capabilities: {}},
+      });
+      const primaryRes = createMockRes();
+      await handleIdempotency(req, primaryRes.res, () => {
+        routes.get('POST /session')!(req, primaryRes.res);
+      });
+      await createStarted.promise;
+
+      // A second client retries with the same key and stays connected
+      const waiterRes = createMockRes();
+      let waiterNext = 0;
+      await handleIdempotency(req, waiterRes.res, () => {
+        waiterNext += 1;
+      });
+      assert.equal(waiterNext, 0);
+
+      // Only the primary client disconnects; the connected waiter must keep the session alive
+      primaryRes.destroyed = true;
+      primaryRes.socket!.writable = false;
+      primaryRes.emitter.emit('close');
+
+      releaseCreate.resolve();
+      await waiterRes.done;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      assert.deepEqual(
+        calls.map((c) => c.cmd),
+        ['createSession'],
+      );
+      assert.equal(waiterRes.statusCode, 200);
+      assert.deepEqual(waiterRes.body, {
+        value: {sessionId: 'idem-kept-sid', capabilities: {platformName: 'Android'}},
+      });
+    });
+
+    it('should delete an idempotent createSession when all waiting clients disconnect and allow retrying the key', async function () {
+      const createStarted = deferred();
+      const releaseCreate = deferred();
+      const deleteCalled = deferred();
+      const {driver, calls} = createMockDriver({
+        executeCommand: async (cmd) => {
+          if (cmd === 'createSession') {
+            createStarted.resolve();
+            await releaseCreate.promise;
             return ['idem-abandoned-sid', {platformName: 'Android'}];
           }
           if (cmd === 'deleteSession') {
-            resolveDeleteCalled();
+            deleteCalled.resolve();
             throw new Error('delete threw');
           }
           return null;
@@ -565,28 +643,45 @@ describe('protocol/route-handler', function () {
         headers: {'x-idempotency-key': 'route-handler-abandoned-key-1'},
         body: {capabilities: {}},
       });
-      const resState = createMockRes();
+      const primaryRes = createMockRes();
       let calledNext = false;
-      await handleIdempotency(req, resState.res, () => {
+      await handleIdempotency(req, primaryRes.res, () => {
         calledNext = true;
-        routes.get('POST /session')!(req, resState.res);
+        routes.get('POST /session')!(req, primaryRes.res);
       });
       assert.equal(calledNext, true);
-      await createStarted;
+      await createStarted.promise;
 
-      resState.destroyed = true;
-      if (resState.socket) {
-        resState.socket.writable = false;
-      }
-      resState.emitter.emit('close');
+      // Queue a second waiting client, then disconnect both primary and waiter
+      const waiterRes = createMockRes();
+      let waiterNext = 0;
+      await handleIdempotency(req, waiterRes.res, () => {
+        waiterNext += 1;
+      });
+      assert.equal(waiterNext, 0);
 
-      releaseCreate();
-      await deleteCalled;
+      primaryRes.destroyed = true;
+      primaryRes.socket!.writable = false;
+      primaryRes.emitter.emit('close');
+
+      waiterRes.destroyed = true;
+      waiterRes.socket!.writable = false;
+      waiterRes.emitter.emit('close');
+
+      releaseCreate.resolve();
+      await deleteCalled.promise;
       await new Promise<void>((resolve) => setImmediate(resolve));
 
       assert.equal(calls.length, 2);
       assert.equal(calls[1].cmd, 'deleteSession');
       assert.equal(calls[1].args[0], 'idem-abandoned-sid');
+
+      // After abandonment clears the cache entry, a subsequent retry with the same key reaches next()
+      let retryNext = 0;
+      await handleIdempotency(req, createMockRes().res, () => {
+        retryNext += 1;
+      });
+      assert.equal(retryNext, 1);
     });
   });
 

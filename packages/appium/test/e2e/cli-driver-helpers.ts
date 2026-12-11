@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {after, before, type TestContext} from 'node:test';
+import {after, before} from 'node:test';
 
 import {fs, tempDir} from '@appium/support';
 import type {DriverType} from '@appium/types';
 import type {ExtRecord} from 'appium/types/index.js';
-import * as semver from 'semver';
 
 import {
   DRIVER_TYPE,
@@ -15,49 +14,10 @@ import {
   EXT_SUBCOMMAND_RUN as RUN,
   EXT_SUBCOMMAND_UNINSTALL as UNINSTALL,
 } from '../../lib/constants.js';
-import {APPIUM_VER} from '../../lib/helpers/build.js';
 import {resolveFixture} from '../helpers.js';
-import {runAppiumJson} from './e2e-helpers.js';
+import {runAppiumJsonWithEnv} from './e2e-helpers.js';
 
 export const TEST_DRIVER_DIR = path.dirname(resolveFixture('test-driver/package.json'));
-
-// While this branch's Appium runs as a prerelease (e.g. a beta major train), `npm install
-// @appium/fake-driver` with no tag would resolve `latest` - a release line that doesn't
-// declare compatibility with the running prerelease major. Route npm-registry installs to the
-// `beta` dist-tag instead so they resolve to a version that actually supports it.
-export const IS_PRERELEASE_SERVER = Boolean(semver.prerelease(APPIUM_VER));
-export const FAKE_DRIVER_NPM_SPEC = IS_PRERELEASE_SERVER ? '@appium/fake-driver@beta' : '@appium/fake-driver';
-
-/**
- * True for the specific rejection `ExtensionCliCommand#_checkInstallCompatibility` throws when an
- * extension's declared peer requirement on `appium` doesn't cover the running server version -
- * as opposed to some other, unrelated install failure.
- */
-export function isServerVersionIncompatibleError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err);
-  return message.includes('cannot be installed because the server version it requires');
-}
-
-/**
- * Installs `FAKE_DRIVER_NPM_SPEC` from npm, or skips the calling test if the currently-published
- * version under that spec doesn't yet declare compatibility with the running (possibly
- * prerelease) Appium - e.g. right after a fresh major bootstrap, before a follow-up release
- * catches its peerDependencies range up. Self-resolves once that follow-up release ships.
- */
-export async function installFakeDriverOrSkip(
-  ctx: TestContext,
-  install: (args: string[]) => Promise<ExtRecord<DriverType>>,
-): Promise<ExtRecord<DriverType> | undefined> {
-  try {
-    return await install([FAKE_DRIVER_NPM_SPEC, '--source', 'npm']);
-  } catch (err) {
-    if (isServerVersionIncompatibleError(err)) {
-      ctx.skip(`${FAKE_DRIVER_NPM_SPEC} is not yet compatible with Appium ${APPIUM_VER}: ${(err as Error).message}`);
-      return undefined;
-    }
-    throw err;
-  }
-}
 
 export const TEST_DRIVER_INVALID_PEERS_DIR = path.dirname(resolveFixture('test-driver-invalid-peer-dep/package.json'));
 
@@ -101,7 +61,7 @@ export interface DriverCli {
 }
 
 /** Registers hooks which create a fresh APPIUM_HOME and the CLI runners for the enclosing suite */
-export function useDriverCli(): DriverCli {
+export function useDriverCli(env?: Record<string, string>): DriverCli {
   const cli = {} as DriverCli;
   cli.resetAppiumHome = async () => {
     await fs.rimraf(cli.appiumHome);
@@ -110,7 +70,7 @@ export function useDriverCli(): DriverCli {
 
   before(async function () {
     cli.appiumHome = await tempDir.openDir();
-    const run = runAppiumJson(cli.appiumHome);
+    const run = (args: string[]) => runAppiumJsonWithEnv(cli.appiumHome, args, env);
     cli.runInstall = (args) => run([DRIVER_TYPE, INSTALL, ...args]) as Promise<ExtRecord<DriverType>>;
     cli.runUninstall = (args) => run([DRIVER_TYPE, UNINSTALL, ...args]) as Promise<ExtRecord<DriverType>>;
     cli.runList = async (args = []) => run([DRIVER_TYPE, LIST, ...args]) as Promise<ExtensionListResult>;

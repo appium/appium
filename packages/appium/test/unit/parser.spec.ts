@@ -10,6 +10,7 @@ import {readConfigFile} from '../../lib/bootstrap/config-file.js';
 import {ArgParser, getParser} from '../../lib/cli/parser.js';
 import {DRIVER_TYPE, PLUGIN_TYPE, SETUP_SUBCOMMAND} from '../../lib/constants.js';
 import {INSTALL_TYPES} from '../../lib/extension/manifest/index.js';
+import {log} from '../../lib/logger.js';
 import {stripColorCodes} from '../../lib/logsink.js';
 import * as schema from '../../lib/schema/schema.js';
 import {resolveFixture} from '../helpers.js';
@@ -223,6 +224,32 @@ describe('parser', function () {
 
       it('should parse a file for --log-filters', function () {
         assert.ok(Object.hasOwn(p.parseArgs(['--log-filters', LOG_FILTERS_FIXTURE]), 'logFilters'));
+      });
+
+      it('should return a warning when an integer server argument is coerced', function (t) {
+        const warn = t.mock.method(log, 'warn');
+        const {args, warnings} = p.parseArgsWithWarnings(['--port', '4723abc']);
+        assert.strictEqual(args.port, 4723);
+        assert.deepStrictEqual(warnings, [{value: '4723abc', flag: '--port', parsed: 4723}]);
+        assert.strictEqual(warn.mock.callCount(), 0);
+      });
+
+      it('should keep coercion warnings with the parse that found them', function () {
+        const first = p.parseArgsWithWarnings(['--port', '4723abc']);
+        const second = p.parseArgsWithWarnings(['--port', '4723']);
+        assert.deepStrictEqual(first.warnings, [{value: '4723abc', flag: '--port', parsed: 4723}]);
+        assert.deepStrictEqual(second.warnings, []);
+      });
+
+      it('should not carry warnings from a failed parse into the next one', function () {
+        assert.throws(() => p.parseArgsWithWarnings(['--port', '4723abc', '--address', '-42']));
+        assert.deepStrictEqual(p.parseArgsWithWarnings(['--port', '4723']).warnings, []);
+      });
+
+      it('should not log when parseArgs coerces a value', function (t) {
+        const warn = t.mock.method(log, 'warn');
+        assert.strictEqual(p.parseArgs(['--port', '4723abc']).port, 4723);
+        assert.strictEqual(warn.mock.callCount(), 0);
       });
     });
 

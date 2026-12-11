@@ -5,7 +5,7 @@ import type {ExtensionType} from '@appium/types';
 import type {ArgumentOptions} from 'argparse';
 
 import {PLUGIN_TYPE} from '../../../lib/constants.js';
-import {toParserArgs} from '../../../lib/schema/cli-args.js';
+import {type CliNumberCoercion, toParserArgs} from '../../../lib/schema/cli-args.js';
 import {finalizeSchema, registerSchema, resetSchema} from '../../../lib/schema/index.js';
 
 type ParserArgSpec = ArgumentOptions & {
@@ -15,6 +15,8 @@ type ParserArgSpec = ArgumentOptions & {
 type ParserArgsMap = Record<string, ParserArgSpec>;
 
 describe('cli-args', function () {
+  let coerced: CliNumberCoercion[];
+
   interface GetArgsOpts {
     extName?: string;
     extType?: string;
@@ -27,7 +29,8 @@ describe('cli-args', function () {
       await registerSchema(extType as ExtensionType, extName, schema as Parameters<typeof registerSchema>[2]);
     }
     await finalizeSchema();
-    return Object.fromEntries(toParserArgs()) as ParserArgsMap;
+    coerced = [];
+    return Object.fromEntries(toParserArgs((warning) => coerced.push(warning))) as ParserArgsMap;
   }
 
   beforeEach(resetSchema);
@@ -103,6 +106,12 @@ describe('cli-args', function () {
 
           it('should parse the value as a float', function () {
             assert.strictEqual(result['--plugin-blob-foo'].type!('10.5'), 10.5);
+            assert.deepStrictEqual(coerced, []);
+          });
+
+          it('should report the value when it is coerced', function () {
+            assert.strictEqual(result['--plugin-blob-foo'].type!('7abc'), 7);
+            assert.deepStrictEqual(coerced, [{value: '7abc', flag: '--plugin-blob-foo', parsed: 7}]);
           });
 
           it('should contain a SCREAMING_SNAKE_CASE `metavar` prop', function () {
@@ -120,7 +129,20 @@ describe('cli-args', function () {
           });
 
           it('should parse the value as an integer', function () {
+            assert.strictEqual(result['--plugin-blob-foo'].type!('4723'), 4723);
+            assert.strictEqual(result['--plugin-blob-foo'].type!('+10'), 10);
+            assert.deepStrictEqual(coerced, []);
+          });
+
+          it('should report the value when it is coerced', function () {
             assert.strictEqual(result['--plugin-blob-foo'].type!('10.5'), 10);
+            assert.strictEqual(result['--plugin-blob-foo'].type!('4723abc'), 4723);
+            assert.strictEqual(result['--plugin-blob-foo'].type!('0x10'), 0);
+            assert.deepStrictEqual(coerced, [
+              {value: '10.5', flag: '--plugin-blob-foo', parsed: 10},
+              {value: '4723abc', flag: '--plugin-blob-foo', parsed: 4723},
+              {value: '0x10', flag: '--plugin-blob-foo', parsed: 0},
+            ]);
           });
 
           it('should contain a SCREAMING_SNAKE_CASE `metavar` prop', function () {

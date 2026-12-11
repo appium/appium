@@ -33,10 +33,14 @@ const SHORT_ARG_CUTOFF = 3;
 /**
  * Converts the finalized, flattened schema representation into
  * `ArgumentDefinitions` for handoff to `argparse`.
+ *
+ * @param onCoerced - Called when `parseInt` or `parseFloat` drops the rest of a numeric value
  */
-export function toParserArgs(): ArgumentDefinitions {
+export function toParserArgs(onCoerced?: (warning: CliNumberCoercion) => void): ArgumentDefinitions {
   const flattened = flattenSchema().filter(({schema}) => !schema.appiumCliIgnored);
-  return new Map(flattened.map(({schema, argSpec}) => subSchemaToArgDef(schema as AppiumJSONSchema, argSpec)));
+  return new Map(
+    flattened.map(({schema, argSpec}) => subSchemaToArgDef(schema as AppiumJSONSchema, argSpec, onCoerced)),
+  );
 }
 
 /**
@@ -78,6 +82,30 @@ function getSchemaValidator<Coerced>(
   };
 }
 
+/**
+ * A numeric CLI token that `parseInt` or `parseFloat` shortened.
+ * Recorded during parsing and logged once the log file and filters exist.
+ */
+export interface CliNumberCoercion {
+  value: string;
+  flag: string;
+  parsed: number;
+}
+
+// parseInt('4723abc') and parseFloat('7abc') drop the rest of the token without an error
+function parseCliNumber(
+  value: string,
+  parse: (value: string) => number,
+  flag: string,
+  onCoerced?: (warning: CliNumberCoercion) => void,
+): number {
+  const parsed = parse(value);
+  if (!Number.isNaN(parsed) && Number(value) !== parsed) {
+    onCoerced?.({value, flag, parsed});
+  }
+  return parsed;
+}
+
 function makeDescription(schema: AppiumJSONSchema): string {
   const {appiumCliDescription, description = '', appiumDeprecated} = schema;
   let desc = appiumCliDescription ?? description;
@@ -87,7 +115,11 @@ function makeDescription(schema: AppiumJSONSchema): string {
   return desc;
 }
 
-function subSchemaToArgDef(subSchema: AppiumJSONSchema, argSpec: ArgSpec): ArgDef {
+function subSchemaToArgDef(
+  subSchema: AppiumJSONSchema,
+  argSpec: ArgSpec,
+  onCoerced?: (warning: CliNumberCoercion) => void,
+): ArgDef {
   const {type, appiumCliAliases, appiumCliTransformer, enum: enumValues} = subSchema;
   const {name, arg} = argSpec;
 
@@ -130,11 +162,13 @@ function subSchemaToArgDef(subSchema: AppiumJSONSchema, argSpec: ArgSpec): ArgDe
       break;
     }
     case TYPENAMES.NUMBER: {
-      argTypeFunction = getSchemaValidator(argSpec, parseFloat);
+      argTypeFunction = getSchemaValidator(argSpec, (v) => parseCliNumber(v, parseFloat, aliases[0], onCoerced));
       break;
     }
     case TYPENAMES.INTEGER: {
-      argTypeFunction = getSchemaValidator(argSpec, (v) => parseInt(v, 10));
+      argTypeFunction = getSchemaValidator(argSpec, (v) =>
+        parseCliNumber(v, (s) => parseInt(s, 10), aliases[0], onCoerced),
+      );
       break;
     }
     case TYPENAMES.STRING: {

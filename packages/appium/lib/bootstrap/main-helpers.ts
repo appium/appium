@@ -142,6 +142,9 @@ export function buildServerOpts(
   pluginClasses: PluginNameMap,
 ): {serverOpts: ServerOpts; normalizedBasePath: string} {
   const routeConfiguringFunction = makeRouter(appiumDriver);
+  // Normalize embedded classes to the names expected by hooks.
+  const activeNames = appiumDriver.driverConfig.activeProgrammaticDriverNames;
+  const cliArgs = activeNames ? {...parsedArgs, useDrivers: activeNames} : parsedArgs;
   const serverOpts: ServerOpts = {
     routeConfiguringFunction,
     port: parsedArgs.port,
@@ -150,7 +153,7 @@ export function buildServerOpts(
     basePath: parsedArgs.basePath,
     serverUpdaters: getServerUpdaters(driverClasses, pluginClasses),
     extraMethodMap: getExtraMethodMap(driverClasses, pluginClasses),
-    cliArgs: parsedArgs,
+    cliArgs,
   };
   const normalizedBasePath = normalizeBasePath(parsedArgs.basePath);
   for (const timeoutArgName of ['keepAliveTimeout', 'requestTimeout'] as const) {

@@ -89,7 +89,9 @@ describe('http-upload', function () {
           pass = 'secret';
         })(),
       ],
+      ['no credentials', undefined],
       ['a missing password', {user: 'alice'}],
+      ['an empty password', {user: 'alice', pass: ''}],
       ['an empty user', {user: '', pass: 'secret'}],
       ['a non-string user', {user: 42, pass: 'secret'}],
       ['a non-string password', {user: 'alice', pass: 42}],

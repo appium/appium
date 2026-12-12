@@ -235,24 +235,53 @@ export class NPM {
   }
 
   /**
-   * Adds the install script policy declared by the extension to the `package.json` of `APPIUM_HOME`,
-   * so npm lets the dependencies it approves run their install scripts. Entries that are already
-   * present are never changed: a decision of the user wins over the one of the extension.
+   * Temporarily adds the install script policy declared by the extension to the `package.json` of
+   * `APPIUM_HOME`, so npm lets the dependencies it approves run their install scripts. Entries that
+   * are already present are never changed: a decision of the user wins over the one of the extension.
+   *
+   * @returns The names of the added entries, to be removed by {@link _revokeAllowScripts}
    */
   private async _applyDeclaredAllowScripts(
     cwd: string,
     spec: string,
     pkgJsonPath: string,
     pkgJson: Record<string, unknown>,
-  ): Promise<void> {
+  ): Promise<string[]> {
     const declared = await this.getDeclaredAllowScripts(cwd, spec);
     const existing = (pkgJson.allowScripts ?? {}) as AllowScripts;
     const added = Object.entries(declared).filter(([name]) => !(name in existing));
     if (!added.length) {
-      return;
+      return [];
     }
     pkgJson.allowScripts = {...existing, ...Object.fromEntries(added)};
     await fs.writeFile(pkgJsonPath, JSON.stringify(pkgJson, null, 2), 'utf8');
+    return added.map(([name]) => name);
+  }
+
+  /**
+   * Removes the entries added by {@link _applyDeclaredAllowScripts}, so the policy of one extension
+   * does not leak into the installation of another one. Best effort.
+   */
+  private async _revokeAllowScripts(pkgJsonPath: string, names: string[]): Promise<void> {
+    if (!names.length) {
+      return;
+    }
+    try {
+      // npm has updated the file in the meantime, so read it again
+      const pkgJson = JSON.parse(await fs.readFile(pkgJsonPath, 'utf8')) as Record<string, unknown>;
+      const allowScripts = {...((pkgJson.allowScripts ?? {}) as AllowScripts)};
+      for (const name of names) {
+        delete allowScripts[name];
+      }
+      if (Object.keys(allowScripts).length) {
+        pkgJson.allowScripts = allowScripts;
+      } else {
+        delete pkgJson.allowScripts;
+      }
+      await fs.writeFile(pkgJsonPath, JSON.stringify(pkgJson, null, 2), 'utf8');
+    } catch {
+      // the policy is only left behind, which is harmless
+    }
   }
 
   /**
@@ -274,9 +303,8 @@ export class NPM {
       }
     }
 
-    if (installType === 'npm') {
-      await this._applyDeclaredAllowScripts(cwd, installStr, dummyPkgPath, dummyPkgJson);
-    }
+    const declaredAllowScripts =
+      installType === 'npm' ? await this._applyDeclaredAllowScripts(cwd, installStr, dummyPkgPath, dummyPkgJson) : [];
 
     const installOpts = ['--save-dev', '--no-progress', '--no-audit'];
     if (!hasAppiumDependency) {
@@ -289,11 +317,16 @@ export class NPM {
     if (installType === 'local') {
       installOpts.push('--install-links=false');
     }
-    const res = await this.exec('install', [...installOpts, installStr], {
-      cwd,
-      json: true,
-      lockFile: this._getInstallLockfilePath(cwd),
-    });
+    let res: Awaited<ReturnType<NPM['exec']>>;
+    try {
+      res = await this.exec('install', [...installOpts, installStr], {
+        cwd,
+        json: true,
+        lockFile: this._getInstallLockfilePath(cwd),
+      });
+    } finally {
+      await this._revokeAllowScripts(dummyPkgPath, declaredAllowScripts);
+    }
 
     if (res.json && typeof res.json === 'object' && 'error' in res.json && res.json.error) {
       throw new Error(String((res.json as {error: unknown}).error));

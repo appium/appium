@@ -480,7 +480,9 @@ installed from the npm registry:
 }
 ```
 
-Entries that already exist in the `package.json` of the Appium home are never changed, so the
+The policy applies only while your extension is being installed: Appium adds the entries to the
+`package.json` of the Appium home for the duration of `npm install` and removes them afterwards, so
+it never affects other extensions. Entries that already exist there are never changed, so the
 decision of the user always wins. This only applies to `appium driver install` and
 `appium plugin install` of a published package. Extensions installed from a local path keep their
 dependencies in their own folder and use their own `allowScripts`.

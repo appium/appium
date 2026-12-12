@@ -185,7 +185,7 @@ export class ExecuteDriverPlugin extends BasePlugin {
         }
         reject(
           new Error(
-            `The driver script process ended without returning a result ` + `(exit code: ${code}, signal: ${signal})`,
+            `The driver script process ended without returning a result (exit code: ${code}, signal: ${signal})`,
           ),
         );
       });
@@ -212,7 +212,7 @@ export class ExecuteDriverPlugin extends BasePlugin {
     }
 
     throw new Error(
-      `Execute driver script timed out after ${timeoutMs}ms. ` + `You can adjust this with the 'timeout' parameter.`,
+      `Execute driver script timed out after ${timeoutMs}ms. You can adjust this with the 'timeout' parameter.`,
     );
   }
 }

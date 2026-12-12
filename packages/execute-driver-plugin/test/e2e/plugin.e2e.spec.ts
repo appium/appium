@@ -303,6 +303,29 @@ describe('ExecuteDriverPlugin', function () {
       }
     });
 
+    it('should keep pinning the loaded certificate after the certificate file is replaced', async function () {
+      const certPath = serverArgs.sslCertificatePath as string;
+      const originalCert = await fs.readFile(certPath);
+      try {
+        await exec('openssl', [
+          'req',
+          '-nodes',
+          '-new',
+          '-x509',
+          '-keyout',
+          path.join(certDir, 'replaced.key'),
+          '-out',
+          certPath,
+          '-subj',
+          '/CN=appium-e2e',
+        ]);
+        const {result} = await driver.executeDriverScript(`return (await driver.status()).build.version;`);
+        assert.equal(typeof result, 'string');
+      } finally {
+        await fs.writeFile(certPath, originalCert);
+      }
+    });
+
     it('should not send any request to a local server with another certificate', async function () {
       const otherKeyPath = path.join(certDir, 'other.key');
       const otherCertPath = path.join(certDir, 'other.cert');

@@ -708,5 +708,11 @@ describe('util', function () {
     it('should return omission if max length is too small', function () {
       assert.strictEqual(util.truncateString('hello world', 0), '…');
     });
+
+    it('should not cut a surrogate pair in half', function () {
+      // '😀' takes two UTF-16 code units
+      assert.strictEqual(util.truncateString('ab😀cd', 4), 'ab…');
+      assert.strictEqual(util.truncateString('ab😀cd', 5), 'ab😀…');
+    });
   });
 });

@@ -159,7 +159,14 @@ export function truncateString(value: string, options: TruncateStringOptions | n
     return stringValue;
   }
   const contentLength = maxLength - omission.length;
-  return contentLength > 0 ? `${stringValue.slice(0, contentLength)}${omission}` : omission;
+  if (contentLength <= 0) {
+    return omission;
+  }
+  // A character such as an emoji takes two UTF-16 code units (a surrogate pair).
+  // Cut before such a character instead of between its two units.
+  const lastCode = stringValue.charCodeAt(contentLength - 1);
+  const end = lastCode >= 0xd800 && lastCode <= 0xdbff ? contentLength - 1 : contentLength;
+  return `${stringValue.slice(0, end)}${omission}`;
 }
 
 /**

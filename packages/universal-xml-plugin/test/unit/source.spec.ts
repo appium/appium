@@ -88,6 +88,27 @@ describe('source functions', function () {
         ].join('\n'),
       );
     });
+    it('should keep U+0085, U+2028 and U+2029 in attribute values', async function () {
+      // XML 1.0 has no line-ending rule for these characters, so they are not attribute whitespace.
+      // the second node also has a literal tab, so the source goes through the normalization pass
+      const source = [
+        '<hierarchy index="0" rotation="0">',
+        '  <android.widget.TextView index="0" text="A\u0085B&#x85;C" />',
+        '  <android.widget.TextView index="1" text="A\u2028B\u2029C\tD" />',
+        '</hierarchy>',
+      ].join('\n');
+      const {xml} = await transformSourceXml(source, 'android');
+      assert.equal(
+        xml,
+        [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<UI>',
+          '  <Text text="A&#133;B&#133;C"></Text>',
+          '  <Text text="A&#8232;B&#8233;C D"></Text>',
+          '</UI>',
+        ].join('\n'),
+      );
+    });
   });
   describe('transformChildNodes', function () {
     it('should loop through child nodes and transform them based on platform', function () {

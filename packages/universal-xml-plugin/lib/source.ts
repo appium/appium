@@ -212,9 +212,11 @@ function getUniversalName(
 
 // the characters the builder has to write as references. tab, line feed and carriage return are
 // allowed in attribute values, but an XML parser turns each of them into a space (attribute-value
-// normalization), so in attributes they have to be written as character references
+// normalization), so in attributes they have to be written as character references. U+0085, U+2028
+// and U+2029 are escaped too: XML 1.1 line-ending handling, which xmldom applies by default, would
+// turn a literal one into a line feed and then into a space
 const TEXT_ESCAPE_PATTERN = /[&<>"']/g;
-const ATTR_ESCAPE_PATTERN = /[&<>"'\t\n\r]/g;
+const ATTR_ESCAPE_PATTERN = /[&<>"'\t\n\r\u0085\u2028\u2029]/g;
 const XML_ESCAPES: Readonly<Record<string, string>> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -224,7 +226,28 @@ const XML_ESCAPES: Readonly<Record<string, string>> = {
   '\t': '&#9;',
   '\n': '&#10;',
   '\r': '&#13;',
+  '\u0085': '&#133;',
+  '\u2028': '&#8232;',
+  '\u2029': '&#8233;',
 };
+
+// a literal tab, line feed or carriage return inside an attribute value. '<' cannot appear in a
+// value, so the scan stops at the next tag. text content can give a false match, which only costs
+// the normalization pass, but a real one is never missed
+const LITERAL_ATTR_WHITESPACE_PATTERN = /=\s*(?:"[^"<]*|'[^'<]*)[\t\n\r]/;
+
+/**
+ * Line-ending normalization as XML 1.0 defines it, for xmldom: CR LF and a lone CR become LF.
+ *
+ * xmldom follows XML 1.1 by default, which also turns U+0085, U+2028 and U+2029 into line feeds.
+ * The drivers read the source as XML 1.0 and keep those characters, so the plugin has to as well.
+ *
+ * @param input - The XML source
+ * @returns The source with normalized line endings
+ */
+export function normalizeXmlLineEndings(input: string): string {
+  return input.replace(/\r\n?/g, '\n');
+}
 
 /**
  * Escapes the characters matched by `pattern` in a string value for the XML builder
@@ -247,12 +270,21 @@ function escapeXml(value: unknown, pattern: RegExp): unknown {
  * query side (xmldom) read the source. xmldom does the normalization here and writes the remaining
  * tabs, line feeds and carriage returns back as character references for the parser to decode.
  *
+ * Sources without a literal tab, line feed or carriage return in an attribute value have nothing
+ * to normalize and skip the DOM pass.
+ *
  * @param xmlStr - The source XML
  * @returns The normalized XML, or the source unchanged if xmldom cannot parse it
  */
 function normalizeAttributeValues(xmlStr: string): string {
+  if (!LITERAL_ATTR_WHITESPACE_PATTERN.test(xmlStr)) {
+    return xmlStr;
+  }
   try {
-    const doc = new DOMParser({onError: () => {}}).parseFromString(xmlStr, MIME_TYPE.XML_TEXT);
+    const doc = new DOMParser({
+      normalizeLineEndings: normalizeXmlLineEndings,
+      onError: () => {},
+    }).parseFromString(xmlStr, MIME_TYPE.XML_TEXT);
     return new XMLSerializer().serializeToString(doc);
   } catch {
     return xmlStr;

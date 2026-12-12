@@ -86,6 +86,23 @@ describe('xpath functions', function () {
       assert.equal(transformQuery('//Text[@text="L1 L2"]', xml, true), '/*[1]/*[3] | /*[1]/*[5]');
       assert.equal(transformQuery('//Text[@text="L1\nL2"]', xml, false), '/*[1]/*[4]');
     });
+    it('should match U+0085, U+2028 and U+2029 in attribute values as themselves', async function () {
+      for (const sep of ['\u0085', '\u2028', '\u2029']) {
+        const ref = `&#x${sep.charCodeAt(0).toString(16)};`;
+        const source = [
+          '<hierarchy index="0" rotation="0">',
+          `  <android.widget.TextView index="0" text="A${ref}B" />`,
+          `  <android.widget.TextView index="1" text="A${sep}B" />`,
+          '  <android.widget.TextView index="2" text="A B" />',
+          '</hierarchy>',
+        ].join('\n');
+        const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+        assert.equal(transformQuery(`//Text[@text="A${sep}B"]`, xml, true), '/*[1]/*[1] | /*[1]/*[2]');
+        assert.equal(transformQuery('//Text[@text="A B"]', xml, true), '/*[1]/*[3]');
+        // the original source is matched the same way
+        assert.equal(runQuery(`//*[@text="A${sep}B"]`, source).length, 2);
+      }
+    });
     it('should resolve positions and sibling axes in the android device order', async function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_ANDROID_SIBLINGS), 'android', {
         addIndexPath: true,

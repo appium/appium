@@ -228,14 +228,21 @@ export type Args<
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 > = Cmd extends CliCommandServer ? SetOptional<CommonArgs<Cmd>, keyof ServerArgs> : ParsedArgs<Cmd, SubCmd>;
 
-/** Inputs to programmatic main, with any driver namespace entries checked for a driver export. */
+/**
+ * Inputs to programmatic main. Inferred driver entries are checked for a driver export.
+ * The unparameterized type also accepts a separately annotated module namespace, which
+ * Appium checks at runtime when its original export types are no longer available.
+ */
 export type MainArgs<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
-  Drivers extends readonly (string | object)[] = readonly (string | EmbeddedDriverConstructor | EmbeddedDriverModule)[],
+  Drivers extends readonly (string | object)[] = readonly (string | object)[],
 > = Cmd extends CliCommandServer
   ? Omit<Args<Cmd, SubCmd>, 'useDrivers'> & {
-      useDrivers?: Drivers & {[Index in keyof Drivers]: DriverSelectionEntry<Drivers[Index]>};
+      useDrivers?: Drivers &
+        (readonly (string | object)[] extends Drivers
+          ? unknown
+          : {[Index in keyof Drivers]: DriverSelectionEntry<Drivers[Index]>});
     }
   : Args<Cmd, SubCmd>;
 

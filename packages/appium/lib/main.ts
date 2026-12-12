@@ -74,10 +74,6 @@ function splitUseDrivers<
   }
 
   const {useDrivers} = args as {useDrivers?: Drivers};
-  if (useDrivers?.length === 0) {
-    // An empty programmatic selection lets the config file supply driver names.
-    return {initArgs: {...args, useDrivers: undefined} as Args<Cmd, SubCmd>};
-  }
   if (useDrivers?.some((entry) => typeof entry !== 'string')) {
     const installedDriverNames = useDrivers.filter((entry) => typeof entry === 'string');
     return {

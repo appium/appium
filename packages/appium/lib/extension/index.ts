@@ -111,46 +111,48 @@ export async function loadActiveDrivers(
   maxParallelImports: number,
   useDrivers: readonly (string | object)[] = [],
 ): Promise<DriverNameMap> {
-  const {driverNames, embeddedPairs} = await resolveDriverEntries(driverConfig, useDrivers);
+  const {driverNames, orderedEntries} = resolveDriverEntries(driverConfig, useDrivers);
   return await driverConfig.applySelection(driverNames, async (selectedNames, rejectConflictingNames) => {
-    const pairs = await importExtensions('driver', driverConfig, selectedNames, maxParallelImports);
-    return mergeDriverPairs([...embeddedPairs, ...(pairs as Array<[DriverClass, string]>)], rejectConflictingNames);
+    const pairs = (await importExtensions('driver', driverConfig, selectedNames, maxParallelImports)) as Array<
+      [DriverClass, string]
+    >;
+    const installedPairs = new Map(pairs.map((pair) => [pair[1], pair]));
+    const orderedPairs: Array<[DriverClass, string]> = [];
+    for (const entry of orderedEntries) {
+      const pair = typeof entry === 'string' ? installedPairs.get(entry) : entry;
+      if (pair) {
+        orderedPairs.push(pair);
+      }
+    }
+    return mergeDriverPairs(orderedPairs, rejectConflictingNames);
   });
 }
 
 /** Resolves selection inputs and registers programmatic drivers before applying precedence. */
-async function resolveDriverEntries(
+function resolveDriverEntries(
   driverConfig: DriverConfig,
   useDrivers: readonly (string | object)[],
-): Promise<{driverNames: string[]; embeddedPairs: Array<[DriverClass, string]>}> {
-  let filteredDriverNames: string[] = [];
-  const embeddedDrivers: DriverClass[] = [];
+): {driverNames: string[]; orderedEntries: Array<string | [DriverClass, string]>} {
   if (util.isEmpty(useDrivers)) {
-    filteredDriverNames = Object.keys(driverConfig.installedExtensions);
-  } else {
-    for (const entry of useDrivers) {
-      if (typeof entry !== 'string') {
-        embeddedDrivers.push(unwrapEmbeddedDriver(entry));
-        continue;
-      }
-      filteredDriverNames.push(entry);
-    }
-    for (const driverName of filteredDriverNames) {
-      if (!Object.hasOwn(driverConfig.installedExtensions, driverName)) {
-        const suffix = util.isEmpty(driverConfig.installedExtensions)
-          ? `You don't have any drivers installed yet.`
-          : `Only the following ${
-              Object.keys(driverConfig.installedExtensions).length === 1 ? `driver is` : `drivers are`
-            } ` + `available: ${Object.keys(driverConfig.installedExtensions).join(', ')}`;
-        throw new Error(`Could not load the driver '${driverName}' because it is not installed. ${suffix}`);
-      }
+    const driverNames = Object.keys(driverConfig.installedExtensions);
+    return {driverNames, orderedEntries: driverNames};
+  }
+  const entries = useDrivers.map((entry) => (typeof entry === 'string' ? entry : unwrapEmbeddedDriver(entry)));
+  const driverNames = entries.filter((entry) => typeof entry === 'string');
+  for (const driverName of driverNames) {
+    if (!Object.hasOwn(driverConfig.installedExtensions, driverName)) {
+      const suffix = util.isEmpty(driverConfig.installedExtensions)
+        ? `You don't have any drivers installed yet.`
+        : `Only the following ${
+            Object.keys(driverConfig.installedExtensions).length === 1 ? `driver is` : `drivers are`
+          } ` + `available: ${Object.keys(driverConfig.installedExtensions).join(', ')}`;
+      throw new Error(`Could not load the driver '${driverName}' because it is not installed. ${suffix}`);
     }
   }
-  const embeddedPairs: Array<[DriverClass, string]> = embeddedDrivers.map((driver) => [
-    driver,
-    driverConfig.addEmbeddedDriver(driver),
-  ]);
-  return {driverNames: filteredDriverNames, embeddedPairs};
+  const orderedEntries = entries.map((entry): string | [DriverClass, string] =>
+    typeof entry === 'string' ? entry : [entry, driverConfig.addEmbeddedDriver(entry)],
+  );
+  return {driverNames, orderedEntries};
 }
 
 /** Merges loaded drivers without allowing one constructor to acquire conflicting identities. */

@@ -5,6 +5,7 @@ import type {TestContext} from 'node:test';
 
 import {fs, system, tempDir} from '@appium/support';
 
+import {INSTALL_LOCKFILE_RELATIVE_PATH} from '../../../lib/constants.js';
 import {NPM, resolveFrom} from '../../../lib/utils/npm.js';
 
 describe('utils/npm', function () {
@@ -47,7 +48,6 @@ describe('utils/npm', function () {
         assert.strictEqual(args.includes('--no-package-lock'), !hasAppiumDependency);
         assert.strictEqual(options.cwd, cwd);
         assert.strictEqual(options.json, true);
-        assert.ok(options.lockFile);
         assert.deepStrictEqual(receipt, {installPath, pkg});
       });
     }
@@ -67,6 +67,33 @@ describe('utils/npm', function () {
         assert.deepStrictEqual(installCall?.arguments[1], ['--save-dev', '--no-progress', '--no-audit', spec]);
       });
     }
+
+    it('holds the install lock while it modifies the package.json of the Appium home', async function (t) {
+      const {cwd, pkgName} = await createInstalledPackage(t);
+      const lockFile = path.join(cwd, INSTALL_LOCKFILE_RELATIVE_PATH);
+      const npm = new NPM();
+      const locked: Record<string, boolean> = {};
+      t.mock.method(npm, 'exec', async (command: string) => {
+        if (command === 'install') {
+          locked.atInstall = await fs.exists(lockFile);
+          locked.policyAtInstall = Boolean(
+            JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf8')).allowScripts,
+          );
+        }
+        return {
+          stdout: '',
+          stderr: '',
+          code: 0,
+          ...(command === 'view' ? {json: {version: '1.0.0', allowScripts: {native: true}}} : {}),
+        };
+      });
+
+      await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
+
+      assert.deepStrictEqual(locked, {atInstall: true, policyAtInstall: true});
+      assert.strictEqual(await fs.exists(lockFile), false);
+      assert.strictEqual(JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf8')).allowScripts, undefined);
+    });
 
     describe('declared install script policy', function () {
       // Records the package.json of the Appium home as `npm install` sees it

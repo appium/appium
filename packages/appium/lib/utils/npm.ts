@@ -242,12 +242,10 @@ export class NPM {
    * @returns The names of the added entries, to be removed by {@link _revokeAllowScripts}
    */
   private async _applyDeclaredAllowScripts(
-    cwd: string,
-    spec: string,
+    declared: AllowScripts,
     pkgJsonPath: string,
     pkgJson: Record<string, unknown>,
   ): Promise<string[]> {
-    const declared = await this.getDeclaredAllowScripts(cwd, spec);
     const existing = (pkgJson.allowScripts ?? {}) as AllowScripts;
     const added = Object.entries(declared).filter(([name]) => !(name in existing));
     if (!added.length) {
@@ -289,22 +287,8 @@ export class NPM {
    */
   async installPackage(cwd: string, installStr: string, opts: InstallPackageOpts): Promise<NpmInstallReceipt> {
     const {pkgName, installType, hasAppiumDependency} = opts;
-    let dummyPkgJson: Record<string, unknown>;
-    const dummyPkgPath = path.join(cwd, 'package.json');
-    try {
-      dummyPkgJson = JSON.parse(await fs.readFile(dummyPkgPath, 'utf8')) as Record<string, unknown>;
-    } catch (err) {
-      const nodeErr = err as NodeJS.ErrnoException;
-      if (nodeErr.code === 'ENOENT') {
-        dummyPkgJson = {};
-        await fs.writeFile(dummyPkgPath, JSON.stringify(dummyPkgJson, null, 2), 'utf8');
-      } else {
-        throw err;
-      }
-    }
-
-    const declaredAllowScripts =
-      installType === 'npm' ? await this._applyDeclaredAllowScripts(cwd, installStr, dummyPkgPath, dummyPkgJson) : [];
+    // A read-only lookup, so there is no need to hold the lock for it
+    const declaredAllowScripts = installType === 'npm' ? await this.getDeclaredAllowScripts(cwd, installStr) : {};
 
     const installOpts = ['--save-dev', '--no-progress', '--no-audit'];
     if (!hasAppiumDependency) {
@@ -317,16 +301,31 @@ export class NPM {
     if (installType === 'local') {
       installOpts.push('--install-links=false');
     }
-    let res: Awaited<ReturnType<NPM['exec']>>;
-    try {
-      res = await this.exec('install', [...installOpts, installStr], {
-        cwd,
-        json: true,
-        lockFile: this._getInstallLockfilePath(cwd),
-      });
-    } finally {
-      await this._revokeAllowScripts(dummyPkgPath, declaredAllowScripts);
-    }
+
+    // The package.json of the Appium home is modified from here on, so no one else may touch it
+    const lockFile = this._getInstallLockfilePath(cwd);
+    await fs.mkdirp(path.dirname(lockFile));
+    const res = await util.getLockFileGuard<NpmExecResult>(lockFile)(async () => {
+      const dummyPkgPath = path.join(cwd, 'package.json');
+      let dummyPkgJson: Record<string, unknown>;
+      try {
+        dummyPkgJson = JSON.parse(await fs.readFile(dummyPkgPath, 'utf8')) as Record<string, unknown>;
+      } catch (err) {
+        const nodeErr = err as NodeJS.ErrnoException;
+        if (nodeErr.code === 'ENOENT') {
+          dummyPkgJson = {};
+          await fs.writeFile(dummyPkgPath, JSON.stringify(dummyPkgJson, null, 2), 'utf8');
+        } else {
+          throw err;
+        }
+      }
+      const addedAllowScripts = await this._applyDeclaredAllowScripts(declaredAllowScripts, dummyPkgPath, dummyPkgJson);
+      try {
+        return await this.exec('install', [...installOpts, installStr], {cwd, json: true});
+      } finally {
+        await this._revokeAllowScripts(dummyPkgPath, addedAllowScripts);
+      }
+    });
 
     if (res.json && typeof res.json === 'object' && 'error' in res.json && res.json.error) {
       throw new Error(String((res.json as {error: unknown}).error));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type {LookupAddress} from 'node:dns';
-import {afterEach, describe, it, mock} from 'node:test';
+import {afterEach, beforeEach, describe, it, mock} from 'node:test';
 import {promisify} from 'node:util';
 
 import type {AxiosRequestConfig} from 'axios';
@@ -263,6 +263,15 @@ describe('app-url-rules', function () {
 
     describe('with an HTTP proxy', function () {
       const env = {...process.env};
+      // The resolver reads the lowercase name first, so a runner variable would hide the one the test sets.
+      const proxyNames = ['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy'] as const;
+
+      beforeEach(function () {
+        for (const name of proxyNames) {
+          delete process.env[name];
+          delete process.env[name.toUpperCase()];
+        }
+      });
 
       afterEach(function () {
         for (const key of Object.keys(process.env)) {

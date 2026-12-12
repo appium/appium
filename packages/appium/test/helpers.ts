@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import {once} from 'node:events';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 
 import {net} from '@appium/support';
+import type {Browser} from 'webdriverio';
 
 import {insertAppiumPrefixes} from '../lib/helpers/capability.js';
 
@@ -57,9 +59,22 @@ function assertArrayIncludesDeep(array: readonly unknown[], expected: unknown): 
   assert.ok(array.some((item) => isDeepStrictEqual(item, expected)));
 }
 
+/** Check the first live clock event without assuming how many ticks fit in a time window. */
+async function assertClockEvent(driver: Browser): Promise<void> {
+  const event = 'appium:clock.currentTime';
+  await driver.sessionSubscribe({events: [event]});
+  try {
+    const [tick] = await once(driver, event, {signal: AbortSignal.timeout(5000)});
+    assert.ok(Number.isFinite(tick.time));
+  } finally {
+    await driver.sessionUnsubscribe({events: [event]});
+  }
+}
+
 export {
   APPIUM_ROOT,
   assertArrayIncludesDeep,
+  assertClockEvent,
   BASE_CAPS,
   FAKE_DRIVER_DIR,
   FAKE_PLUGIN_DIR,

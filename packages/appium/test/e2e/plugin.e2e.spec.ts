@@ -15,7 +15,14 @@ import {loadExtensions} from '../../lib/extension/index.js';
 import {INSTALL_TYPE_LOCAL} from '../../lib/extension/manifest/index.js';
 import {main as appiumServer} from '../../lib/main.js';
 import {resetSchema} from '../../lib/schema/index.js';
-import {FAKE_DRIVER_DIR, FAKE_PLUGIN_DIR, getTestPort, TEST_HOST, W3C_PREFIXED_CAPS} from '../helpers.js';
+import {
+  assertClockEvent,
+  FAKE_DRIVER_DIR,
+  FAKE_PLUGIN_DIR,
+  getTestPort,
+  TEST_HOST,
+  W3C_PREFIXED_CAPS,
+} from '../helpers.js';
 
 const FAKE_ARGS = {sillyWebServerPort: 1234, host: 'hey'};
 const FAKE_PLUGIN_ARGS = {fake: FAKE_ARGS};
@@ -415,6 +422,11 @@ describe('FakePlugin w/ FakeDriver via HTTP', function () {
         await (driver as any).send({method: 'appium:fake.getPluginThing', params: {}});
         await (driver as any).send({method: 'appium:fake.getPluginThing', params: {}});
         assert.strictEqual(retrievals, 2);
+      });
+
+      it('should receive a clock event from the plugin over BiDi', async function () {
+        // Leave the driver clock off so only FakePlugin can satisfy the subscription.
+        await assertClockEvent(driver);
       });
 
       it('should call underlying driver bidi method if next is called', async function () {

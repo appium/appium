@@ -19,7 +19,14 @@ import {loadExtensions} from '../../lib/extension/index.js';
 import {INSTALL_TYPE_LOCAL} from '../../lib/extension/manifest/index.js';
 import {removeAppiumPrefixes} from '../../lib/helpers/capability.js';
 import {main as appiumServer} from '../../lib/main.js';
-import {FAKE_DRIVER_DIR, getTestPort, TEST_FAKE_APP, TEST_HOST, W3C_PREFIXED_CAPS} from '../helpers.js';
+import {
+  assertClockEvent,
+  FAKE_DRIVER_DIR,
+  getTestPort,
+  TEST_FAKE_APP,
+  TEST_HOST,
+  W3C_PREFIXED_CAPS,
+} from '../helpers.js';
 
 let testServerBaseUrl: string;
 let port: number;
@@ -633,6 +640,13 @@ describe('FakeDriver via HTTP', function () {
         wait: 'complete',
       });
       assert.strictEqual(await driver.getUrl(), 'https://appium.io');
+    });
+
+    it('should receive a clock event from the driver over BiDi', async function () {
+      // Appium routes vendor events locally even when their declaration is missing.
+      assert.ok(FakeDriver.newBidiEvents?.['appium:clock']?.currentTime);
+      await driver.executeScript('fake: startClock', []);
+      await assertClockEvent(driver);
     });
 
     it('should allow custom bidi commands', async function () {

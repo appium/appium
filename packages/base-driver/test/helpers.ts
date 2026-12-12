@@ -66,13 +66,15 @@ function buildAppiumURL(address: string, port: string | number, session: string,
   return new URL(path, `${base}:${port}`).href;
 }
 
+/** In-memory socket that records the bytes written by the idempotency middleware. */
 export interface MockSocket {
   writable: boolean;
   destroyed: boolean;
   written: Buffer[];
-  write: (chunk: string | Uint8Array, encoding?: any, cb?: any) => boolean;
+  write: (chunk: string | Uint8Array, encoding?: BufferEncoding | (() => void), cb?: () => void) => boolean;
 }
 
+/** Mutable state behind `res`, including its socket, response body and completion signal. */
 export interface MockExpressResponse {
   res: Response;
   emitter: EventEmitter;
@@ -103,54 +105,13 @@ export function createMockReq(overrides: Partial<Request> = {}): Request {
   } as unknown as Request;
 }
 
-const MOCK_RES_STATE_KEYS = ['statusCode', 'writableFinished', 'destroyed', 'closed', 'socket'] as const;
-
-function createMockSocket(disconnected: boolean): MockSocket {
-  const written: Buffer[] = [];
-  return {
-    writable: !disconnected,
-    destroyed: disconnected,
-    written,
-    write(chunk: string | Uint8Array, encoding?: any, cb?: any): boolean {
-      let callback = cb;
-      let enc = encoding;
-      if (typeof enc === 'function') {
-        callback = enc;
-        enc = undefined;
-      }
-      written.push(typeof chunk === 'string' ? Buffer.from(chunk, enc) : Buffer.from(chunk));
-      callback?.();
-      return true;
-    },
-  };
-}
-
-function defineStateAccessors<T extends object, K extends keyof T>(target: object, state: T, keys: readonly K[]): void {
-  for (const key of keys) {
-    Object.defineProperty(target, key, {
-      configurable: true,
-      enumerable: true,
-      get() {
-        return state[key];
-      },
-      set(value: T[K]) {
-        state[key] = value;
-      },
-    });
-  }
-}
-
 /**
  * Create an in-memory Express-compatible {@link Response} stub backed by an {@link EventEmitter}
  * and optional mock socket. Shared across protocol middleware and route-handler unit tests.
  */
 export function createMockRes(opts?: {noSocket?: boolean; disconnected?: boolean}): MockExpressResponse {
   const emitter = new EventEmitter();
-  let resolveDone!: () => void;
-  const done = new Promise<void>((resolve) => {
-    resolveDone = resolve;
-  });
-
+  const {promise: done, resolve: resolveDone} = Promise.withResolvers<void>();
   const disconnected = Boolean(opts?.disconnected);
   const state: MockExpressResponse = {
     res: null as unknown as Response,
@@ -193,8 +154,7 @@ export function createMockRes(opts?: {noSocket?: boolean; disconnected?: boolean
       return res;
     },
     setHeader(key: string, value: string | string[]) {
-      state.headers[key.toLowerCase()] = value;
-      return res;
+      return res.set(key, value);
     },
     getHeaders() {
       return {...state.headers};
@@ -227,4 +187,35 @@ export function createMockRes(opts?: {noSocket?: boolean; disconnected?: boolean
 
   state.res = res as unknown as Response;
   return state;
+}
+
+const MOCK_RES_STATE_KEYS = ['statusCode', 'writableFinished', 'destroyed', 'closed', 'socket'] as const;
+
+function createMockSocket(disconnected: boolean): MockSocket {
+  const written: Buffer[] = [];
+  return {
+    writable: !disconnected,
+    destroyed: disconnected,
+    written,
+    write(chunk, encoding, cb) {
+      const enc = typeof encoding === 'string' ? encoding : undefined;
+      const callback = typeof encoding === 'function' ? encoding : cb;
+      written.push(typeof chunk === 'string' ? Buffer.from(chunk, enc) : Buffer.from(chunk));
+      callback?.();
+      return true;
+    },
+  };
+}
+
+function defineStateAccessors<T extends object, K extends keyof T>(target: object, state: T, keys: readonly K[]): void {
+  for (const key of keys) {
+    Object.defineProperty(target, key, {
+      configurable: true,
+      enumerable: true,
+      get: () => state[key],
+      set(value: T[K]) {
+        state[key] = value;
+      },
+    });
+  }
 }

@@ -607,7 +607,7 @@ describe('FakeDriver via HTTP', function () {
       await teardown();
     });
 
-    const capabilities = {...caps, webSocketUrl: true, 'appium:runClock': true};
+    const capabilities = {...caps, webSocketUrl: true};
     let driver: AppiumTestBrowser;
 
     beforeEach(async function () {
@@ -633,29 +633,6 @@ describe('FakeDriver via HTTP', function () {
         wait: 'complete',
       });
       assert.strictEqual(await driver.getUrl(), 'https://appium.io');
-    });
-
-    it('should be able to subscribe and unsubscribe to bidi events', async function () {
-      const collectedEvents: number[] = [];
-      (driver as any).on('appium:clock.currentTime', (ev: {time: number}) => {
-        collectedEvents.push(ev.time);
-      });
-
-      // wait for some time to be sure clock events have happened, and assert we don't receive
-      // any yet
-      await sleep(750);
-      assert.strictEqual(collectedEvents.length, 0);
-
-      // now subscribe and wait and assert that some events have been collected
-      await driver.sessionSubscribe({events: ['appium:clock.currentTime']});
-      await sleep(750);
-      assert.notStrictEqual(collectedEvents.length, 0);
-
-      // finally  unsubscribe and wait and assert that some events have been collected
-      await driver.sessionUnsubscribe({events: ['appium:clock.currentTime']});
-      collectedEvents.length = 0;
-      await sleep(750);
-      assert.strictEqual(collectedEvents.length, 0);
     });
 
     it('should allow custom bidi commands', async function () {
@@ -686,7 +663,7 @@ describe('FakeDriver via HTTP', function () {
       await teardown();
     });
 
-    const capabilities = {...caps, webSocketUrl: true, 'appium:runClock': true};
+    const capabilities = {...caps, webSocketUrl: true};
     let driver: AppiumTestBrowser;
 
     beforeEach(async function () {

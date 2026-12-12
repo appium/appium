@@ -3,6 +3,8 @@ import {DOMParser, MIME_TYPE} from '@xmldom/xmldom';
 import {errors} from 'appium/driver.js';
 import {select as xpathQuery} from 'xpath';
 
+import {normalizeXmlLineEndings} from './source.js';
+
 // the message the xpath library uses for any syntax error, without saying what is wrong
 const GENERIC_XPATH_PARSE_ERROR = 'XPath parse error';
 
@@ -12,7 +14,10 @@ const GENERIC_XPATH_PARSE_ERROR = 'XPath parse error';
  * @param xmlStr XML source.
  */
 export function runQuery(query: string, xmlStr: string): Element[] {
-  const dom = new DOMParser().parseFromString(xmlStr, MIME_TYPE.XML_TEXT);
+  const dom = new DOMParser({normalizeLineEndings: normalizeXmlLineEndings}).parseFromString(
+    xmlStr,
+    MIME_TYPE.XML_TEXT,
+  );
   let nodes: ReturnType<typeof xpathQuery>;
   try {
     // @ts-expect-error Missing Node properties are not needed.

@@ -47,6 +47,68 @@ describe('source functions', function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_IOS_SIBLINGS), 'ios');
       assert.equal(xml, await readFixture(FIXTURES.XML_IOS_SIBLINGS_TRANSFORMED));
     });
+    it('should keep attribute values that contain character references or edge spaces', async function () {
+      const source = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<hierarchy index="0" rotation="0">',
+        '  <android.widget.TextView index="0" text="Line 1&#10;Line 2&#9;end&#13;" />',
+        '  <android.widget.TextView index="1" text=" padded " content-desc="&#x2713; done" />',
+        '  <android.widget.TextView index="2" text="&amp;#10; &amp;lt; &lt;b&gt; &quot;q&quot; &apos;s&apos;" />',
+        '</hierarchy>',
+      ].join('\n');
+      const {xml} = await transformSourceXml(source, 'android');
+      assert.equal(
+        xml,
+        [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<UI>',
+          '  <Text text="Line 1&#10;Line 2&#9;end&#13;"></Text>',
+          '  <Text text=" padded " axId="\u2713 done"></Text>',
+          '  <Text text="&amp;#10; &amp;lt; &lt;b&gt; &quot;q&quot; &apos;s&apos;"></Text>',
+          '</UI>',
+        ].join('\n'),
+      );
+    });
+    it('should turn literal tabs and line breaks in attribute values into spaces', async function () {
+      const source = [
+        '<hierarchy index="0" rotation="0">',
+        '  <android.widget.TextView index="0" text="A\tB&#9;C" />',
+        '  <android.widget.TextView index="1" text="L1\nL2&#10;L3\r\nL4&#13;" />',
+        '</hierarchy>',
+      ].join('\n');
+      const {xml} = await transformSourceXml(source, 'android');
+      assert.equal(
+        xml,
+        [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<UI>',
+          '  <Text text="A B&#9;C"></Text>',
+          '  <Text text="L1 L2&#10;L3 L4&#13;"></Text>',
+          '</UI>',
+        ].join('\n'),
+      );
+    });
+    it('should keep U+0085, U+2028 and U+2029 in attribute values', async function () {
+      // XML 1.0 has no line-ending rule for these characters, so they are not attribute whitespace.
+      // the second node also has a literal tab, so the source goes through the normalization pass
+      const source = [
+        '<hierarchy index="0" rotation="0">',
+        '  <android.widget.TextView index="0" text="A\u0085B&#x85;C" />',
+        '  <android.widget.TextView index="1" text="A\u2028B\u2029C\tD" />',
+        '</hierarchy>',
+      ].join('\n');
+      const {xml} = await transformSourceXml(source, 'android');
+      assert.equal(
+        xml,
+        [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<UI>',
+          '  <Text text="A&#133;B&#133;C"></Text>',
+          '  <Text text="A&#8232;B&#8233;C D"></Text>',
+          '</UI>',
+        ].join('\n'),
+      );
+    });
   });
   describe('transformChildNodes', function () {
     it('should loop through child nodes and transform them based on platform', function () {

@@ -328,9 +328,42 @@ function configureHttp({
     });
   }
 
+  installGracefulClose(appiumServer, gracefulShutdownTimeout);
+
+  appiumServer.once('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRNOTAVAIL') {
+      log.error('Could not start REST http interface listener. ' + 'Requested address is not available.');
+    } else {
+      log.error(
+        'Could not start REST http interface listener. The requested ' +
+          'port may already be in use. Please make sure there is no ' +
+          'other instance of this server running already.',
+      );
+    }
+    reject(err);
+  });
+
+  appiumServer.on('connection', (socket) => socket.setTimeout(keepAliveTimeout));
+
+  return appiumServer;
+}
+
+/**
+ * Replaces `close()` of the server with one that resolves once the server has emitted `close`.
+ * With a positive `gracefulShutdownTimeout`, it waits that long for the active connections and then
+ * exits the process. Without one, it destroys the open connections instead of waiting for them.
+ *
+ * @param appiumServer - The server whose `close()` is replaced
+ * @param gracefulShutdownTimeout - How long to wait for the active connections, in milliseconds
+ */
+function installGracefulClose(appiumServer: AppiumServer, gracefulShutdownTimeout?: number): void {
   // the sockets the server accepted and that are still open, the upgraded WebSocket ones included,
   // which http.Server.closeAllConnections() leaves open
   const openSockets = new Set<Socket>();
+  appiumServer.on('connection', (socket) => {
+    openSockets.add(socket);
+    socket.once('close', () => openSockets.delete(socket));
+  });
 
   // http.Server.close() only stops new connections, but we need to wait until
   // all connections are closed and the `close` event is emitted
@@ -339,9 +372,7 @@ function configureHttp({
     await new Promise<void>((_resolve, _reject) => {
       log.info('Closing Appium HTTP server');
       const timer = new timing.Timer().start();
-      // Without a shutdown timeout the server does not wait for its active connections: it closes
-      // them below. It used to exit the process instead, which also ended whatever else ran in it,
-      // such as the test runner of a test that closes a server while a request is in progress.
+      // Without a shutdown timeout, open connections are destroyed below instead of waited for.
       const onTimeout =
         (gracefulShutdownTimeout ?? 0) > 0
           ? setTimeout(() => {
@@ -361,11 +392,11 @@ function configureHttp({
         clearTimeout(onTimeout);
         _resolve();
       };
-      httpServer.once('close', onClose);
+      appiumServer.once('close', onClose);
       originalClose((err?: Error | null) => {
         if (err) {
           clearTimeout(onTimeout);
-          httpServer.removeListener('close', onClose);
+          appiumServer.removeListener('close', onClose);
           _reject(err);
         }
       });
@@ -375,27 +406,6 @@ function configureHttp({
         }
       }
     });
-
-  appiumServer.once('error', (err: NodeJS.ErrnoException) => {
-    if (err.code === 'EADDRNOTAVAIL') {
-      log.error('Could not start REST http interface listener. ' + 'Requested address is not available.');
-    } else {
-      log.error(
-        'Could not start REST http interface listener. The requested ' +
-          'port may already be in use. Please make sure there is no ' +
-          'other instance of this server running already.',
-      );
-    }
-    reject(err);
-  });
-
-  appiumServer.on('connection', (socket) => {
-    socket.setTimeout(keepAliveTimeout);
-    openSockets.add(socket);
-    socket.once('close', () => openSockets.delete(socket));
-  });
-
-  return appiumServer;
 }
 
 async function startServer({

@@ -1,12 +1,14 @@
 import {util} from '@appium/support';
-import type {AppiumConfig, NormalizedAppiumConfig} from '@appium/types';
+import type {AppiumConfig, ExtensionType, NormalizedAppiumConfig} from '@appium/types';
 import type {IOutputError} from '@sidvind/better-ajv-errors';
 import {lilconfig, type LilconfigResult, type LoaderSync} from 'lilconfig';
 import * as yaml from 'yaml';
 
+import {DRIVER_TYPE, PLUGIN_TYPE} from '../constants.js';
 import type {ErrorObject, SchemaObject} from '../schema/ajv.js';
+import {SERVER_PROP_NAME} from '../schema/arg-spec.js';
 import {formatErrors} from '../schema/format-errors.js';
-import {getSchema, validate} from '../schema/schema.js';
+import {getArgSpec, getSchema, validate} from '../schema/schema.js';
 import {camelCase, getPath, mapKeys, mapValues} from '../utils/index.js';
 
 /**
@@ -115,11 +117,29 @@ export function normalizeConfig(config: AppiumConfig): NormalizedAppiumConfig {
 
     return mapValues(mappedObj, (value, property) => {
       const nextSection = section ? `${section}.${property}` : property;
+      if (section === SERVER_PROP_NAME && (property === DRIVER_TYPE || property === PLUGIN_TYPE)) {
+        return normalizeExtensionArgs(property, value);
+      }
       return isSchemaTypeObject((schema as any).properties?.[property]) ? normalize(rootConfig, nextSection) : value;
     });
   };
 
   return normalize(config) as NormalizedAppiumConfig;
+}
+
+/**
+ * Renames the args of each extension in `server.driver` or `server.plugin` to their CLI `dest`,
+ * so that a driver or plugin receives the same key from a config file as from the command line.
+ */
+function normalizeExtensionArgs(extType: ExtensionType, extensions: unknown): unknown {
+  if (!util.isPlainObject(extensions)) {
+    return extensions;
+  }
+  return mapValues(extensions as Record<string, unknown>, (extArgs, extName) =>
+    util.isPlainObject(extArgs)
+      ? mapKeys(extArgs as Record<string, unknown>, (_v, name) => getArgSpec(name, extType, extName)?.rawDest ?? name)
+      : extArgs,
+  );
 }
 
 /**

@@ -86,7 +86,7 @@ export function memoize<Fn extends (...args: any[]) => any>(
       // Cache the original promise (it may carry extra members) and evict it if it rejects.
       // The derived promise only swallows the rejection for the eviction, callers still see it.
       // oxlint-disable-next-line promise/prefer-await-to-then -- the cache entry must stay the original promise
-      (result as Promise<unknown>).catch(() => {
+      Promise.resolve(result).catch(() => {
         if (memoizedFn.cache.get(key) === result) {
           memoizedFn.cache.delete(key);
         }

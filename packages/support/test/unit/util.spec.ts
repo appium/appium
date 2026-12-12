@@ -590,6 +590,24 @@ describe('util', function () {
       assert.strictEqual(await fn(), 1);
     });
 
+    it('should support thenables without catch()', async function () {
+      let callCount = 0;
+      const fn = util.memoize(() => {
+        callCount += 1;
+        return {
+          // oxlint-disable-next-line unicorn/no-thenable -- a thenable is exactly what is tested
+          then: (resolve: (v: number) => void, reject: (e: Error) => void) =>
+            callCount === 1 ? reject(new Error('boom')) : resolve(7),
+        };
+      });
+      const first = fn();
+      await assert.rejects(Promise.resolve(first), /boom/);
+      assert.strictEqual(fn.cache.size, 0);
+      assert.strictEqual(await fn(), 7);
+      assert.strictEqual(await fn(), 7);
+      assert.strictEqual(callCount, 2);
+    });
+
     it('should return the original rejected promise and still evict it', async function () {
       const rejected = Object.assign(Promise.reject(new Error('boom')), {cancel: () => 'cancelled'});
       const fn = util.memoize(() => rejected);

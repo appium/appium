@@ -582,6 +582,23 @@ describe('util', function () {
       assert.strictEqual(callCount, 1);
     });
 
+    it('should return the original promise, including its extra members', async function () {
+      const original = Object.assign(Promise.resolve(1), {cancel: () => 'cancelled'});
+      const fn = util.memoize(() => original);
+      assert.strictEqual(fn(), original);
+      assert.strictEqual(fn().cancel(), 'cancelled');
+      assert.strictEqual(await fn(), 1);
+    });
+
+    it('should return the original rejected promise and still evict it', async function () {
+      const rejected = Object.assign(Promise.reject(new Error('boom')), {cancel: () => 'cancelled'});
+      const fn = util.memoize(() => rejected);
+      const first = fn();
+      assert.strictEqual(first, rejected);
+      await assert.rejects(first, /boom/);
+      assert.strictEqual(fn.cache.size, 0);
+    });
+
     it('should not cache rejected promises', async function () {
       let callCount = 0;
       const fn = util.memoize(async (value: number) => {

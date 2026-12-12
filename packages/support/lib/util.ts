@@ -81,21 +81,16 @@ export function memoize<Fn extends (...args: any[]) => any>(
     if (memoizedFn.cache.has(key)) {
       return memoizedFn.cache.get(key) as ReturnType<Fn>;
     }
-    let result = fn.apply(this, args);
+    const result = fn.apply(this, args);
     if (typeof result?.then === 'function') {
-      const pending = result as Promise<unknown>;
-      let guarded: Promise<unknown> | undefined;
-      guarded = (async () => {
-        try {
-          return await pending;
-        } catch (err) {
-          if (memoizedFn.cache.get(key) === guarded) {
-            memoizedFn.cache.delete(key);
-          }
-          throw err;
+      // Cache the original promise (it may carry extra members) and evict it if it rejects.
+      // The derived promise only swallows the rejection for the eviction, callers still see it.
+      // oxlint-disable-next-line promise/prefer-await-to-then -- the cache entry must stay the original promise
+      (result as Promise<unknown>).catch(() => {
+        if (memoizedFn.cache.get(key) === result) {
+          memoizedFn.cache.delete(key);
         }
-      })();
-      result = guarded as ReturnType<Fn>;
+      });
     }
     memoizedFn.cache.set(key, result);
     return result;

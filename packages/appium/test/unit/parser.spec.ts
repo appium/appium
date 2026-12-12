@@ -6,7 +6,7 @@ import {describe, it, beforeEach, before, after} from 'node:test';
 
 import fakeDriverSchema from '@appium/fake-driver/build/lib/fake-driver-schema.js';
 
-import {readConfigFile} from '../../lib/bootstrap/config-file.js';
+import {normalizeConfig, readConfigFile} from '../../lib/bootstrap/config-file.js';
 import {ArgParser, getParser} from '../../lib/cli/parser.js';
 import {DRIVER_TYPE, PLUGIN_TYPE, SETUP_SUBCOMMAND} from '../../lib/constants.js';
 import {INSTALL_TYPES} from '../../lib/extension/manifest/index.js';
@@ -251,6 +251,20 @@ describe('parser', function () {
         ]);
 
         assert.deepStrictEqual(args.driver.fake, (config as any)?.driver?.fake);
+      });
+
+      it('should name driver args from a config file the same way as from the CLI', function () {
+        const config = normalizeConfig({
+          server: {driver: {fake: {'silly-web-server-port': 1234, sillyWebServerHost: 'hey'}}},
+        } as Parameters<typeof normalizeConfig>[0]);
+        const args = p.parseArgs([
+          '--driver-fake-silly-web-server-port',
+          '1234',
+          '--driver-fake-silly-web-server-host',
+          'hey',
+        ]);
+
+        assert.deepStrictEqual((config as any).server.driver.fake, args.driver.fake);
       });
 
       it('should not yet apply defaults', function () {

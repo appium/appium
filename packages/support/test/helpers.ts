@@ -28,22 +28,18 @@ class MockReadWriteStream extends EventEmitter {
  */
 function setEnv(values: Record<string, string | undefined>): () => void {
   const previous = Object.keys(values).map((name) => [name, process.env[name]] as const);
-  for (const [name, value] of Object.entries(values)) {
+  applyEnv(Object.entries(values));
+  return () => applyEnv(previous);
+}
+
+function applyEnv(entries: Iterable<readonly [string, string | undefined]>): void {
+  for (const [name, value] of entries) {
     if (value === undefined) {
       delete process.env[name];
     } else {
       process.env[name] = value;
     }
   }
-  return () => {
-    for (const [name, value] of previous.toReversed()) {
-      if (value === undefined) {
-        delete process.env[name];
-      } else {
-        process.env[name] = value;
-      }
-    }
-  };
 }
 
 /**

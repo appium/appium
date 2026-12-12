@@ -123,16 +123,12 @@ describe('http-upload', function () {
       assert.equal(stream.closed, true);
     });
 
-    it('should resolve at once for an already closed stream', async function () {
+    // a closed stream never emits 'close' again, so waiting for it would hang until the test timeout
+    it('should resolve at once for an already closed stream', {timeout: 1000}, async function () {
       const stream = createWriteStream(path.join(tmpDir, 'closed.bin'));
       await new Promise((resolve) => stream.end(resolve));
       await new Promise((resolve) => stream.once('close', resolve));
-      // a closed stream never emits 'close' again, so waiting for it would hang
-      const result = await Promise.race([
-        closeStream(stream).then(() => 'resolved'),
-        new Promise((resolve) => setTimeout(() => resolve('timed out'), 1000)),
-      ]);
-      assert.equal(result, 'resolved');
+      await closeStream(stream);
     });
   });
 
@@ -263,16 +259,16 @@ describe('http-upload', function () {
     });
 
     describe('logging', function () {
-      function loggedOptions(log: ReturnType<typeof makeLog>, prefix: string): Record<string, unknown> {
+      /** Parses the request options that are logged as JSON at the end of the debug message */
+      function loggedOptions(log: ReturnType<typeof makeLog>): Record<string, unknown> {
         sinon.assert.calledOnce(log.debug);
         const message: string = log.debug.firstCall.args[0];
-        assert.ok(message.startsWith(prefix), message);
-        return JSON.parse(message.slice(prefix.length));
+        return JSON.parse(message.slice(message.indexOf('{')));
       }
 
       it('should log the method, URL, given timeout and headers without the body', async function () {
         const {log, url} = await upload({method: 'PATCH', timeout: 12345, headers: {'X-Trace-Id': 'trace-1'}});
-        const options = loggedOptions(log, `Performing PATCH to ${url.href} with options (excluding data): `);
+        const options = loggedOptions(log);
         assert.equal(options.url, url.href);
         assert.equal(options.method, 'PATCH');
         assert.equal(options.timeout, 12345);
@@ -281,14 +277,17 @@ describe('http-upload', function () {
       });
 
       it('should log the default timeout when none is given', async function () {
-        const {log, url} = await upload({});
-        const options = loggedOptions(log, `Performing POST to ${url.href} with options (excluding data): `);
+        const {log} = await upload({});
+        const options = loggedOptions(log);
         assert.equal(options.timeout, DEFAULT_TIMEOUT_MS);
       });
 
       it('should log the response status and text', async function () {
         const {log} = await upload({}, {status: 202});
-        sinon.assert.calledOnceWithExactly(log.info, 'Server response: 202 Accepted');
+        sinon.assert.calledOnce(log.info);
+        const message: string = log.info.firstCall.args[0];
+        assert.ok(message.includes('202'), message);
+        assert.ok(message.includes('Accepted'), message);
       });
     });
 

@@ -303,9 +303,7 @@ export class NPM {
     }
 
     // The package.json of the Appium home is modified from here on, so no one else may touch it
-    const lockFile = this._getInstallLockfilePath(cwd);
-    await fs.mkdirp(path.dirname(lockFile));
-    const res = await util.getLockFileGuard<NpmExecResult>(lockFile)(async () => {
+    const res = await this._withInstallLock(cwd, async () => {
       const dummyPkgPath = path.join(cwd, 'package.json');
       let dummyPkgJson: Record<string, unknown>;
       try {
@@ -354,10 +352,7 @@ export class NPM {
    */
   async uninstallPackage(cwd: string, pkg: string): Promise<void> {
     // Match installPackage: audit requests are unrelated to removing an extension.
-    await this.exec('uninstall', [pkg, '--no-audit'], {
-      cwd,
-      lockFile: this._getInstallLockfilePath(cwd),
-    });
+    await this._withInstallLock(cwd, async () => await this.exec('uninstall', [pkg, '--no-audit'], {cwd}));
   }
 
   /**
@@ -376,9 +371,11 @@ export class NPM {
     return (result.json ?? {}) as StringRecord;
   }
 
-  /** Returns path to "install" lockfile */
-  private _getInstallLockfilePath(cwd: string): string {
-    return path.join(cwd, INSTALL_LOCKFILE_RELATIVE_PATH);
+  /** Runs the behavior under the "install" lock, which guards everything that modifies the project */
+  private async _withInstallLock<T>(cwd: string, behavior: () => Promise<T>): Promise<T> {
+    const lockFile = path.join(cwd, INSTALL_LOCKFILE_RELATIVE_PATH);
+    await fs.mkdirp(path.dirname(lockFile));
+    return await util.getLockFileGuard<T>(lockFile)(behavior);
   }
 
   /**

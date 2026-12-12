@@ -312,10 +312,15 @@ describe('utils/npm', function () {
   });
 
   describe('uninstallPackage()', function () {
-    it('should disable audit while retaining the install lock', async function (t) {
+    it('should disable audit while holding the install lock', async function (t) {
+      const {cwd} = await createInstalledPackage(t);
+      const lockFile = path.join(cwd, INSTALL_LOCKFILE_RELATIVE_PATH);
       const npm = new NPM();
-      const cwd = path.resolve('appium-home');
-      const exec = t.mock.method(npm, 'exec', async () => ({stdout: '', stderr: '', code: 0}));
+      let lockedDuringUninstall: boolean | undefined;
+      const exec = t.mock.method(npm, 'exec', async () => {
+        lockedDuringUninstall = await fs.exists(lockFile);
+        return {stdout: '', stderr: '', code: 0};
+      });
 
       await npm.uninstallPackage(cwd, '@appium/fake-driver');
 
@@ -325,7 +330,8 @@ describe('utils/npm', function () {
       assert.deepStrictEqual(args, ['@appium/fake-driver', '--no-audit']);
       assert.ok(options);
       assert.strictEqual(options.cwd, cwd);
-      assert.ok(options.lockFile);
+      assert.strictEqual(lockedDuringUninstall, true);
+      assert.strictEqual(await fs.exists(lockFile), false);
     });
   });
 

@@ -9,6 +9,7 @@ import axios from 'axios';
 import type {Application, Request, Response} from 'express';
 import {createSandbox} from 'sinon';
 import {exec} from 'teen_process';
+import {WebSocketServer} from 'ws';
 
 import {server} from '../../../lib/server.js';
 
@@ -31,6 +32,7 @@ describe('server', function () {
   let hwServer: Awaited<ReturnType<typeof server>>;
   let port: number;
   let sandbox: sinon.SinonSandbox;
+  let onPauseEntered: (() => void) | undefined;
 
   before(async function () {
     port = await getTestPort();
@@ -47,6 +49,7 @@ describe('server', function () {
         throw new Error('hahaha');
       });
       app.get('/pause', async (_req: Request, res: Response) => {
+        onPauseEntered?.();
         res.header('content-type', 'text/html');
         await sleep(1000);
         res.status(200).send('We have waited!');
@@ -88,23 +91,39 @@ describe('server', function () {
     );
   });
   it('should not wait for the server close connections before finishing closing', async function () {
-    const bodyPromise = (async () => {
-      try {
-        return await axios.get(`http://${TEST_HOST}:${port}/pause`);
-      } catch {
-        // ignore
-      }
-    })();
+    // closing the server used to exit the process here, which ended the run of this file with no
+    // failure and skipped the tests after this one
+    const exit = sandbox.stub(process, 'exit');
+    const pauseEntered = new Promise<void>((resolve) => {
+      onPauseEntered = resolve;
+    });
+    const settled = axios.get(`http://${TEST_HOST}:${port}/pause`).then(
+      (response) => ({response, error: undefined}),
+      (error: unknown) => ({response: undefined, error}),
+    );
 
-    // relinquish control so that we don't close before the request is received
-    await sleep(100);
+    // close only once the server handles the request, and fail at once if the request ends first,
+    // as it does with an error status for a wrong route
+    const first = await Promise.race([
+      pauseEntered.then(() => 'request in progress'),
+      settled.then(() => 'request ended'),
+    ]);
+    assert.strictEqual(first, 'request in progress');
 
     const before = Date.now();
     await hwServer.close();
-    // expect slightly less than the request waited, since we paused above
+    // the route waits for 1000 ms, and closing must not wait for it
     assert.ok(Date.now() - before <= 800);
 
-    await bodyPromise;
+    // the server closed the connection without an HTTP response
+    const {response, error} = await settled;
+    assert.strictEqual(response, undefined);
+    if (!axios.isAxiosError(error)) {
+      assert.fail(`expected a transport error, got ${String(error)}`);
+    }
+    assert.strictEqual(error.response, undefined);
+    assert.ok(error.code);
+    assert.ok(exit.notCalled);
   });
   it('should error if we try to start on a bad hostname', {timeout: 60000}, async function () {
     await assert.rejects(
@@ -244,5 +263,43 @@ describe('server plugins', function () {
       }),
       /ugh/,
     );
+  });
+});
+
+describe('server close', function () {
+  let sandbox: sinon.SinonSandbox;
+
+  beforeEach(function () {
+    sandbox = createSandbox();
+  });
+
+  afterEach(function () {
+    sandbox.restore();
+  });
+
+  it('should close an upgraded WebSocket connection instead of waiting for it', async function () {
+    // closing the server used to exit the process when no shutdown timeout was given
+    const exit = sandbox.stub(process, 'exit');
+    const port = await getTestPort();
+    const wsServer = await server({routeConfiguringFunction() {}, port});
+    const wss = new WebSocketServer({noServer: true});
+    try {
+      await wsServer.addWebSocketHandler('/ws', wss);
+      const client = new WebSocket(`ws://${TEST_HOST}:${port}/ws`);
+      const clientClosed = new Promise<void>((resolve) => {
+        client.addEventListener('close', () => resolve(), {once: true});
+      });
+      await new Promise<void>((resolve, reject) => {
+        client.addEventListener('open', () => resolve(), {once: true});
+        client.addEventListener('error', () => reject(new Error('WebSocket connection failed')), {once: true});
+      });
+
+      await wsServer.close();
+
+      await clientClosed;
+      assert.ok(exit.notCalled);
+    } finally {
+      wss.close();
+    }
   });
 });

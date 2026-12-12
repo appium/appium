@@ -1,6 +1,7 @@
 import http from 'node:http';
 import type {Server as HttpServer} from 'node:http';
 import https from 'node:https';
+import type {Socket} from 'node:net';
 
 import {DEFAULT_BASE_PATH, METHOD_MAP} from '@appium/base-driver';
 import type {RouteConfiguringFunction} from '@appium/base-driver';
@@ -327,6 +328,10 @@ function configureHttp({
     });
   }
 
+  // the sockets the server accepted and that are still open, the upgraded WebSocket ones included,
+  // which http.Server.closeAllConnections() leaves open
+  const openSockets = new Set<Socket>();
+
   // http.Server.close() only stops new connections, but we need to wait until
   // all connections are closed and the `close` event is emitted
   const originalClose = appiumServer.close.bind(appiumServer) as (callback?: (err?: Error | null) => void) => void;
@@ -334,16 +339,20 @@ function configureHttp({
     await new Promise<void>((_resolve, _reject) => {
       log.info('Closing Appium HTTP server');
       const timer = new timing.Timer().start();
-      const onTimeout = setTimeout(() => {
-        if ((gracefulShutdownTimeout ?? 0) > 0) {
-          log.info(
-            `Not all active connections have been closed within ${gracefulShutdownTimeout}ms. ` +
-              `This timeout might be customized by the --shutdown-timeout command line ` +
-              `argument. Closing the server anyway.`,
-          );
-        }
-        process.exit(process.exitCode ?? 0);
-      }, gracefulShutdownTimeout ?? 0);
+      // Without a shutdown timeout the server does not wait for its active connections: it closes
+      // them below. It used to exit the process instead, which also ended whatever else ran in it,
+      // such as the test runner of a test that closes a server while a request is in progress.
+      const onTimeout =
+        (gracefulShutdownTimeout ?? 0) > 0
+          ? setTimeout(() => {
+              log.info(
+                `Not all active connections have been closed within ${gracefulShutdownTimeout}ms. ` +
+                  `This timeout might be customized by the --shutdown-timeout command line ` +
+                  `argument. Closing the server anyway.`,
+              );
+              process.exit(process.exitCode ?? 0);
+            }, gracefulShutdownTimeout)
+          : undefined;
       const onClose = () => {
         log.info(
           `Appium HTTP server has been successfully closed after ` +
@@ -360,6 +369,11 @@ function configureHttp({
           _reject(err);
         }
       });
+      if (onTimeout === undefined) {
+        for (const socket of openSockets) {
+          socket.destroy();
+        }
+      }
     });
 
   appiumServer.once('error', (err: NodeJS.ErrnoException) => {
@@ -375,7 +389,11 @@ function configureHttp({
     reject(err);
   });
 
-  appiumServer.on('connection', (socket) => socket.setTimeout(keepAliveTimeout));
+  appiumServer.on('connection', (socket) => {
+    socket.setTimeout(keepAliveTimeout);
+    openSockets.add(socket);
+    socket.once('close', () => openSockets.delete(socket));
+  });
 
   return appiumServer;
 }

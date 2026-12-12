@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {X509Certificate} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import https from 'node:https';
 import {after, afterEach, before, beforeEach, describe, it} from 'node:test';
 
@@ -170,6 +172,10 @@ describe('tls server', function () {
 
   after(async function () {
     await hwServer?.close();
+  });
+
+  it('should remember the fingerprint of the certificate it loaded', {skip}, async function () {
+    assert.equal(hwServer.tlsCertificateFingerprint, new X509Certificate(await readFile(certPath)).fingerprint256);
   });
 
   it('should start up with our middleware', {skip}, async function () {

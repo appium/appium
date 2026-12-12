@@ -19,6 +19,8 @@ POST /session/:sessionId/appium/execute_driver
 
 Executes a driver script in a child process.
 
+When the server uses TLS (`--ssl-cert-path` and `--ssl-key-path`) on a loopback or wildcard address, the child process does not check the certificate chain or hostname, but only accepts the exact certificate the server loaded at startup. In this case the script driver does not connect to WebDriver BiDi. On any other `--address` the child verifies the certificate, so the certificate must be trusted by Node.js (for example through `NODE_EXTRA_CA_CERTS`) and match that address.
+
 #### Parameters
 
 |Name|Description|Type|Default|

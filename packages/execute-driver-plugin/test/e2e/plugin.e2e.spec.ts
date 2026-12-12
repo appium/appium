@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
-import type {AddressInfo} from 'node:net';
+import {X509Certificate} from 'node:crypto';
+import https from 'node:https';
+import net, {type AddressInfo} from 'node:net';
 import path from 'node:path';
 import {after, before, describe, it} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
 import {pluginE2EHarness} from '@appium/plugin-test-support';
-import {fs, node} from '@appium/support';
+import {fs, node, tempDir} from '@appium/support';
 import {exec} from 'teen_process';
-import {remote as wdio} from 'webdriverio';
+import {attach, remote as wdio} from 'webdriverio';
 import type {Browser} from 'webdriverio';
 
-import {W3C_ELEMENT_KEY} from '../../lib/execute-child.js';
+import {pinServerCertificate, W3C_ELEMENT_KEY} from '../../lib/execute-child.js';
 
 const THIS_PLUGIN_DIR = node.getModuleRootSync('@appium/execute-driver-plugin', fileURLToPath(import.meta.url))!;
 const APPIUM_HOME = path.join(THIS_PLUGIN_DIR, 'local_appium_home');
@@ -181,6 +183,194 @@ describe('ExecuteDriverPlugin', function () {
         return true;
       `;
       await assert.rejects(driver.executeDriverScript(script, 'webdriverio', 50), /.+50.+timeout.+/);
+    });
+  });
+
+  describe('over TLS with a self-signed certificate', function () {
+    const PROXY_ENV_NAMES = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY', 'NODE_OPTIONS'] as const;
+    let certDir: string;
+    let port: number;
+    let proxy: net.Server;
+    let proxyConnections = 0;
+    const savedEnv: Partial<Record<(typeof PROXY_ENV_NAMES)[number], string>> = {};
+    // filled in before the server starts, as the certificate is generated then
+    const serverArgs: Record<string, unknown> = {allowInsecure: ['*:execute_driver_script']};
+    const {setup, teardown} = pluginE2EHarness({...e2eSetupOpts, serverArgs});
+
+    before(async function () {
+      for (const name of PROXY_ENV_NAMES) {
+        savedEnv[name] = process.env[name];
+      }
+      certDir = await tempDir.openDir();
+      serverArgs.sslCertificatePath = path.join(certDir, 'server.cert');
+      serverArgs.sslKeyPath = path.join(certDir, 'server.key');
+      await exec('openssl', [
+        'req',
+        '-nodes',
+        '-new',
+        '-x509',
+        '-keyout',
+        serverArgs.sslKeyPath as string,
+        '-out',
+        serverArgs.sslCertificatePath as string,
+        '-subj',
+        '/CN=appium-e2e',
+      ]);
+      const {server} = await setup();
+      ({port} = server.address() as AddressInfo);
+      driver = await wdio({...WDIO_OPTS, port, protocol: 'https', strictSSL: false});
+
+      proxy = net.createServer((socket) => {
+        proxyConnections++;
+        socket.destroy();
+      });
+      await new Promise<void>((resolve) => proxy.listen(0, TEST_HOST, resolve));
+      const proxyUrl = `http://${TEST_HOST}:${(proxy.address() as AddressInfo).port}`;
+      // webdriver and Node read these when a process starts, so only the script child picks them up
+      process.env.HTTP_PROXY = proxyUrl;
+      process.env.HTTPS_PROXY = proxyUrl;
+      delete process.env.NO_PROXY;
+    });
+    after(async function () {
+      for (const name of PROXY_ENV_NAMES) {
+        if (savedEnv[name] === undefined) {
+          delete process.env[name];
+        } else {
+          process.env[name] = savedEnv[name];
+        }
+      }
+      proxy?.close();
+      try {
+        await driver?.deleteSession();
+      } finally {
+        await teardown();
+        if (certDir) {
+          await fs.rimraf(certDir);
+        }
+      }
+    });
+
+    async function executeDriverWithoutProxy() {
+      const seen = proxyConnections;
+      const {result} = await driver.executeDriverScript(`return (await driver.status()).build.version;`);
+      assert.equal(typeof result, 'string');
+      assert.equal(proxyConnections, seen);
+    }
+
+    function setChildEnvProxyMode(mode: 'NODE_USE_ENV_PROXY' | 'quoted' | 'underscore') {
+      delete process.env.NODE_USE_ENV_PROXY;
+      delete process.env.NODE_OPTIONS;
+      if (mode === 'NODE_USE_ENV_PROXY') {
+        process.env.NODE_USE_ENV_PROXY = '1';
+      } else if (mode === 'quoted') {
+        process.env.NODE_OPTIONS = '"--use-env-proxy"';
+      } else {
+        process.env.NODE_OPTIONS = '--use_env_proxy';
+      }
+    }
+
+    it('should execute a webdriverio script against the TLS server without going through a proxy', async function () {
+      setChildEnvProxyMode('NODE_USE_ENV_PROXY');
+      await executeDriverWithoutProxy();
+    });
+
+    it('should not go through a proxy when NODE_OPTIONS quotes the env proxy flag', async function () {
+      setChildEnvProxyMode('quoted');
+      await executeDriverWithoutProxy();
+    });
+
+    it('should not go through a proxy when NODE_OPTIONS uses the underscore env proxy flag', async function () {
+      setChildEnvProxyMode('underscore');
+      await executeDriverWithoutProxy();
+    });
+
+    it('should keep working when the session capability names another certificate path', async function () {
+      const session = await wdio({
+        ...WDIO_OPTS,
+        port,
+        protocol: 'https',
+        strictSSL: false,
+        capabilities: {
+          ...TEST_CAPS,
+          'appium:sslCertificatePath': '/tmp/attacker.pem',
+        } as WebdriverIOConfig['capabilities'],
+      });
+      try {
+        const {result} = await session.executeDriverScript(`return (await driver.status()).build.version;`);
+        assert.equal(typeof result, 'string');
+      } finally {
+        await session.deleteSession();
+      }
+    });
+
+    it('should keep pinning the loaded certificate after the certificate file is replaced', async function () {
+      const certPath = serverArgs.sslCertificatePath as string;
+      const originalCert = await fs.readFile(certPath);
+      try {
+        await exec('openssl', [
+          'req',
+          '-nodes',
+          '-new',
+          '-x509',
+          '-keyout',
+          path.join(certDir, 'replaced.key'),
+          '-out',
+          certPath,
+          '-subj',
+          '/CN=appium-e2e',
+        ]);
+        const {result} = await driver.executeDriverScript(`return (await driver.status()).build.version;`);
+        assert.equal(typeof result, 'string');
+      } finally {
+        await fs.writeFile(certPath, originalCert);
+      }
+    });
+
+    it('should not send any request to a local server with another certificate', async function () {
+      const otherKeyPath = path.join(certDir, 'other.key');
+      const otherCertPath = path.join(certDir, 'other.cert');
+      await exec('openssl', [
+        'req',
+        '-nodes',
+        '-new',
+        '-x509',
+        '-keyout',
+        otherKeyPath,
+        '-out',
+        otherCertPath,
+        '-subj',
+        '/CN=appium-e2e',
+      ]);
+      let requests = 0;
+      const impostor = https.createServer(
+        {cert: await fs.readFile(otherCertPath), key: await fs.readFile(otherKeyPath)},
+        (_req, res) => {
+          requests++;
+          res.end(JSON.stringify({value: {}}));
+        },
+      );
+      await new Promise<void>((resolve) => impostor.listen(0, TEST_HOST, resolve));
+      const appiumCert = new X509Certificate(await fs.readFile(serverArgs.sslCertificatePath as string));
+      const unpin = pinServerCertificate(appiumCert.fingerprint256);
+      try {
+        await assert.rejects(
+          attach({
+            sessionId: 'fake-session-id',
+            options: {
+              protocol: 'https',
+              hostname: TEST_HOST,
+              port: (impostor.address() as AddressInfo).port,
+              strictSSL: false,
+              connectionRetryCount: 0,
+            },
+            capabilities: {},
+          }),
+        );
+        assert.equal(requests, 0);
+      } finally {
+        unpin();
+        impostor.close();
+      }
     });
   });
 });

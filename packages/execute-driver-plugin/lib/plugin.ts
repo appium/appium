@@ -1,12 +1,12 @@
 import cp from 'node:child_process';
-import {X509Certificate} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
-import {fs, timing, net} from '@appium/support';
+import {timing, net} from '@appium/support';
 import type {ExternalDriver, MethodMap, NextPluginCallback, PluginCommand} from '@appium/types';
 import {BasePlugin} from 'appium/plugin.js';
 
-import {childForkOptions, connectHost, isLocalServerHost, requestHostname} from './host.js';
+import {childForkOptions} from './child-env.js';
+import {connectHost, isLocalServerHost, requestHostname} from './host.js';
 import type {DriverScriptMessageEvent} from './types.js';
 
 const FEAT_FLAG = 'execute_driver_script';
@@ -68,7 +68,7 @@ export class ExecuteDriverPlugin extends BasePlugin {
         throw new TypeError('Timeout parameter must be a number');
       }
 
-      const {driverOpts, forkOptions, certFingerprint} = await this.childOptions(driver, driver.serverHost);
+      const {driverOpts, forkOptions, certFingerprint} = this.childOptions(driver, driver.serverHost);
       this.log.info(`Constructed webdriverio driver options; W3C mode is ${driverOpts.isW3C ? 'on' : 'off'}`);
 
       // fork the execution script as a child process
@@ -78,7 +78,7 @@ export class ExecuteDriverPlugin extends BasePlugin {
       return await this.runChild(scriptProc, {driverOpts, script, timeoutMs, certFingerprint});
     };
 
-  private async childOptions(driver: ExternalDriver, serverHost: string) {
+  private childOptions(driver: ExternalDriver, serverHost: string) {
     if (!driver.server) {
       this.log.debug('The driver has no server object, so the execute-driver child will use http');
     }
@@ -94,7 +94,7 @@ export class ExecuteDriverPlugin extends BasePlugin {
           `so it must be trusted by Node.js and match that address`,
       );
     }
-    const certFingerprint = skipTlsChecks ? await this.serverCertFingerprint(driver) : undefined;
+    const certFingerprint = skipTlsChecks ? this.serverCertFingerprint(driver) : undefined;
     const host = skipTlsChecks ? connectHost(serverHost, driver.server) : serverHost;
     let capabilities = driver.caps;
     if (skipTlsChecks && capabilities?.webSocketUrl) {
@@ -121,12 +121,12 @@ export class ExecuteDriverPlugin extends BasePlugin {
     return {driverOpts, forkOptions, certFingerprint};
   }
 
-  private async serverCertFingerprint(driver: ExternalDriver): Promise<string> {
-    const certPath = driver.opts.sslCertificatePath;
-    if (!certPath) {
-      throw new Error('The server uses TLS, but the path of its certificate is unknown');
+  private serverCertFingerprint(driver: ExternalDriver): string {
+    const fingerprint = driver.server?.tlsCertificateFingerprint;
+    if (!fingerprint) {
+      throw new Error('The server uses TLS, but its certificate is unknown');
     }
-    return new X509Certificate(await fs.readFile(certPath)).fingerprint256;
+    return fingerprint;
   }
 
   private async runChild(scriptProc: cp.ChildProcess, payload: DriverScriptMessageEvent): Promise<any> {
@@ -138,64 +138,16 @@ export class ExecuteDriverPlugin extends BasePlugin {
     try {
       const timer = new timing.Timer();
       timer.start();
-
-      // promise that deals with the result from the child process
-      const waitForResult = async () => {
-        const res = await new Promise<{error?: {message: string}; success?: any}>((resolve, reject) => {
-          scriptProc.once('message', resolve); // this is node IPC
-          // the child reports script errors over IPC as well, so reaching any of the
-          // handlers below means it died before it could tell us anything
-          scriptProc.once('error', reject);
-          scriptProc.once('exit', (code, signal) => {
-            // a clean exit with no IPC result should not wait on the (possibly
-            // hour-long) script timeout; treat it as an empty success instead
-            if (code === 0) {
-              this.log.info('The driver script process exited with code 0 before returning a result');
-              return resolve({});
-            }
-            reject(
-              new Error(
-                `The driver script process ended without returning a result ` +
-                  `(exit code: ${code}, signal: ${signal})`,
-              ),
-            );
-          });
-        });
-
-        this.log.info('Received execute driver script result from child process, shutting it down');
-
-        if (res.error) {
-          throw new Error(res.error.message);
-        }
-
-        return res.success;
-      };
-
-      // promise that waits up to the timeout and throws an error if so, or does
-      // nothing if the timeout is canceled because we got a result from the
-      // child script
-      const waitForTimeout = async () => {
-        while (!timeoutCanceled && timer.getDuration().asMilliSeconds < timeoutMs) {
-          await new Promise((resolve) => setTimeout(resolve, 500));
-        }
-
-        if (timeoutCanceled) {
-          return;
-        }
-
-        throw new Error(
-          `Execute driver script timed out after ${timeoutMs}ms. ` +
-            `You can adjust this with the 'timeout' parameter.`,
-        );
-      };
-
       // now that the child script is alive, send it the data it needs to start
       // running the driver script
       this.log.info('Sending driver and script data to child');
       scriptProc.send(payload);
 
       // and set up a race between the response from the child and the timeout
-      return await Promise.race([waitForResult(), waitForTimeout()]);
+      return await Promise.race([
+        this.waitForResult(scriptProc),
+        this.waitForTimeout(timer, timeoutMs, () => timeoutCanceled),
+      ]);
     } catch (err: any) {
       throw new Error(`Could not execute driver script. Original error was: ${err}`, {cause: err});
     } finally {
@@ -215,5 +167,52 @@ export class ExecuteDriverPlugin extends BasePlugin {
         this.log.info('Script already ended on its own, no need to kill it');
       }
     }
+  }
+
+  // promise that deals with the result from the child process
+  private async waitForResult(scriptProc: cp.ChildProcess): Promise<any> {
+    const res = await new Promise<{error?: {message: string}; success?: any}>((resolve, reject) => {
+      scriptProc.once('message', resolve); // this is node IPC
+      // the child reports script errors over IPC as well, so reaching any of the
+      // handlers below means it died before it could tell us anything
+      scriptProc.once('error', reject);
+      scriptProc.once('exit', (code, signal) => {
+        // a clean exit with no IPC result should not wait on the (possibly
+        // hour-long) script timeout; treat it as an empty success instead
+        if (code === 0) {
+          this.log.info('The driver script process exited with code 0 before returning a result');
+          return resolve({});
+        }
+        reject(
+          new Error(
+            `The driver script process ended without returning a result ` + `(exit code: ${code}, signal: ${signal})`,
+          ),
+        );
+      });
+    });
+
+    this.log.info('Received execute driver script result from child process, shutting it down');
+
+    if (res.error) {
+      throw new Error(res.error.message);
+    }
+
+    return res.success;
+  }
+
+  // promise that waits up to the timeout and throws an error if so, or does
+  // nothing if the timeout is canceled because we got a result from the child script
+  private async waitForTimeout(timer: timing.Timer, timeoutMs: number, isCanceled: () => boolean): Promise<void> {
+    while (!isCanceled() && timer.getDuration().asMilliSeconds < timeoutMs) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+
+    if (isCanceled()) {
+      return;
+    }
+
+    throw new Error(
+      `Execute driver script timed out after ${timeoutMs}ms. ` + `You can adjust this with the 'timeout' parameter.`,
+    );
   }
 }

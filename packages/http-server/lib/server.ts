@@ -1,3 +1,4 @@
+import {X509Certificate} from 'node:crypto';
 import http from 'node:http';
 import type {Server as HttpServer} from 'node:http';
 import https from 'node:https';
@@ -275,7 +276,11 @@ async function createServer(app: Express, cliArgs?: Partial<ServerArgs>): Promis
   const [cert, key] = (await Promise.all(certKey.map((p) => fs.readFile(p, 'utf8')))) as [string, string];
   log.debug('Enabling TLS on the server using the provided certificate');
 
-  return https.createServer({cert, key}, app) as unknown as HttpServer;
+  // Kept from the bytes just loaded. A later change to the file must not change what clients pin.
+  const tlsServer = https.createServer({cert, key}, app);
+  (tlsServer as HttpServer & Pick<AppiumServer, 'tlsCertificateFingerprint'>).tlsCertificateFingerprint =
+    new X509Certificate(cert).fingerprint256;
+  return tlsServer;
 }
 
 /**

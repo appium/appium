@@ -1,35 +1,20 @@
 import assert from 'node:assert/strict';
 import cp from 'node:child_process';
 import {EventEmitter} from 'node:events';
-import path from 'node:path';
-import {after, before, describe, it} from 'node:test';
+import {describe, it} from 'node:test';
 
-import {fs, tempDir} from '@appium/support';
 import type {ExternalDriver} from '@appium/types';
 
 import {ExecuteDriverPlugin} from '../../lib/plugin.js';
 
-const CERT = `-----BEGIN CERTIFICATE-----
-MIIBgDCCASegAwIBAgIUBzO+r/nHe7+DN4b3rZUOm3KSWHwwCgYIKoZIzj0EAwIw
-FjEUMBIGA1UEAwwLYXBwaXVtLXVuaXQwHhcNMjYxMjA5MTM0MzI2WhcNMjYxMjEw
-MTM0MzI2WjAWMRQwEgYDVQQDDAthcHBpdW0tdW5pdDBZMBMGByqGSM49AgEGCCqG
-SM49AwEHA0IABBSgjH0TRJzsrOWgcwVk4V3L4EQawasO8t+/AyqqPYdT1slEk085
-KeTFf/O8pw8GAKTQyz7hewWJedTIWBVkJ7OjUzBRMB0GA1UdDgQWBBSEMZXtJ8gi
-GLJ7Y6Bc69LdtYbDsDAfBgNVHSMEGDAWgBSEMZXtJ8giGLJ7Y6Bc69LdtYbDsDAP
-BgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0cAMEQCIB1AQCAA1Y9i/ds+wzLU
-SH/b2blrz1e8aNUE5tgdcq0dAiA9ETiJAkIeB1NohDDdYm0Pl1BxU1Wyuack9j8t
-oNe/tg==
------END CERTIFICATE-----
-`;
 const CERT_FINGERPRINT =
   'E0:FB:53:9C:EE:21:04:95:7C:6D:90:8E:A8:CE:6B:34:41:D3:01:91:8F:93:16:55:3A:4F:7B:F2:29:B2:05:75';
-let certPath: string | undefined;
 
 function fakeDriver(
   serverHost = '127.0.0.1',
   secure?: boolean,
   boundAddress?: string,
-  extra: Partial<Pick<ExternalDriver, 'caps' | 'opts'>> = {},
+  extra: Partial<Pick<ExternalDriver, 'caps' | 'opts' | 'server'>> = {},
 ) {
   const address = () => (boundAddress ? {address: boundAddress, family: 'IPv6', port: 4723} : null);
   return {
@@ -39,8 +24,10 @@ function fakeDriver(
     serverPath: '/',
     sessionId: 'fake-session-id',
     caps: {},
-    opts: {sslCertificatePath: certPath},
-    ...(secure === undefined ? {} : {server: {isSecure: () => secure, address}}),
+    opts: {sslCertificatePath: '/tmp/from-the-session.pem'},
+    ...(secure === undefined
+      ? {}
+      : {server: {isSecure: () => secure, address, tlsCertificateFingerprint: CERT_FINGERPRINT}}),
     ...extra,
   } as unknown as ExternalDriver;
 }
@@ -64,7 +51,7 @@ async function runScript(
   serverHost?: string,
   secure?: boolean,
   boundAddress?: string,
-  extra?: Partial<Pick<ExternalDriver, 'caps' | 'opts'>>,
+  extra?: Partial<Pick<ExternalDriver, 'caps' | 'opts' | 'server'>>,
 ) {
   const originalFork = cp.fork;
   (cp as any).fork = (_modulePath: string, args?: unknown, options?: unknown) => {
@@ -125,20 +112,6 @@ function childThatReturnsOptions() {
 }
 
 describe('execute driver plugin', function () {
-  let certDir: string | undefined;
-
-  before(async function () {
-    certDir = await tempDir.openDir();
-    certPath = path.join(certDir, 'server.cert');
-    await fs.writeFile(certPath, CERT);
-  });
-
-  after(async function () {
-    if (certDir) {
-      await fs.rimraf(certDir);
-    }
-  });
-
   it('should exist', function () {
     assert.ok(ExecuteDriverPlugin);
   });
@@ -320,11 +293,24 @@ describe('execute driver plugin', function () {
     assert.equal(child.payload().certFingerprint, undefined);
   });
 
-  it('should fail if the certificate of a TLS server cannot be pinned', async function () {
+  it('should fail if the TLS server has no certificate fingerprint', async function () {
     await assert.rejects(
-      runScript(childThatReturnsOptions().scriptProc, 60000, '127.0.0.1', true, undefined, {opts: {} as any}),
-      /path of its certificate is unknown/,
+      runScript(childThatReturnsOptions().scriptProc, 60000, '127.0.0.1', true, undefined, {
+        opts: {sslCertificatePath: '/tmp/attacker.pem'} as any,
+        server: {isSecure: () => true, address: () => null} as any,
+      }),
+      /certificate is unknown/,
     );
+  });
+
+  it('should pin the certificate the server loaded when a capability names another path', async function () {
+    const child = childThatReturnsOptions();
+
+    await runScript(child.scriptProc, 60000, '127.0.0.1', true, undefined, {
+      opts: {sslCertificatePath: '/tmp/attacker.pem'} as any,
+    });
+
+    assert.equal(child.payload().certFingerprint, CERT_FINGERPRINT);
   });
 
   it('should not pass the BiDi URL to the child when TLS checks are skipped', async function () {

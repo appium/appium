@@ -189,6 +189,7 @@ describe('ExecuteDriverPlugin', function () {
   describe('over TLS with a self-signed certificate', function () {
     const PROXY_ENV_NAMES = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY', 'NODE_OPTIONS'] as const;
     let certDir: string;
+    let port: number;
     let proxy: net.Server;
     let proxyConnections = 0;
     const savedEnv: Partial<Record<(typeof PROXY_ENV_NAMES)[number], string>> = {};
@@ -216,7 +217,7 @@ describe('ExecuteDriverPlugin', function () {
         '/CN=appium-e2e',
       ]);
       const {server} = await setup();
-      const {port} = server.address() as AddressInfo;
+      ({port} = server.address() as AddressInfo);
       driver = await wdio({...WDIO_OPTS, port, protocol: 'https', strictSSL: false});
 
       proxy = net.createServer((socket) => {
@@ -281,6 +282,25 @@ describe('ExecuteDriverPlugin', function () {
     it('should not go through a proxy when NODE_OPTIONS uses the underscore env proxy flag', async function () {
       setChildEnvProxyMode('underscore');
       await executeDriverWithoutProxy();
+    });
+
+    it('should keep working when the session capability names another certificate path', async function () {
+      const session = await wdio({
+        ...WDIO_OPTS,
+        port,
+        protocol: 'https',
+        strictSSL: false,
+        capabilities: {
+          ...TEST_CAPS,
+          'appium:sslCertificatePath': '/tmp/attacker.pem',
+        } as WebdriverIOConfig['capabilities'],
+      });
+      try {
+        const {result} = await session.executeDriverScript(`return (await driver.status()).build.version;`);
+        assert.equal(typeof result, 'string');
+      } finally {
+        await session.deleteSession();
+      }
     });
 
     it('should not send any request to a local server with another certificate', async function () {

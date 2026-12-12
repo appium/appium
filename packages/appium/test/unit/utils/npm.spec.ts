@@ -61,12 +61,166 @@ describe('utils/npm', function () {
 
         await npm.installPackage(cwd, spec, {pkgName, installType, hasAppiumDependency: true});
 
-        assert.strictEqual(exec.mock.callCount(), 1);
-        const [command, args] = exec.mock.calls[0].arguments;
-        assert.strictEqual(command, 'install');
-        assert.deepStrictEqual(args, ['--save-dev', '--no-progress', '--no-audit', spec]);
+        // registry installs also look up the install script policy declared by the package
+        const installCall = exec.mock.calls.find((call) => call.arguments[0] === 'install');
+        assert.strictEqual(exec.mock.callCount(), installType === 'npm' ? 2 : 1);
+        assert.deepStrictEqual(installCall?.arguments[1], ['--save-dev', '--no-progress', '--no-audit', spec]);
       });
     }
+
+    describe('declared install script policy', function () {
+      const stubExec = (npm: NPM, t: TestContext, viewJson: unknown) =>
+        t.mock.method(npm, 'exec', async (command: string) => ({
+          stdout: '',
+          stderr: '',
+          code: 0,
+          ...(command === 'view' ? {json: viewJson} : {}),
+        }));
+
+      it('adds the policy declared by a registry package to the package.json of the Appium home', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await fs.writeFile(path.join(cwd, 'package.json'), JSON.stringify({devDependencies: {other: '1.0.0'}}));
+        const npm = new NPM();
+        const exec = stubExec(npm, t, {version: '1.0.0', allowScripts: {native: true, 'downloader@2.0.0': false}});
+
+        await npm.installPackage(cwd, `${pkgName}@1.0.0`, {pkgName, installType: 'npm', hasAppiumDependency: false});
+
+        assert.deepStrictEqual(exec.mock.calls[0].arguments.slice(0, 2), [
+          'view',
+          [`${pkgName}@1.0.0`, 'version', 'allowScripts'],
+        ]);
+        // the policy is in place before npm installs anything
+        assert.strictEqual(exec.mock.calls[1].arguments[0], 'install');
+        const home = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf8'));
+        assert.deepStrictEqual(home, {
+          devDependencies: {other: '1.0.0'},
+          allowScripts: {native: true, 'downloader@2.0.0': false},
+        });
+      });
+
+      it('creates the package.json of the Appium home if needed', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        const npm = new NPM();
+        stubExec(npm, t, {version: '1.0.0', allowScripts: {native: true}});
+
+        await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
+
+        const home = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf8'));
+        assert.deepStrictEqual(home, {allowScripts: {native: true}});
+      });
+
+      it('never overrides the decision of the user', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await fs.writeFile(path.join(cwd, 'package.json'), JSON.stringify({allowScripts: {native: false, mine: true}}));
+        const npm = new NPM();
+        stubExec(npm, t, {version: '1.0.0', allowScripts: {native: true, other: true}});
+
+        await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
+
+        const home = JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf8'));
+        assert.deepStrictEqual(home.allowScripts, {native: false, mine: true, other: true});
+      });
+
+      it('does not touch the package.json if the package declares nothing new', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        const original = JSON.stringify({allowScripts: {native: true}});
+        await fs.writeFile(path.join(cwd, 'package.json'), original);
+        const npm = new NPM();
+        stubExec(npm, t, {version: '1.0.0', allowScripts: {native: true}});
+
+        await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
+
+        assert.strictEqual(await fs.readFile(path.join(cwd, 'package.json'), 'utf8'), original);
+      });
+
+      it('still installs if the policy cannot be looked up', async function (t) {
+        const {cwd, pkgName, pkg, installPath} = await createInstalledPackage(t);
+        const npm = new NPM();
+        const exec = t.mock.method(npm, 'exec', async (command: string) => {
+          if (command === 'view') {
+            throw new Error('offline');
+          }
+          return {stdout: '', stderr: '', code: 0};
+        });
+
+        const receipt = await npm.installPackage(cwd, pkgName, {
+          pkgName,
+          installType: 'npm',
+          hasAppiumDependency: false,
+        });
+
+        assert.deepStrictEqual(receipt, {installPath, pkg});
+        assert.strictEqual(exec.mock.calls.at(-1)?.arguments[0], 'install');
+      });
+
+      for (const installType of ['git', 'local', 'github', undefined]) {
+        it(`does not look up the policy for ${installType ?? 'default'} installs`, async function (t) {
+          const {cwd, pkgName} = await createInstalledPackage(t);
+          const npm = new NPM();
+          const exec = stubExec(npm, t, {version: '1.0.0', allowScripts: {native: true}});
+
+          await npm.installPackage(cwd, 'some-spec', {pkgName, installType, hasAppiumDependency: true});
+
+          assert.deepStrictEqual(
+            exec.mock.calls.map((call) => call.arguments[0]),
+            ['install'],
+          );
+        });
+      }
+    });
+  });
+
+  describe('getDeclaredAllowScripts()', function () {
+    const declaredBy = async (t: TestContext, json: unknown) => {
+      const npm = new NPM();
+      t.mock.method(npm, 'exec', async () => ({stdout: '', stderr: '', code: 0, json}));
+      return await npm.getDeclaredAllowScripts('/some/cwd', 'pkg@^1');
+    };
+
+    it('returns the policy of the only matching version', async function (t) {
+      assert.deepStrictEqual(await declaredBy(t, {version: '1.2.0', allowScripts: {a: true, b: false}}), {
+        a: true,
+        b: false,
+      });
+    });
+
+    it('returns an empty policy if the package declares none', async function (t) {
+      // npm prints just the version if the field is missing
+      assert.deepStrictEqual(await declaredBy(t, '1.2.0'), {});
+      assert.deepStrictEqual(await declaredBy(t, undefined), {});
+    });
+
+    it('uses the policy of the highest matching version', async function (t) {
+      assert.deepStrictEqual(
+        await declaredBy(t, [
+          {version: '1.9.0', allowScripts: {old: true}},
+          {version: '1.10.0', allowScripts: {newest: true}},
+          {version: '1.2.0', allowScripts: {older: true}},
+        ]),
+        {newest: true},
+      );
+    });
+
+    it('does not fall back to an older version if the highest one declares nothing', async function (t) {
+      assert.deepStrictEqual(await declaredBy(t, [{version: '1.1.0', allowScripts: {old: true}}, '1.2.0']), {});
+    });
+
+    it('ignores malformed policies and entries', async function (t) {
+      assert.deepStrictEqual(await declaredBy(t, {version: '1.0.0', allowScripts: ['a']}), {});
+      assert.deepStrictEqual(await declaredBy(t, {version: '1.0.0', allowScripts: 'yes'}), {});
+      assert.deepStrictEqual(
+        await declaredBy(t, {version: '1.0.0', allowScripts: {ok: true, bad: 'yes', also: 1, '': true}}),
+        {ok: true},
+      );
+    });
+
+    it('returns an empty policy if npm fails', async function (t) {
+      const npm = new NPM();
+      t.mock.method(npm, 'exec', async () => {
+        throw new Error('E404');
+      });
+      assert.deepStrictEqual(await npm.getDeclaredAllowScripts('/some/cwd', 'missing'), {});
+    });
   });
 
   describe('resolveFrom()', function () {

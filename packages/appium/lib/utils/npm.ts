@@ -37,6 +37,9 @@ export interface NpmInstallReceipt {
   pkg: PackageJson;
 }
 
+/** Install script policy of a package: dependency name (optionally `name@version`) -> allowed */
+export type AllowScripts = Record<string, boolean>;
+
 export interface NpmExecResult {
   stdout: string;
   stderr: string;
@@ -193,6 +196,66 @@ export class NPM {
   }
 
   /**
+   * Reads the install script policy (`allowScripts`) that a package published to the npm registry
+   * declares for its own dependencies.
+   *
+   * npm only honors this field of the root project, so for an extension installed into
+   * `APPIUM_HOME` it has to be copied there. Returns an empty object if the package declares
+   * nothing or if the lookup fails (it is best effort and must never break the installation).
+   *
+   * @param cwd - Current working directory for npm command
+   * @param spec - Package spec as given to `npm install`, e.g. `appium-xcuitest-driver@^13`
+   */
+  async getDeclaredAllowScripts(cwd: string, spec: string): Promise<AllowScripts> {
+    let json: unknown;
+    try {
+      ({json} = await this.exec('view', [spec, 'version', 'allowScripts'], {json: true, cwd}));
+    } catch {
+      return {};
+    }
+    // npm prints a bare version string if the field is missing, an object for a single matching
+    // version and an array if a range matches several of them: npm installs the highest one
+    const manifests = (Array.isArray(json) ? json : [json]).map((item) =>
+      typeof item === 'string' ? {version: item} : item,
+    ) as {version?: unknown; allowScripts?: unknown}[];
+    let latest: {version?: unknown; allowScripts?: unknown} | undefined;
+    for (const manifest of manifests) {
+      const version = typeof manifest?.version === 'string' ? semver.valid(manifest.version) : null;
+      if (version && (!latest || semver.gt(version, latest.version as string))) {
+        latest = {...manifest, version};
+      }
+    }
+    const declared = latest?.allowScripts;
+    if (!declared || typeof declared !== 'object' || Array.isArray(declared)) {
+      return {};
+    }
+    return Object.fromEntries(
+      Object.entries(declared).filter(([name, allowed]) => name && typeof allowed === 'boolean'),
+    );
+  }
+
+  /**
+   * Adds the install script policy declared by the extension to the `package.json` of `APPIUM_HOME`,
+   * so npm lets the dependencies it approves run their install scripts. Entries that are already
+   * present are never changed: a decision of the user wins over the one of the extension.
+   */
+  private async _applyDeclaredAllowScripts(
+    cwd: string,
+    spec: string,
+    pkgJsonPath: string,
+    pkgJson: Record<string, unknown>,
+  ): Promise<void> {
+    const declared = await this.getDeclaredAllowScripts(cwd, spec);
+    const existing = (pkgJson.allowScripts ?? {}) as AllowScripts;
+    const added = Object.entries(declared).filter(([name]) => !(name in existing));
+    if (!added.length) {
+      return;
+    }
+    pkgJson.allowScripts = {...existing, ...Object.fromEntries(added)};
+    await fs.writeFile(pkgJsonPath, JSON.stringify(pkgJson, null, 2), 'utf8');
+  }
+
+  /**
    * Installs a package w/ `npm`
    */
   async installPackage(cwd: string, installStr: string, opts: InstallPackageOpts): Promise<NpmInstallReceipt> {
@@ -209,6 +272,10 @@ export class NPM {
       } else {
         throw err;
       }
+    }
+
+    if (installType === 'npm') {
+      await this._applyDeclaredAllowScripts(cwd, installStr, dummyPkgPath, dummyPkgJson);
     }
 
     const installOpts = ['--save-dev', '--no-progress', '--no-audit'];

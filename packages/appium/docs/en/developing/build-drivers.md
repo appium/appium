@@ -462,6 +462,29 @@ Alternatively, a user could provide a configuration file containing:
 }
 ```
 
+### Allow install scripts of your dependencies
+
+Recent npm versions require the root project to approve the dependencies that run install scripts
+(for example native addons that fall back to compiling from source). For an extension, the root
+project is the Appium home folder, so npm ignores the `allowScripts` field of your own
+`package.json` there. To make this work, declare the policy for your dependencies in
+`allowScripts` and Appium adds it to the `package.json` of the Appium home when your extension is
+installed from the npm registry:
+
+```json
+{
+  "allowScripts": {
+    "native-addon": true,
+    "package-that-downloads-things": false
+  }
+}
+```
+
+Entries that already exist in the `package.json` of the Appium home are never changed, so the
+decision of the user always wins. This only applies to `appium driver install` and
+`appium plugin install` of a published package. Extensions installed from a local path keep their
+dependencies in their own folder and use their own `allowScripts`.
+
 ### Add driver scripts
 
 Sometimes you might want users of your driver to be able to run scripts outside the context of

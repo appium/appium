@@ -32,6 +32,7 @@ describe('server', function () {
   let hwServer: Awaited<ReturnType<typeof server>>;
   let port: number;
   let sandbox: sinon.SinonSandbox;
+  let onPauseEntered: (() => void) | undefined;
 
   before(async function () {
     port = await getTestPort();
@@ -48,6 +49,7 @@ describe('server', function () {
         throw new Error('hahaha');
       });
       app.get('/pause', async (_req: Request, res: Response) => {
+        onPauseEntered?.();
         res.header('content-type', 'text/html');
         await sleep(1000);
         res.status(200).send('We have waited!');
@@ -92,20 +94,35 @@ describe('server', function () {
     // closing the server used to exit the process here, which ended the run of this file with no
     // failure and skipped the tests after this one
     const exit = sandbox.stub(process, 'exit');
-    const bodyPromise = axios.get(`http://${TEST_HOST}:${port}/pause`).then(
-      () => 'response received',
-      () => 'connection closed',
+    const pauseEntered = new Promise<void>((resolve) => {
+      onPauseEntered = resolve;
+    });
+    const settled = axios.get(`http://${TEST_HOST}:${port}/pause`).then(
+      (response) => ({response, error: undefined}),
+      (error: unknown) => ({response: undefined, error}),
     );
 
-    // relinquish control so that we don't close before the request is received
-    await sleep(100);
+    // close only once the server handles the request, and fail at once if the request ends first,
+    // as it does with an error status for a wrong route
+    const first = await Promise.race([
+      pauseEntered.then(() => 'request in progress'),
+      settled.then(() => 'request ended'),
+    ]);
+    assert.strictEqual(first, 'request in progress');
 
     const before = Date.now();
     await hwServer.close();
-    // expect slightly less than the request waited, since we paused above
+    // the route waits for 1000 ms, and closing must not wait for it
     assert.ok(Date.now() - before <= 800);
 
-    assert.strictEqual(await bodyPromise, 'connection closed');
+    // the server closed the connection without an HTTP response
+    const {response, error} = await settled;
+    assert.strictEqual(response, undefined);
+    if (!axios.isAxiosError(error)) {
+      assert.fail(`expected a transport error, got ${String(error)}`);
+    }
+    assert.strictEqual(error.response, undefined);
+    assert.ok(error.code);
     assert.ok(exit.notCalled);
   });
   it('should error if we try to start on a bad hostname', {timeout: 60000}, async function () {

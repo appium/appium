@@ -123,7 +123,7 @@ describe('utils/npm', function () {
 
         assert.deepStrictEqual(exec.mock.calls[0].arguments.slice(0, 2), [
           'view',
-          [`${pkgName}@1.0.0`, 'version', 'allowScripts'],
+          [`${pkgName}@1.0.0`, 'version', 'allowScripts', 'engines', 'deprecated'],
         ]);
         assert.strictEqual(exec.mock.calls[1].arguments[0], 'install');
         assert.deepStrictEqual(exec.mock.calls[1].arguments[1]?.at(-1), `${pkgName}@1.0.0`);
@@ -350,6 +350,45 @@ describe('utils/npm', function () {
 
     it('prefers the latest tag if it matches', async function (t) {
       assert.deepStrictEqual(await resolve(t, candidates, '1.9.0'), {version: '1.9.0', allowScripts: {old: true}});
+    });
+
+    it('skips versions that do not support the current Node.js', async function (t) {
+      const incompatible = {version: '1.10.0', engines: {node: '>=999'}, allowScripts: {newest: true}};
+      assert.deepStrictEqual(await resolve(t, [incompatible, candidates[0]]), {
+        version: '1.9.0',
+        allowScripts: {old: true},
+      });
+      // the latest tag is not preferred either if it is not compatible
+      assert.deepStrictEqual(await resolve(t, [incompatible, candidates[0]], '1.10.0'), {
+        version: '1.9.0',
+        allowScripts: {old: true},
+      });
+    });
+
+    it('skips deprecated versions, unless there is nothing else', async function (t) {
+      const deprecated = {version: '1.10.0', deprecated: 'use 1.9.0', allowScripts: {newest: true}};
+      assert.deepStrictEqual(await resolve(t, [deprecated, candidates[0]]), {
+        version: '1.9.0',
+        allowScripts: {old: true},
+      });
+      assert.deepStrictEqual(await resolve(t, [deprecated, {...candidates[0], deprecated: 'old'}]), {
+        version: '1.10.0',
+        allowScripts: {newest: true},
+      });
+    });
+
+    it('falls back to the highest version if none is compatible', async function (t) {
+      const engines = {node: '>=999'};
+      assert.deepStrictEqual(
+        await resolve(
+          t,
+          candidates.map((c) => ({...c, engines})),
+        ),
+        {
+          version: '1.10.0',
+          allowScripts: {newest: true},
+        },
+      );
     });
 
     it('does not fall back to an older version if the picked one declares nothing', async function (t) {

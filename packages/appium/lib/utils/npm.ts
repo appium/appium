@@ -41,6 +41,14 @@ export interface NpmInstallReceipt {
 /** Install script policy of a package: dependency name (optionally `name@version`) -> allowed */
 export type AllowScripts = Record<string, boolean>;
 
+/** The fields of a published version that matter for choosing the one to install */
+interface Manifest {
+  version: string;
+  allowScripts?: unknown;
+  engines?: {node?: string; npm?: string};
+  deprecated?: unknown;
+}
+
 /** The exact version npm is going to install, and the install script policy it declares */
 export interface ResolvedRegistryPackage {
   version: string;
@@ -216,27 +224,31 @@ export class NPM {
    */
   async resolveRegistryPackage(cwd: string, spec: string, pkgName: string): Promise<ResolvedRegistryPackage | null> {
     try {
-      const {json} = await this.exec('view', [spec, 'version', 'allowScripts'], {json: true, cwd});
+      const {json} = await this.exec('view', [spec, 'version', 'allowScripts', 'engines', 'deprecated'], {
+        json: true,
+        cwd,
+      });
       // npm prints a bare version string if the field is missing, an object for a single matching
       // version and an array if a range matches several of them
-      const manifests: {version: string; allowScripts: unknown}[] = [];
+      const manifests: Manifest[] = [];
       for (const item of Array.isArray(json) ? json : [json]) {
         const manifest = (typeof item === 'string' ? {version: item} : item) as
-          | {version?: unknown; allowScripts?: unknown}
+          | (Partial<Manifest> & {version?: unknown})
           | undefined;
         const version = typeof manifest?.version === 'string' ? semver.valid(manifest.version) : null;
         if (version) {
-          manifests.push({version, allowScripts: manifest?.allowScripts});
+          manifests.push({
+            version,
+            allowScripts: manifest?.allowScripts,
+            engines: manifest?.engines,
+            deprecated: manifest?.deprecated,
+          });
         }
       }
       if (!manifests.length) {
         return null;
       }
-      // npm prefers the `latest` tag if it satisfies the range, otherwise the highest version
-      const latest = manifests.length > 1 ? await this.getLatestVersion(cwd, pkgName) : null;
-      const picked =
-        manifests.find(({version}) => version === latest) ??
-        manifests.reduce((best, cur) => (semver.gt(cur.version, best.version) ? cur : best));
+      const picked = manifests.length > 1 ? await this._pickManifest(cwd, pkgName, manifests) : manifests[0];
       return {version: picked.version, allowScripts: sanitizeAllowScripts(picked.allowScripts)};
     } catch {
       return null;
@@ -393,6 +405,39 @@ export class NPM {
       json: true,
     });
     return (result.json ?? {}) as StringRecord;
+  }
+
+  /**
+   * Picks one of the manifests matching a range the way npm does (see `npm-pick-manifest`): the
+   * `latest` tag if it is usable, otherwise the highest version, but versions compatible with the
+   * current Node.js/npm and not deprecated come first.
+   */
+  private async _pickManifest(cwd: string, pkgName: string, manifests: Manifest[]): Promise<Manifest> {
+    let npmVersion: string | null = null;
+    if (manifests.some(({engines}) => engines?.npm)) {
+      try {
+        npmVersion = semver.valid((await this.exec('--version', [], {cwd})).stdout.trim());
+      } catch {
+        // the npm requirement is then not checked
+      }
+    }
+    const isEngineOk = ({engines}: Manifest) =>
+      (!engines?.node || semver.satisfies(process.version, engines.node, {includePrerelease: true})) &&
+      (!engines?.npm || !npmVersion || semver.satisfies(npmVersion, engines.npm, {includePrerelease: true}));
+    const isUsable = (manifest: Manifest) => isEngineOk(manifest) && !manifest.deprecated;
+
+    const latest = await this.getLatestVersion(cwd, pkgName);
+    const latestManifest = manifests.find(({version}) => version === latest);
+    if (latestManifest && isUsable(latestManifest)) {
+      return latestManifest;
+    }
+    return [...manifests].sort(
+      (a, b) =>
+        Number(isUsable(b)) - Number(isUsable(a)) ||
+        Number(isEngineOk(b)) - Number(isEngineOk(a)) ||
+        Number(!b.deprecated) - Number(!a.deprecated) ||
+        semver.rcompare(a.version, b.version),
+    )[0];
   }
 
   /** Runs the behavior under the "install" lock, which guards everything that modifies the project */

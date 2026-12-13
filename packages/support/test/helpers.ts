@@ -37,6 +37,9 @@ function setEnv(values: Record<string, string | undefined>): () => void {
  * axios sends requests through `HTTP_PROXY`/`HTTPS_PROXY` unless the host is listed in `no_proxy`
  * or `NO_PROXY` (the lowercase name wins). Both are set to the value axios currently uses,
  * extended with `127.0.0.1`, so the existing exclusions keep working.
+ * This has no effect with Node's native env proxy (`NODE_USE_ENV_PROXY=1` or `--use-env-proxy`):
+ * Node reads the proxy variables when the process starts and axios leaves proxying to it, so in
+ * that mode `127.0.0.1` must be in `NO_PROXY` before the process starts.
  *
  * @returns A function that restores the previous values
  */

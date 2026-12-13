@@ -6,6 +6,7 @@ import type {TestContext} from 'node:test';
 import {fs, system, tempDir} from '@appium/support';
 
 import {INSTALL_LOCKFILE_RELATIVE_PATH} from '../../../lib/constants.js';
+import {log} from '../../../lib/logger.js';
 import {NPM, resolveFrom} from '../../../lib/utils/npm.js';
 
 describe('utils/npm', function () {
@@ -125,6 +126,7 @@ describe('utils/npm', function () {
           [`${pkgName}@1.0.0`, 'version', 'allowScripts'],
         ]);
         assert.strictEqual(exec.mock.calls[1].arguments[0], 'install');
+        assert.deepStrictEqual(exec.mock.calls[1].arguments[1]?.at(-1), `${pkgName}@1.0.0`);
         // the policy is in place while npm installs the package...
         assert.deepStrictEqual(seen.atInstall, {
           devDependencies: {other: '1.0.0'},
@@ -155,6 +157,72 @@ describe('utils/npm', function () {
 
         assert.deepStrictEqual(seen.atInstall.allowScripts, {native: false, mine: true, other: true});
         assert.deepStrictEqual((await readHome(cwd)).allowScripts, {native: false, mine: true});
+      });
+
+      it('does not let an entry of the extension override a decision of the user for the same package', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await fs.writeFile(path.join(cwd, 'package.json'), JSON.stringify({allowScripts: {addon: true}}));
+        const npm = new NPM();
+        const {seen} = stubExec(npm, t, cwd, {
+          version: '1.0.0',
+          allowScripts: {'addon@1.0.0': false, '@scope/other@2.0.0': true, other: false},
+        });
+
+        await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
+
+        assert.deepStrictEqual(seen.atInstall.allowScripts, {
+          addon: true,
+          '@scope/other@2.0.0': true,
+          other: false,
+        });
+        assert.deepStrictEqual((await readHome(cwd)).allowScripts, {addon: true});
+      });
+
+      it('installs the version whose policy has been applied', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        const npm = new NPM();
+        // `latest` is 1.8.0, while 1.9.0 is published under another tag
+        const {exec, seen} = stubExec(npm, t, cwd, [
+          {version: '1.8.0', allowScripts: {native: true}},
+          {version: '1.9.0', allowScripts: {native: false}},
+        ]);
+        t.mock.method(npm, 'getLatestVersion', async () => '1.8.0');
+
+        await npm.installPackage(cwd, `${pkgName}@^1`, {pkgName, installType: 'npm', hasAppiumDependency: false});
+
+        assert.deepStrictEqual(seen.atInstall.allowScripts, {native: true});
+        assert.strictEqual(exec.mock.calls.at(-1)?.arguments[1]?.at(-1), `${pkgName}@1.8.0`);
+      });
+
+      it('reports a policy that could not be removed', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        const npm = new NPM();
+        const warn = t.mock.method(log, 'warn', () => {});
+        const writeFile = fs.writeFile.bind(fs);
+        let installed = false;
+        t.mock.method(fs, 'writeFile', async (...args: Parameters<typeof fs.writeFile>) => {
+          if (installed) {
+            throw new Error('disk is full');
+          }
+          return await writeFile(...args);
+        });
+        t.mock.method(npm, 'exec', async (command: string) => {
+          installed ||= command === 'install';
+          return {
+            stdout: '',
+            stderr: '',
+            code: 0,
+            ...(command === 'view' ? {json: {version: '1.0.0', allowScripts: {native: true}}} : {}),
+          };
+        });
+
+        await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
+
+        assert.strictEqual(warn.mock.callCount(), 1);
+        const message = String(warn.mock.calls[0].arguments[0]);
+        assert.ok(message.includes(path.join(cwd, 'package.json')));
+        assert.ok(message.includes('disk is full'));
+        assert.ok(message.includes('native'));
       });
 
       it('keeps what npm has changed in the package.json meanwhile', async function (t) {
@@ -245,56 +313,73 @@ describe('utils/npm', function () {
     });
   });
 
-  describe('getDeclaredAllowScripts()', function () {
-    const declaredBy = async (t: TestContext, json: unknown) => {
+  describe('resolveRegistryPackage()', function () {
+    const resolve = async (t: TestContext, json: unknown, latest: string | null = null) => {
       const npm = new NPM();
       t.mock.method(npm, 'exec', async () => ({stdout: '', stderr: '', code: 0, json}));
-      return await npm.getDeclaredAllowScripts('/some/cwd', 'pkg@^1');
+      t.mock.method(npm, 'getLatestVersion', async () => latest);
+      return await npm.resolveRegistryPackage('/some/cwd', 'pkg@^1', 'pkg');
     };
 
-    it('returns the policy of the only matching version', async function (t) {
-      assert.deepStrictEqual(await declaredBy(t, {version: '1.2.0', allowScripts: {a: true, b: false}}), {
-        a: true,
-        b: false,
+    it('returns the version and the policy of the only matching version', async function (t) {
+      assert.deepStrictEqual(await resolve(t, {version: '1.2.0', allowScripts: {a: true, b: false}}), {
+        version: '1.2.0',
+        allowScripts: {a: true, b: false},
       });
     });
 
     it('returns an empty policy if the package declares none', async function (t) {
       // npm prints just the version if the field is missing
-      assert.deepStrictEqual(await declaredBy(t, '1.2.0'), {});
-      assert.deepStrictEqual(await declaredBy(t, undefined), {});
+      assert.deepStrictEqual(await resolve(t, '1.2.0'), {version: '1.2.0', allowScripts: {}});
     });
 
-    it('uses the policy of the highest matching version', async function (t) {
-      assert.deepStrictEqual(
-        await declaredBy(t, [
-          {version: '1.9.0', allowScripts: {old: true}},
-          {version: '1.10.0', allowScripts: {newest: true}},
-          {version: '1.2.0', allowScripts: {older: true}},
-        ]),
-        {newest: true},
-      );
+    it('returns null if npm does not print a version', async function (t) {
+      assert.strictEqual(await resolve(t, undefined), null);
+      assert.strictEqual(await resolve(t, {allowScripts: {a: true}}), null);
     });
 
-    it('does not fall back to an older version if the highest one declares nothing', async function (t) {
-      assert.deepStrictEqual(await declaredBy(t, [{version: '1.1.0', allowScripts: {old: true}}, '1.2.0']), {});
+    const candidates = [
+      {version: '1.9.0', allowScripts: {old: true}},
+      {version: '1.10.0', allowScripts: {newest: true}},
+      {version: '1.2.0', allowScripts: {older: true}},
+    ];
+
+    it('picks the highest matching version', async function (t) {
+      assert.deepStrictEqual(await resolve(t, candidates), {version: '1.10.0', allowScripts: {newest: true}});
+    });
+
+    it('prefers the latest tag if it matches', async function (t) {
+      assert.deepStrictEqual(await resolve(t, candidates, '1.9.0'), {version: '1.9.0', allowScripts: {old: true}});
+    });
+
+    it('does not fall back to an older version if the picked one declares nothing', async function (t) {
+      assert.deepStrictEqual(await resolve(t, [{version: '1.1.0', allowScripts: {old: true}}, '1.2.0']), {
+        version: '1.2.0',
+        allowScripts: {},
+      });
     });
 
     it('ignores malformed policies and entries', async function (t) {
-      assert.deepStrictEqual(await declaredBy(t, {version: '1.0.0', allowScripts: ['a']}), {});
-      assert.deepStrictEqual(await declaredBy(t, {version: '1.0.0', allowScripts: 'yes'}), {});
+      assert.deepStrictEqual(await resolve(t, {version: '1.0.0', allowScripts: ['a']}), {
+        version: '1.0.0',
+        allowScripts: {},
+      });
+      assert.deepStrictEqual(await resolve(t, {version: '1.0.0', allowScripts: 'yes'}), {
+        version: '1.0.0',
+        allowScripts: {},
+      });
       assert.deepStrictEqual(
-        await declaredBy(t, {version: '1.0.0', allowScripts: {ok: true, bad: 'yes', also: 1, '': true}}),
-        {ok: true},
+        await resolve(t, {version: '1.0.0', allowScripts: {ok: true, bad: 'yes', also: 1, '': true}}),
+        {version: '1.0.0', allowScripts: {ok: true}},
       );
     });
 
-    it('returns an empty policy if npm fails', async function (t) {
+    it('returns null if npm fails', async function (t) {
       const npm = new NPM();
       t.mock.method(npm, 'exec', async () => {
         throw new Error('E404');
       });
-      assert.deepStrictEqual(await npm.getDeclaredAllowScripts('/some/cwd', 'missing'), {});
+      assert.strictEqual(await npm.resolveRegistryPackage('/some/cwd', 'missing', 'missing'), null);
     });
   });
 

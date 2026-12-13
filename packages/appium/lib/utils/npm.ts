@@ -8,6 +8,7 @@ import {exec} from 'teen_process';
 import type {ExecError, TeenProcessExecOptions} from 'teen_process';
 
 import {INSTALL_LOCKFILE_RELATIVE_PATH} from '../constants.js';
+import {log} from '../logger.js';
 
 /** Options for {@link NPM.exec} */
 export interface ExecOpts {
@@ -39,6 +40,12 @@ export interface NpmInstallReceipt {
 
 /** Install script policy of a package: dependency name (optionally `name@version`) -> allowed */
 export type AllowScripts = Record<string, boolean>;
+
+/** The exact version npm is going to install, and the install script policy it declares */
+export interface ResolvedRegistryPackage {
+  version: string;
+  allowScripts: AllowScripts;
+}
 
 export interface NpmExecResult {
   stdout: string;
@@ -196,48 +203,51 @@ export class NPM {
   }
 
   /**
-   * Reads the install script policy (`allowScripts`) that a package published to the npm registry
-   * declares for its own dependencies.
+   * Resolves a package spec to the exact version that is going to be installed, and reads the
+   * install script policy (`allowScripts`) that this version declares for its own dependencies.
    *
    * npm only honors this field of the root project, so for an extension installed into
-   * `APPIUM_HOME` it has to be copied there. Returns an empty object if the package declares
-   * nothing or if the lookup fails (it is best effort and must never break the installation).
+   * `APPIUM_HOME` it has to be copied there. Returns `null` if the lookup fails (it is best effort
+   * and must never break the installation).
    *
    * @param cwd - Current working directory for npm command
    * @param spec - Package spec as given to `npm install`, e.g. `appium-xcuitest-driver@^13`
+   * @param pkgName - Name of the package
    */
-  async getDeclaredAllowScripts(cwd: string, spec: string): Promise<AllowScripts> {
-    let json: unknown;
+  async resolveRegistryPackage(cwd: string, spec: string, pkgName: string): Promise<ResolvedRegistryPackage | null> {
     try {
-      ({json} = await this.exec('view', [spec, 'version', 'allowScripts'], {json: true, cwd}));
-    } catch {
-      return {};
-    }
-    // npm prints a bare version string if the field is missing, an object for a single matching
-    // version and an array if a range matches several of them: npm installs the highest one
-    const manifests = (Array.isArray(json) ? json : [json]).map((item) =>
-      typeof item === 'string' ? {version: item} : item,
-    ) as {version?: unknown; allowScripts?: unknown}[];
-    let latest: {version?: unknown; allowScripts?: unknown} | undefined;
-    for (const manifest of manifests) {
-      const version = typeof manifest?.version === 'string' ? semver.valid(manifest.version) : null;
-      if (version && (!latest || semver.gt(version, latest.version as string))) {
-        latest = {...manifest, version};
+      const {json} = await this.exec('view', [spec, 'version', 'allowScripts'], {json: true, cwd});
+      // npm prints a bare version string if the field is missing, an object for a single matching
+      // version and an array if a range matches several of them
+      const manifests: {version: string; allowScripts: unknown}[] = [];
+      for (const item of Array.isArray(json) ? json : [json]) {
+        const manifest = (typeof item === 'string' ? {version: item} : item) as
+          | {version?: unknown; allowScripts?: unknown}
+          | undefined;
+        const version = typeof manifest?.version === 'string' ? semver.valid(manifest.version) : null;
+        if (version) {
+          manifests.push({version, allowScripts: manifest?.allowScripts});
+        }
       }
+      if (!manifests.length) {
+        return null;
+      }
+      // npm prefers the `latest` tag if it satisfies the range, otherwise the highest version
+      const latest = manifests.length > 1 ? await this.getLatestVersion(cwd, pkgName) : null;
+      const picked =
+        manifests.find(({version}) => version === latest) ??
+        manifests.reduce((best, cur) => (semver.gt(cur.version, best.version) ? cur : best));
+      return {version: picked.version, allowScripts: sanitizeAllowScripts(picked.allowScripts)};
+    } catch {
+      return null;
     }
-    const declared = latest?.allowScripts;
-    if (!declared || typeof declared !== 'object' || Array.isArray(declared)) {
-      return {};
-    }
-    return Object.fromEntries(
-      Object.entries(declared).filter(([name, allowed]) => name && typeof allowed === 'boolean'),
-    );
   }
 
   /**
    * Temporarily adds the install script policy declared by the extension to the `package.json` of
-   * `APPIUM_HOME`, so npm lets the dependencies it approves run their install scripts. Entries that
-   * are already present are never changed: a decision of the user wins over the one of the extension.
+   * `APPIUM_HOME`, so npm lets the dependencies it approves run their install scripts. Entries for
+   * packages the user has already decided on are skipped: a decision of the user wins over the one
+   * of the extension.
    *
    * @returns The names of the added entries, to be removed by {@link _revokeAllowScripts}
    */
@@ -247,7 +257,9 @@ export class NPM {
     pkgJson: Record<string, unknown>,
   ): Promise<string[]> {
     const existing = (pkgJson.allowScripts ?? {}) as AllowScripts;
-    const added = Object.entries(declared).filter(([name]) => !(name in existing));
+    // npm lets any matching deny win, so `name@1.0.0: false` would override a user's `name: true`
+    const decided = new Set(Object.keys(existing).map(getPackageName));
+    const added = Object.entries(declared).filter(([name]) => !decided.has(getPackageName(name)));
     if (!added.length) {
       return [];
     }
@@ -258,7 +270,7 @@ export class NPM {
 
   /**
    * Removes the entries added by {@link _applyDeclaredAllowScripts}, so the policy of one extension
-   * does not leak into the installation of another one. Best effort.
+   * does not leak into the installation of another one. Failures are reported, not thrown.
    */
   private async _revokeAllowScripts(pkgJsonPath: string, names: string[]): Promise<void> {
     if (!names.length) {
@@ -277,18 +289,30 @@ export class NPM {
         delete pkgJson.allowScripts;
       }
       await fs.writeFile(pkgJsonPath, JSON.stringify(pkgJson, null, 2), 'utf8');
-    } catch {
-      // the policy is only left behind, which is harmless
+    } catch (err) {
+      log.warn(
+        `Could not remove the install script policy added by Appium from '${pkgJsonPath}': ${(err as Error).message}. ` +
+          `Please remove these 'allowScripts' entries manually: ${names.join(', ')}`,
+      );
     }
   }
 
   /**
    * Installs a package w/ `npm`
    */
-  async installPackage(cwd: string, installStr: string, opts: InstallPackageOpts): Promise<NpmInstallReceipt> {
+  async installPackage(cwd: string, installSpec: string, opts: InstallPackageOpts): Promise<NpmInstallReceipt> {
     const {pkgName, installType, hasAppiumDependency} = opts;
-    // A read-only lookup, so there is no need to hold the lock for it
-    const declaredAllowScripts = installType === 'npm' ? await this.getDeclaredAllowScripts(cwd, installStr) : {};
+    let installStr = installSpec;
+    let declaredAllowScripts: AllowScripts = {};
+    if (installType === 'npm') {
+      // A read-only lookup, so there is no need to hold the lock for it. The same exact version
+      // is used for the policy and for the installation, so they cannot diverge.
+      const resolved = await this.resolveRegistryPackage(cwd, installStr, pkgName);
+      if (resolved) {
+        installStr = `${pkgName}@${resolved.version}`;
+        declaredAllowScripts = resolved.allowScripts;
+      }
+    }
 
     const installOpts = ['--save-dev', '--no-progress', '--no-audit'];
     if (!hasAppiumDependency) {
@@ -540,3 +564,17 @@ export async function resolveFrom(fromDirectory: string, moduleId: string): Prom
 }
 
 export const npm = new NPM();
+
+/** Keeps only the well-formed `name: boolean` entries of a declared policy */
+function sanitizeAllowScripts(declared: unknown): AllowScripts {
+  if (!declared || typeof declared !== 'object' || Array.isArray(declared)) {
+    return {};
+  }
+  return Object.fromEntries(Object.entries(declared).filter(([name, allowed]) => name && typeof allowed === 'boolean'));
+}
+
+/** Package name of a policy key, which is `name` or `name@versions` (the name may be scoped) */
+function getPackageName(key: string): string {
+  const idx = key.indexOf('@', 1);
+  return idx < 0 ? key : key.slice(0, idx);
+}

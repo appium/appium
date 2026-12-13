@@ -32,16 +32,6 @@ function setEnv(values: Record<string, string | undefined>): () => void {
   return () => applyEnv(previous);
 }
 
-function applyEnv(entries: Iterable<readonly [string, string | undefined]>): void {
-  for (const [name, value] of entries) {
-    if (value === undefined) {
-      delete process.env[name];
-    } else {
-      process.env[name] = value;
-    }
-  }
-}
-
 /**
  * Lets HTTP requests to test servers on 127.0.0.1 bypass a proxy configured in the environment.
  * axios sends requests through `HTTP_PROXY`/`HTTPS_PROXY` unless the host is listed in `no_proxy`
@@ -54,6 +44,16 @@ function bypassProxyForLocalServers(): () => void {
   const current = process.env.no_proxy || process.env.NO_PROXY;
   const value = current ? `${current},127.0.0.1` : '127.0.0.1';
   return setEnv({no_proxy: value, NO_PROXY: value});
+}
+
+function applyEnv(entries: Iterable<readonly [string, string | undefined]>): void {
+  for (const [name, value] of entries) {
+    if (value === undefined) {
+      delete process.env[name];
+    } else {
+      process.env[name] = value;
+    }
+  }
 }
 
 export {MockReadWriteStream, setEnv, bypassProxyForLocalServers};

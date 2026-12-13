@@ -49,7 +49,9 @@ Appium 4 移除了大部分剩余的支持这些协议的内部代码，这意�
 
 ### Windows 驱动被 WinCore 驱动取代 { #windows-driver-replaced-by-wincore-driver }
 
-作为[放弃支持已弃用的 JSONWP 和 MJSONWP 协议](#jsonwpmjsonwp-internals-removed)的一部分，Appium 4 不再兼容 Windows 驱动（[`appium-windows-driver`](https://github.com/appium/appium-windows-driver)），因为该驱动无法支持标准的 W3C WebDriver 协议。因此，`appium driver install windows` CLI 命令也不再可用。
+As part of [dropping support for the deprecated JSONWP and MJSONWP protocols](#jsonwpmjsonwp-internals-removed),
+Appium 4 is no longer compatible with the Windows driver ([`appium-windows-driver`](https://github.com/appium/appium-windows-driver)),
+since the driver cannot support the standard W3C WebDriver protocol. 因此，`appium driver install windows` CLI 命令也不再可用。
 
 其官方替代品是 WinCore 驱动（[`appium-wincore-driver`](https://github.com/appium/appium-wincore-driver)），可以通过新的 `appium driver install wincore` 命令安装。由于 WinCore 驱动也兼容 Appium 3，你可以安全地在使用 Appium 3 的同时从 Windows 驱动迁移过来——不过请注意，该安装快捷方式仅从 Appium 4 起可用。
 

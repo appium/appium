@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import {createWriteStream} from 'node:fs';
+import {createReadStream, createWriteStream} from 'node:fs';
 import http from 'node:http';
 import type {AddressInfo} from 'node:net';
 import path from 'node:path';
 import {after, before, describe, it} from 'node:test';
 
-import {AxiosError} from 'axios';
+import axios, {AxiosError} from 'axios';
 import sinon from 'sinon';
 
 import {fs, tempDir} from '../../../lib/index.js';
@@ -228,6 +228,33 @@ describe('http-upload', function () {
         assert.equal(request.headers['x-trace-id'], 'trace-1');
         assert.match(String(request.headers['content-type']), /^multipart\/form-data; boundary=/);
       });
+
+      it('should replace a given Content-Type with the multipart one carrying the boundary', async function () {
+        const {request} = await upload({headers: {'Content-Type': 'multipart/form-data'}});
+        assert.match(String(request.headers['content-type']), /^multipart\/form-data; boundary=\S+/);
+        assert.equal(await ((await parseForm(request)).get('file') as File).text(), FILE_CONTENT);
+      });
+
+      // As for the raw body below, the part type for a file without a MIME type is axios' own
+      // default, so it is compared with what axios sends for a Blob without a type.
+      it('should send a file with an unknown extension in a part without a MIME type of its own', async function () {
+        const localPath = path.join(tmpDir, 'payload.appiumtest');
+        await fs.writeFile(localPath, FILE_CONTENT);
+        const {request} = await upload({}, {localPath});
+        const server = await startServer();
+        try {
+          const form = new FormData();
+          form.append('file', new Blob([FILE_CONTENT]), 'payload.appiumtest');
+          await axios.post(server.url.href, form);
+        } finally {
+          await server.close();
+        }
+        const file = (await parseForm(request)).get('file') as File;
+        const expected = (await parseForm(server.requests[0])).get('file') as File;
+        assert.equal(file.name, 'payload.appiumtest');
+        assert.equal(file.type, expected.type);
+        assert.equal(await file.text(), FILE_CONTENT);
+      });
     });
 
     describe('raw body', function () {
@@ -239,6 +266,20 @@ describe('http-upload', function () {
         });
         assert.equal(request.method, 'PUT');
         assert.equal(request.headers['content-type'], 'video/mp4');
+        assert.equal(request.body.toString(), FILE_CONTENT);
+      });
+
+      // The Content-Type axios picks for a stream body is axios' own default, so it is compared with
+      // what axios sends for the same body when called directly instead of being pinned here.
+      it('should add no Content-Type of its own when none is given', async function () {
+        const {request} = await upload({method: 'PUT', fileFieldName: ''});
+        const server = await startServer();
+        try {
+          await axios.put(server.url.href, createReadStream(jsonPath));
+        } finally {
+          await server.close();
+        }
+        assert.equal(request.headers['content-type'], server.requests[0].headers['content-type']);
         assert.equal(request.body.toString(), FILE_CONTENT);
       });
 

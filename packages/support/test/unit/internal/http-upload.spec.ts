@@ -19,6 +19,8 @@ import {
 } from '../../../lib/internal/http-upload.js';
 
 const FILE_CONTENT = '{"payload":true}';
+// bounds the tests which wait for a stream or a server, so a regression fails instead of hanging
+const TEST_TIMEOUT = 10000;
 
 interface ReceivedRequest {
   method: string | undefined;
@@ -103,7 +105,7 @@ describe('http-upload', function () {
     }
   });
 
-  describe('closeStream', function () {
+  describe('closeStream', {timeout: TEST_TIMEOUT}, function () {
     let tmpDir: string;
 
     before(async function () {
@@ -132,7 +134,7 @@ describe('http-upload', function () {
     });
   });
 
-  describe('uploadFileToHttp', function () {
+  describe('uploadFileToHttp', {timeout: TEST_TIMEOUT}, function () {
     let tmpDir: string;
     let jsonPath: string;
 
@@ -155,7 +157,7 @@ describe('http-upload', function () {
         await server.close();
       }
       assert.equal(server.requests.length, 1);
-      return {request: server.requests[0], log, url: server.url};
+      return {request: server.requests[0], log};
     }
 
     describe('multipart body', function () {
@@ -252,6 +254,12 @@ describe('http-upload', function () {
         assert.equal(request.headers.authorization, `Basic ${Buffer.from('alice:secret').toString('base64')}`);
       });
 
+      it('should send Basic auth on a raw-body upload', async function () {
+        const {request} = await upload({method: 'PUT', fileFieldName: '', auth: {user: 'alice', pass: 'secret'}});
+        assert.equal(request.headers.authorization, `Basic ${Buffer.from('alice:secret').toString('base64')}`);
+        assert.equal(request.body.toString(), FILE_CONTENT);
+      });
+
       it('should send no Authorization header for incomplete credentials', async function () {
         const {request} = await upload({auth: {user: 'alice'}});
         assert.equal(request.headers.authorization, undefined);
@@ -266,13 +274,13 @@ describe('http-upload', function () {
         return JSON.parse(message.slice(message.indexOf('{')));
       }
 
-      it('should log the method, URL, given timeout and headers without the body', async function () {
-        const {log, url} = await upload({method: 'PATCH', timeout: 12345, headers: {'X-Trace-Id': 'trace-1'}});
+      // The URL, headers and auth are left out on purpose: the logged options currently include
+      // them unredacted (with a plaintext password when auth is set), which should not be pinned.
+      it('should log the method and given timeout without the body', async function () {
+        const {log} = await upload({method: 'PATCH', timeout: 12345});
         const options = loggedOptions(log);
-        assert.equal(options.url, url.href);
         assert.equal(options.method, 'PATCH');
         assert.equal(options.timeout, 12345);
-        assert.deepEqual(options.headers, {'X-Trace-Id': 'trace-1'});
         assert.equal('data' in options, false);
       });
 

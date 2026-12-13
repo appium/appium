@@ -3,7 +3,7 @@ import path from 'node:path';
 /**
  * Helper functions for E2E tests to spawn an `appium` subprocess.
  */
-import {console as supportConsole, fs} from '@appium/support';
+import {console as supportConsole, fs, net} from '@appium/support';
 import type {DriverType, PluginType} from '@appium/types';
 import type {CliExtensionSubcommand, ExtRecord} from 'appium/types/index.js';
 import {waitForCondition} from 'asyncbox';
@@ -11,7 +11,7 @@ import {exec, SubProcess} from 'teen_process';
 import type {ExecError} from 'teen_process';
 
 import {APPIUM_VER} from '../../lib/helpers/build.js';
-import {APPIUM_ROOT, getTestPort, resolveFixture, TEST_HOST} from '../helpers.js';
+import {APPIUM_ROOT, resolveFixture, TEST_HOST} from '../helpers.js';
 
 export const EXECUTABLE = path.join(APPIUM_ROOT, 'build', 'lib', 'main.js');
 
@@ -227,7 +227,9 @@ export async function startAppiumServer(
   args: CliArgs,
   opts: {basePath?: string} = {},
 ): Promise<AppiumServer> {
-  const port = await getTestPort();
+  // a fresh port per start (not the cached getTestPort()), so a server left over from an
+  // earlier start can never answer /status for this one
+  const port = await net.getFreePort();
   const url = `http://${TEST_HOST}:${port}${opts.basePath ?? ''}`;
   const statusUrl = `${url}/status`;
   const proc = new SubProcess(process.execPath, [EXECUTABLE, ...args, '--port', String(port)], {

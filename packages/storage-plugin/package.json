@@ -55,7 +55,7 @@
     "@appium/support": "8.0.3",
     "asyncbox": "7.1.0",
     "lru-cache": "11.5.4",
-    "ws": "8.23.1"
+    "ws": "8.23.2"
   },
   "devDependencies": {
     "@appium/types": "3.1.0"

@@ -300,6 +300,8 @@ describe('server close', function () {
       assert.ok(exit.notCalled);
     } finally {
       wss.close();
+      // a second close() resolves, so this also stops the server when the test failed before closing it
+      await wsServer.close();
     }
   });
 });

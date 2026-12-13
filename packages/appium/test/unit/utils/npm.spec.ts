@@ -286,18 +286,23 @@ describe('utils/npm', function () {
         );
         await writePkg(path.join(cwd, 'node_modules', 'driverA'), {
           name: 'driverA',
+          dependencies: {mid: '1.0.0', native: '1.0.0', old: '2.0.0', absent: '1.0.0'},
           allowScripts: {native: true, addon: true, 'old@<1': true, absent: true, bad: 'yes'},
         });
-        // dependencies of driverA: nested and hoisted ones
-        await writePkg(path.join(cwd, 'node_modules', 'driverA', 'node_modules', 'addon'), {version: '2.1.0'});
-        await writePkg(path.join(cwd, 'node_modules', 'driverA', 'node_modules', 'native'), {version: '1.0.0'});
-        await writePkg(path.join(cwd, 'node_modules', 'old'), {version: '2.0.0'});
+        // dependencies of driverA: nested, hoisted and deeply nested ones
+        const modulesA = path.join(cwd, 'node_modules', 'driverA', 'node_modules');
+        await writePkg(path.join(modulesA, 'mid'), {name: 'mid', version: '1.0.0', dependencies: {addon: '*'}});
+        await writePkg(path.join(modulesA, 'mid', 'node_modules', 'addon'), {name: 'addon', version: '2.1.0'});
+        await writePkg(path.join(modulesA, 'native'), {name: 'native', version: '1.0.0'});
+        await writePkg(path.join(cwd, 'node_modules', 'old'), {name: 'old', version: '2.0.0'});
+        // belongs to someone else
+        await writePkg(path.join(cwd, 'node_modules', 'addon'), {name: 'addon', version: '3.0.0'});
         const npm = new NPM();
         const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {other: true}});
 
         await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
 
-        // pinned to the installed versions, so other versions of `addon` stay unapproved;
+        // pinned to the versions installed for driverA, so `addon@3.0.0` stays unapproved;
         // `native` is decided by the user, `old` is out of the range, `absent` is not installed
         assert.deepStrictEqual(seen.atInstall.allowScripts, {
           mine: true,

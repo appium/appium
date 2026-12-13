@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import stream from 'node:stream';
-import {isDeepStrictEqual, promisify} from 'node:util';
+import {isDeepStrictEqual, promisify, types} from 'node:util';
 
 import {asyncmap} from 'asyncbox';
 import * as semver from 'semver';
@@ -64,8 +64,9 @@ export function hasValue<T>(val: T): val is NonNullable<T> {
 /**
  * Creates a memoized version of a function.
  *
- * If `fn` returns a promise that rejects, the failed entry is evicted from the cache,
+ * If `fn` returns a native promise that rejects, the failed entry is evicted from the cache,
  * so the next call retries instead of replaying the failure for the lifetime of the process.
+ * Other thenables are cached as they are, since observing them may have side effects.
  * Errors thrown synchronously are never cached.
  *
  * @param fn - Function to memoize
@@ -82,11 +83,11 @@ export function memoize<Fn extends (...args: any[]) => any>(
       return memoizedFn.cache.get(key) as ReturnType<Fn>;
     }
     const result = fn.apply(this, args);
-    if (typeof result?.then === 'function') {
+    if (types.isPromise(result)) {
       // Cache the original promise (it may carry extra members) and evict it if it rejects.
       // The derived promise only swallows the rejection for the eviction, callers still see it.
       // oxlint-disable-next-line promise/prefer-await-to-then -- the cache entry must stay the original promise
-      Promise.resolve(result).catch(() => {
+      result.catch(() => {
         if (memoizedFn.cache.get(key) === result) {
           memoizedFn.cache.delete(key);
         }

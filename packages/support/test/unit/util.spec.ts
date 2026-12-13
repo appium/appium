@@ -590,22 +590,25 @@ describe('util', function () {
       assert.strictEqual(await fn(), 1);
     });
 
-    it('should support thenables without catch()', async function () {
-      let callCount = 0;
+    it('should not observe custom thenables', async function () {
+      let factoryCalls = 0;
+      let thenCalls = 0;
       const fn = util.memoize(() => {
-        callCount += 1;
+        factoryCalls += 1;
         return {
           // oxlint-disable-next-line unicorn/no-thenable -- a thenable is exactly what is tested
-          then: (resolve: (v: number) => void, reject: (e: Error) => void) =>
-            callCount === 1 ? reject(new Error('boom')) : resolve(7),
+          then: (resolve: (v: number) => void) => {
+            thenCalls += 1;
+            resolve(7);
+          },
         };
       });
-      const first = fn();
-      await assert.rejects(Promise.resolve(first), /boom/);
-      assert.strictEqual(fn.cache.size, 0);
       assert.strictEqual(await fn(), 7);
+      // a lazy thenable runs once per await: the cache must not trigger it additionally
+      assert.strictEqual(thenCalls, 1);
       assert.strictEqual(await fn(), 7);
-      assert.strictEqual(callCount, 2);
+      assert.strictEqual(thenCalls, 2);
+      assert.strictEqual(factoryCalls, 1);
     });
 
     it('should return the original rejected promise and still evict it', async function () {

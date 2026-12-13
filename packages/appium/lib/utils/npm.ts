@@ -259,6 +259,8 @@ export class NPM {
   /**
    * Collects the install script policies declared by the packages that are already installed into
    * `APPIUM_HOME`, except for `excludePkg` (it is being (re)installed, so its new policy is used).
+   * Each entry is pinned to the exact version of the dependency installed for that package, so it
+   * cannot cover other versions of the same dependency pulled in by a later extension.
    */
   private async _readInstalledAllowScripts(
     cwd: string,
@@ -276,8 +278,22 @@ export class NPM {
     const result: AllowScripts = {};
     for (const name of names) {
       try {
-        const installed = JSON.parse(await fs.readFile(path.join(cwd, 'node_modules', name, 'package.json'), 'utf8'));
-        Object.assign(result, sanitizeAllowScripts(installed?.allowScripts));
+        const extDir = path.join(cwd, 'node_modules', name);
+        const installed = JSON.parse(await fs.readFile(path.join(extDir, 'package.json'), 'utf8'));
+        for (const [key, allowed] of Object.entries(sanitizeAllowScripts(installed?.allowScripts))) {
+          const depName = getPackageName(key);
+          const range = key.slice(depName.length + 1);
+          const version = await readInstalledVersion(
+            [path.join(extDir, 'node_modules'), path.join(cwd, 'node_modules')],
+            depName,
+          );
+          if (!version || (range && semver.validRange(range) && !semver.satisfies(version, range))) {
+            continue;
+          }
+          const pinned = `${depName}@${version}`;
+          // a deny is never turned into an allow by another extension
+          result[pinned] = allowed && result[pinned] !== false;
+        }
       } catch {
         // not installed or unreadable, so there is nothing to keep
       }
@@ -594,6 +610,21 @@ function sanitizeAllowScripts(declared: unknown): AllowScripts {
     return {};
   }
   return Object.fromEntries(Object.entries(declared).filter(([name, allowed]) => name && typeof allowed === 'boolean'));
+}
+
+/** Version of the package as installed under the first of `nodeModulesDirs` that has it */
+async function readInstalledVersion(nodeModulesDirs: string[], pkgName: string): Promise<string | null> {
+  for (const dir of nodeModulesDirs) {
+    try {
+      const {version} = JSON.parse(await fs.readFile(path.join(dir, pkgName, 'package.json'), 'utf8'));
+      if (typeof version === 'string' && semver.valid(version)) {
+        return version;
+      }
+    } catch {
+      // try the next location
+    }
+  }
+  return null;
 }
 
 /** Package name of a policy key, which is `name` or `name@versions` (the name may be scoped) */

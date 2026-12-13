@@ -112,6 +112,10 @@ describe('utils/npm', function () {
         });
         return {exec, seen};
       };
+      const writePkg = async (dir: string, json: object) => {
+        await fs.mkdirp(dir);
+        await fs.writeFile(path.join(dir, 'package.json'), JSON.stringify(json));
+      };
       const readHome = async (cwd: string) => JSON.parse(await fs.readFile(path.join(cwd, 'package.json'), 'utf8'));
 
       it('applies the policy declared by a registry package only while it is being installed', async function (t) {
@@ -280,18 +284,27 @@ describe('utils/npm', function () {
             allowScripts: {mine: true, native: false},
           }),
         );
-        await fs.mkdirp(path.join(cwd, 'node_modules', 'driverA'));
-        await fs.writeFile(
-          path.join(cwd, 'node_modules', 'driverA', 'package.json'),
-          JSON.stringify({name: 'driverA', allowScripts: {native: true, addon: true, bad: 'yes'}}),
-        );
+        await writePkg(path.join(cwd, 'node_modules', 'driverA'), {
+          name: 'driverA',
+          allowScripts: {native: true, addon: true, 'old@<1': true, absent: true, bad: 'yes'},
+        });
+        // dependencies of driverA: nested and hoisted ones
+        await writePkg(path.join(cwd, 'node_modules', 'driverA', 'node_modules', 'addon'), {version: '2.1.0'});
+        await writePkg(path.join(cwd, 'node_modules', 'driverA', 'node_modules', 'native'), {version: '1.0.0'});
+        await writePkg(path.join(cwd, 'node_modules', 'old'), {version: '2.0.0'});
         const npm = new NPM();
         const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {other: true}});
 
         await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
 
-        // the user decision on `native` wins over the one of driverA
-        assert.deepStrictEqual(seen.atInstall.allowScripts, {mine: true, native: false, addon: true, other: true});
+        // pinned to the installed versions, so other versions of `addon` stay unapproved;
+        // `native` is decided by the user, `old` is out of the range, `absent` is not installed
+        assert.deepStrictEqual(seen.atInstall.allowScripts, {
+          mine: true,
+          native: false,
+          'addon@2.1.0': true,
+          other: true,
+        });
         assert.deepStrictEqual((await readHome(cwd)).allowScripts, {mine: true, native: false});
       });
 

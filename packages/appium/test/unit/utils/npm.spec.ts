@@ -282,24 +282,22 @@ describe('utils/npm', function () {
         policy: Record<string, unknown>,
         nested: Record<string, string> = {},
         home: object = {},
+        {spec = '1.0.0', metadata = {driverName: 'a'}}: {spec?: string; metadata?: object | null} = {},
       ) => {
-        await fs.writeFile(
-          path.join(cwd, 'package.json'),
-          JSON.stringify({devDependencies: {driverA: '1.0.0'}, ...home}),
-        );
+        await fs.writeFile(path.join(cwd, 'package.json'), JSON.stringify({devDependencies: {driverA: spec}, ...home}));
         const dir = path.join(cwd, 'node_modules', 'driverA');
-        await writePkg(dir, {name: 'driverA', dependencies: nested, allowScripts: policy});
+        await writePkg(dir, {
+          name: 'driverA',
+          dependencies: nested,
+          allowScripts: policy,
+          ...(metadata ? {appium: metadata} : {}),
+        });
         for (const [name, version] of Object.entries(nested)) {
           await writePkg(path.join(dir, 'node_modules', name), {name, version});
         }
       };
-      const install = async (npm: NPM, cwd: string, pkgName: string, installedNpmExtensions = ['driverA']) =>
-        await npm.installPackage(cwd, pkgName, {
-          pkgName,
-          installType: 'npm',
-          hasAppiumDependency: false,
-          installedNpmExtensions,
-        });
+      const install = async (npm: NPM, cwd: string, pkgName: string) =>
+        await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
 
       it('keeps the policies of the installed extensions in force for the next installation', async function (t) {
         const {cwd, pkgName} = await createInstalledPackage(t);
@@ -332,14 +330,65 @@ describe('utils/npm', function () {
       });
 
       it('restores the policies only of the registry-installed extensions', async function (t) {
+        for (const options of [
+          {spec: 'file:../driverA'},
+          {spec: 'git+https://github.com/org/driverA.git'},
+          {metadata: null}, // an ordinary dependency
+        ]) {
+          const {cwd, pkgName} = await createInstalledPackage(t);
+          await installDriverA(cwd, {addon: true}, {addon: '1.0.0'}, {}, options);
+          const npm = new NPM();
+          const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {other: true}});
+
+          await install(npm, cwd, pkgName);
+
+          assert.deepStrictEqual(seen.atInstall.allowScripts, {other: true}, JSON.stringify(options));
+        }
+      });
+
+      it('lets a later install see the approvals of an install that overlaps with it', async function (t) {
         const {cwd, pkgName} = await createInstalledPackage(t);
-        await installDriverA(cwd, {addon: true}, {addon: '1.0.0'});
+        await fs.writeFile(path.join(cwd, 'package.json'), '{}');
         const npm = new NPM();
-        const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {other: true}});
+        const seenByB: any[] = [];
+        t.mock.method(npm, 'exec', async (command: string, args: string[]) => {
+          const isA = args.some((arg) => arg.startsWith('driverA'));
+          if (command === 'pack') {
+            return {stdout: '', stderr: '', code: 0, json: [{name: 'x', version: '1.0.0'}]};
+          }
+          if (command === 'view') {
+            return {stdout: '', stderr: '', code: 0, json: isA ? {addon: true} : {}};
+          }
+          if (command === 'install' && isA) {
+            // npm registers driverA in the home and installs its dependency
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            await writePkg(path.join(cwd, 'node_modules', 'driverA', 'node_modules', 'addon'), {
+              name: 'addon',
+              version: '1.0.0',
+            });
+            await writePkg(path.join(cwd, 'node_modules', 'driverA'), {
+              name: 'driverA',
+              appium: {driverName: 'a'},
+              dependencies: {addon: '1.0.0'},
+              allowScripts: {addon: true},
+            });
+            await fs.writeFile(
+              path.join(cwd, 'package.json'),
+              JSON.stringify({...(await readHome(cwd)), devDependencies: {driverA: '1.0.0'}}),
+            );
+          } else if (command === 'install') {
+            seenByB.push((await readHome(cwd)).allowScripts);
+          }
+          return {stdout: '', stderr: '', code: 0};
+        });
+        const installA = npm
+          .installPackage(cwd, 'driverA', {pkgName: 'driverA', installType: 'npm', hasAppiumDependency: false})
+          .catch(() => {});
+        // B starts before A is registered anywhere
+        const installB = install(npm, cwd, pkgName);
+        await Promise.all([installA, installB]);
 
-        await install(npm, cwd, pkgName, []);
-
-        assert.deepStrictEqual(seen.atInstall.allowScripts, {other: true});
+        assert.deepStrictEqual(seenByB, [{'addon@1.0.0': true}]);
       });
 
       it('lets a deny win when the policies of the installed and the new extension collide', async function (t) {
@@ -438,6 +487,66 @@ describe('utils/npm', function () {
 
         assert.deepStrictEqual((await readHome(cwd)).allowScripts, {mine: true, edited: false});
         assert.ok(!(await fs.exists(journal)));
+      });
+
+      it('stops, and recovers on a retry, if the leftovers of an interrupted installation cannot be removed', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await fs.writeFile(
+          path.join(cwd, 'package.json'),
+          JSON.stringify({allowScripts: {mine: true, leftover: true}}),
+        );
+        const journal = path.join(cwd, path.dirname(INSTALL_LOCKFILE_RELATIVE_PATH), 'allow-scripts.pending.json');
+        await fs.mkdirp(path.dirname(journal));
+        await fs.writeFile(journal, JSON.stringify({added: {leftover: true}}));
+        const npm = new NPM();
+        const {exec} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {native: true}});
+        const writeFile = fs.writeFile.bind(fs);
+        const failing = t.mock.method(fs, 'writeFile', async () => {
+          throw new Error('disk is full');
+        });
+
+        await assert.rejects(install(npm, cwd, pkgName), /disk is full/);
+
+        // nothing has been changed or installed, and the leftovers are still known
+        assert.ok(!exec.mock.calls.some((call) => call.arguments[0] === 'install'));
+        assert.deepStrictEqual((await readHome(cwd)).allowScripts, {mine: true, leftover: true});
+        assert.deepStrictEqual(JSON.parse(await fs.readFile(journal, 'utf8')), {added: {leftover: true}});
+
+        failing.mock.restore();
+        t.mock.method(fs, 'writeFile', writeFile);
+        await install(npm, cwd, pkgName);
+
+        assert.deepStrictEqual((await readHome(cwd)).allowScripts, {mine: true});
+        assert.ok(!(await fs.exists(journal)));
+      });
+
+      it('never writes the package.json in place', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        const original = JSON.stringify({devDependencies: {other: '1.0.0'}});
+        await fs.writeFile(path.join(cwd, 'package.json'), original);
+        const npm = new NPM();
+        stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {native: true}});
+        const writeFile = fs.writeFile.bind(fs);
+        const targets: string[] = [];
+        t.mock.method(fs, 'writeFile', async (file: string, ...rest: any[]) => {
+          targets.push(file);
+          return await (writeFile as any)(file, ...rest);
+        });
+
+        await install(npm, cwd, pkgName);
+
+        assert.ok(targets.length > 0);
+        assert.ok(!targets.includes(path.join(cwd, 'package.json')));
+        // a failure of the final step leaves the original untouched, with no temporary file around
+        t.mock.method(fs, 'rename', async () => {
+          throw new Error('interrupted');
+        });
+        await assert.rejects(install(npm, cwd, pkgName), /interrupted/);
+        assert.deepStrictEqual(await readHome(cwd), JSON.parse(original));
+        assert.deepStrictEqual(
+          (await fs.readdir(cwd)).filter((name) => name.endsWith('.tmp')),
+          [],
+        );
       });
 
       it('journals the added entries while the installation is running', async function (t) {

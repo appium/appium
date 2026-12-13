@@ -888,7 +888,6 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
             pkgName,
             installType,
             hasAppiumDependency: await hasAppiumDependency(appiumHome),
-            installedNpmExtensions: this._getInstalledNpmExtensionNames(),
           }),
       );
 
@@ -909,17 +908,6 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
       const message = err instanceof Error ? err.message : String(err);
       throw this._createFatalError(`Encountered an error when installing package: ${message}`);
     }
-  }
-
-  /** Package names of all the drivers and plugins that have been installed from the npm registry */
-  private _getInstalledNpmExtensionNames(): string[] {
-    const {manifest} = this.config;
-    return [
-      ...Object.values(manifest.getExtensionData('driver')),
-      ...Object.values(manifest.getExtensionData('plugin')),
-    ]
-      .filter((ext) => ext.installType === INSTALL_TYPE_NPM)
-      .map((ext) => ext.pkgName);
   }
 
   /**

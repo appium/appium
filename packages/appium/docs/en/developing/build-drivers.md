@@ -480,11 +480,14 @@ installed from the npm registry:
 }
 ```
 
-The policy applies only while your extension is being installed: Appium adds the entries to the
-`package.json` of the Appium home for the duration of `npm install` and removes them afterwards, so
-it never affects other extensions. Entries for packages that the user has already decided on
-are skipped, so the decision of the user always wins. The policy of the exact version that is
-installed is used. This only applies to `appium driver install` and
+The policy is not kept in the `package.json` of the Appium home: Appium adds the entries for the
+duration of `npm install` and removes them afterwards. While another extension is being installed,
+npm checks the dependencies of all the extensions, so Appium also adds the policies of the
+extensions installed from the registry earlier. Their entries are narrowed to the versions of the
+dependencies that are installed for them; another extension that depends on exactly the same
+version of such a package is covered by the same entry. Entries for packages that the user has
+already decided on are skipped, so the decision of the user always wins, and a denial always wins
+over an approval. The policy of the exact version that is installed is used. This only applies to `appium driver install` and
 `appium plugin install` of a published package. Extensions installed from a local path keep their
 dependencies in their own folder and use their own `allowScripts`.
 

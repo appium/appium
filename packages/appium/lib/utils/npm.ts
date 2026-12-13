@@ -28,8 +28,6 @@ export interface InstallPackageOpts {
   installType?: string;
   /** Whether `cwd` (or an ancestor) already declares a dependency on `appium` */
   hasAppiumDependency: boolean;
-  /** Package names of the registry-installed extensions, whose install script policy has to stay in force */
-  installedNpmExtensions?: string[];
 }
 
 /** Result of {@link NPM.installPackage} */
@@ -237,7 +235,7 @@ export class NPM {
    * Installs a package w/ `npm`
    */
   async installPackage(cwd: string, installSpec: string, opts: InstallPackageOpts): Promise<NpmInstallReceipt> {
-    const {pkgName, installType, hasAppiumDependency, installedNpmExtensions = []} = opts;
+    const {pkgName, installType, hasAppiumDependency} = opts;
     let installStr = installSpec;
     let declaredAllowScripts: AllowScripts = {};
     if (installType === 'npm') {
@@ -272,13 +270,13 @@ export class NPM {
         const nodeErr = err as NodeJS.ErrnoException;
         if (nodeErr.code === 'ENOENT') {
           dummyPkgJson = {};
-          await fs.writeFile(dummyPkgPath, JSON.stringify(dummyPkgJson, null, 2), 'utf8');
+          await writeJsonAtomic(dummyPkgPath, dummyPkgJson);
         } else {
           throw err;
         }
       }
       // Strict mode checks the whole tree, so the policies of the installed extensions must stay in force
-      const installedAllowScripts = await this._readInstalledAllowScripts(cwd, installedNpmExtensions, pkgName);
+      const installedAllowScripts = await this._readInstalledAllowScripts(cwd, dummyPkgJson, pkgName);
       const addedAllowScripts = await this._applyDeclaredAllowScripts(
         cwd,
         mergePolicies(installedAllowScripts, declaredAllowScripts),
@@ -366,9 +364,9 @@ export class NPM {
       return {};
     }
     const addedEntries = {...userEntries, ...Object.fromEntries(added)};
-    await fs.writeFile(this._getAllowScriptsJournalPath(cwd), JSON.stringify({added: addedEntries}), 'utf8');
+    await writeJsonAtomic(this._getAllowScriptsJournalPath(cwd), {added: addedEntries});
     pkgJson.allowScripts = {...existing, ...addedEntries};
-    await fs.writeFile(pkgJsonPath, JSON.stringify(pkgJson, null, 2), 'utf8');
+    await writeJsonAtomic(pkgJsonPath, pkgJson);
     return addedEntries;
   }
 
@@ -385,24 +383,38 @@ export class NPM {
   }
 
   /**
-   * Collects the install script policies declared by the registry-installed extensions, except for
-   * `excludePkg` (it is being (re)installed, so its new policy is used). Each entry is narrowed to
-   * the exact versions of the dependency installed for that extension (at any depth of its
-   * dependency tree), so it cannot cover other versions pulled in by a later extension.
+   * Collects the install script policies declared by the registry-installed extensions of
+   * `APPIUM_HOME`, except for `excludePkg` (it is being (re)installed, so its new policy is used).
+   * They are found by the `package.json` of the home (which is consistent under the install lock,
+   * unlike the manifest, that is updated after the lock is released): a dependency with a registry
+   * version that carries the Appium extension metadata. Each entry is narrowed to the exact versions
+   * of the dependency installed for that extension (at any depth of its dependency tree), so it
+   * cannot cover other versions pulled in by a later extension.
    */
   private async _readInstalledAllowScripts(
     cwd: string,
-    extensionNames: string[],
+    pkgJson: Record<string, unknown>,
     excludePkg: string,
   ): Promise<AllowScripts> {
-    const result: AllowScripts = {};
-    for (const name of new Set(extensionNames)) {
-      if (name === excludePkg) {
-        continue;
+    const extensionNames = new Set<string>();
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+      const deps = pkgJson[field];
+      for (const [name, spec] of Object.entries(deps && typeof deps === 'object' ? deps : {})) {
+        // local paths, Git/tarball URLs and aliases are not registry installs
+        if (typeof spec === 'string' && !/[:/]/.test(spec)) {
+          extensionNames.add(name);
+        }
       }
+    }
+    extensionNames.delete(excludePkg);
+    const result: AllowScripts = {};
+    for (const name of extensionNames) {
       try {
         const extDir = path.join(cwd, 'node_modules', name);
         const installed = JSON.parse(await fs.readFile(path.join(extDir, 'package.json'), 'utf8'));
+        if (!installed?.appium || typeof installed.appium !== 'object') {
+          continue;
+        }
         const policy = Object.entries(sanitizeAllowScripts(installed?.allowScripts)).map(([key, allowed]) => ({
           key,
           allowed,
@@ -448,30 +460,38 @@ export class NPM {
     }
   }
 
-  /** Removes the entries that a previous run has added and has not managed to remove (e.g. it was killed) */
+  /**
+   * Removes the entries that a previous run has added and has not managed to remove (e.g. it was killed).
+   * Throws if they cannot be removed, so no further change is made while an entry is still unowned.
+   */
   private async _recoverAllowScripts(cwd: string): Promise<void> {
     const journalPath = this._getAllowScriptsJournalPath(cwd);
     let journal: {added?: unknown};
     try {
       journal = JSON.parse(await fs.readFile(journalPath, 'utf8'));
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-        log.warn(`Ignoring the unreadable journal '${journalPath}': ${(err as Error).message}`);
-        await fs.rimraf(journalPath);
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return;
       }
+      if (!(err instanceof SyntaxError)) {
+        throw err;
+      }
+      log.warn(`Ignoring the corrupted journal '${journalPath}': ${err.message}`);
+      await fs.rimraf(journalPath);
       return;
     }
     const pkgJsonPath = path.join(cwd, 'package.json');
     try {
       await removePolicyEntries(pkgJsonPath, sanitizeAllowScripts(journal?.added));
       await fs.rimraf(journalPath);
-      log.info(`Removed the leftover install script policy of an interrupted installation from '${pkgJsonPath}'`);
     } catch (err) {
-      log.warn(
-        `Could not remove the leftover install script policy from '${pkgJsonPath}': ${(err as Error).message}. ` +
-          `Please remove the entries listed in '${journalPath}' manually`,
+      throw new Error(
+        `Could not remove the leftover install script policy of an interrupted installation from '${pkgJsonPath}': ` +
+          `${(err as Error).message}. Retry, or remove the entries listed in '${journalPath}' manually and delete that file`,
+        {cause: err},
       );
     }
+    log.info(`Removed the leftover install script policy of an interrupted installation from '${pkgJsonPath}'`);
   }
 
   private _getAllowScriptsJournalPath(cwd: string): string {
@@ -786,5 +806,17 @@ async function removePolicyEntries(pkgJsonPath: string, entries: AllowScripts): 
   } else {
     delete pkgJson.allowScripts;
   }
-  await fs.writeFile(pkgJsonPath, JSON.stringify(pkgJson, null, 2), 'utf8');
+  await writeJsonAtomic(pkgJsonPath, pkgJson);
+}
+
+/** Writes via a sibling temporary file, so an interruption cannot leave a truncated file behind */
+async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
+  const tmpPath = `${filePath}.${process.pid}.tmp`;
+  try {
+    await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+    await fs.rename(tmpPath, filePath);
+  } catch (err) {
+    await fs.rimraf(tmpPath);
+    throw err;
+  }
 }

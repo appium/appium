@@ -135,8 +135,9 @@ describe('utils/npm', function () {
           'view',
           [`${pkgName}@1.0.0`, 'allowScripts'],
         ]);
-        assert.strictEqual(exec.mock.calls[2].arguments[0], 'install');
-        assert.deepStrictEqual(exec.mock.calls[2].arguments[1]?.at(-1), `${pkgName}@1.0.0`);
+        assert.deepStrictEqual(exec.mock.calls[2].arguments.slice(0, 2), ['config', ['get', 'allow-scripts']]);
+        assert.strictEqual(exec.mock.calls[3].arguments[0], 'install');
+        assert.deepStrictEqual(exec.mock.calls[3].arguments[1]?.at(-1), `${pkgName}@1.0.0`);
         // the policy is in place while npm installs the package...
         assert.deepStrictEqual(seen.atInstall, {
           devDependencies: {other: '1.0.0'},
@@ -275,34 +276,51 @@ describe('utils/npm', function () {
         assert.deepStrictEqual(await readHome(cwd), {});
       });
 
-      it('keeps the policies of the installed extensions in force for the next installation', async function (t) {
-        const {cwd, pkgName} = await createInstalledPackage(t);
+      // Installs `driverA` (declaring `policy`) with the given nested dependencies into the home
+      const installDriverA = async (
+        cwd: string,
+        policy: Record<string, unknown>,
+        nested: Record<string, string> = {},
+        home: object = {},
+      ) => {
         await fs.writeFile(
           path.join(cwd, 'package.json'),
-          JSON.stringify({
-            devDependencies: {driverA: '1.0.0', gone: '1.0.0'},
-            allowScripts: {mine: true, native: false},
-          }),
+          JSON.stringify({devDependencies: {driverA: '1.0.0'}, ...home}),
         );
-        await writePkg(path.join(cwd, 'node_modules', 'driverA'), {
-          name: 'driverA',
-          dependencies: {mid: '1.0.0', native: '1.0.0', old: '2.0.0', absent: '1.0.0'},
-          allowScripts: {native: true, addon: true, 'old@<1': true, absent: true, bad: 'yes'},
+        const dir = path.join(cwd, 'node_modules', 'driverA');
+        await writePkg(dir, {name: 'driverA', dependencies: nested, allowScripts: policy});
+        for (const [name, version] of Object.entries(nested)) {
+          await writePkg(path.join(dir, 'node_modules', name), {name, version});
+        }
+      };
+      const install = async (npm: NPM, cwd: string, pkgName: string, installedNpmExtensions = ['driverA']) =>
+        await npm.installPackage(cwd, pkgName, {
+          pkgName,
+          installType: 'npm',
+          hasAppiumDependency: false,
+          installedNpmExtensions,
         });
-        // dependencies of driverA: nested, hoisted and deeply nested ones
+
+      it('keeps the policies of the installed extensions in force for the next installation', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await installDriverA(
+          cwd,
+          {native: true, addon: true, 'old@<1': true, absent: true, bad: 'yes'},
+          {native: '1.0.0', old: '2.0.0'},
+          {allowScripts: {mine: true, native: false}},
+        );
+        // deeply nested and hoisted dependencies of driverA
         const modulesA = path.join(cwd, 'node_modules', 'driverA', 'node_modules');
-        await writePkg(path.join(modulesA, 'mid'), {name: 'mid', version: '1.0.0', dependencies: {addon: '*'}});
-        await writePkg(path.join(modulesA, 'mid', 'node_modules', 'addon'), {name: 'addon', version: '2.1.0'});
-        await writePkg(path.join(modulesA, 'native'), {name: 'native', version: '1.0.0'});
-        await writePkg(path.join(cwd, 'node_modules', 'old'), {name: 'old', version: '2.0.0'});
+        await writePkg(path.join(modulesA, 'old'), {name: 'old', version: '2.0.0', dependencies: {addon: '*'}});
+        await writePkg(path.join(modulesA, 'old', 'node_modules', 'addon'), {name: 'addon', version: '2.1.0'});
         // belongs to someone else
         await writePkg(path.join(cwd, 'node_modules', 'addon'), {name: 'addon', version: '3.0.0'});
         const npm = new NPM();
         const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {other: true}});
 
-        await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
+        await install(npm, cwd, pkgName);
 
-        // pinned to the versions installed for driverA, so `addon@3.0.0` stays unapproved;
+        // narrowed to the versions installed for driverA, so `addon@3.0.0` stays unapproved;
         // `native` is decided by the user, `old` is out of the range, `absent` is not installed
         assert.deepStrictEqual(seen.atInstall.allowScripts, {
           mine: true,
@@ -311,6 +329,138 @@ describe('utils/npm', function () {
           other: true,
         });
         assert.deepStrictEqual((await readHome(cwd)).allowScripts, {mine: true, native: false});
+      });
+
+      it('restores the policies only of the registry-installed extensions', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await installDriverA(cwd, {addon: true}, {addon: '1.0.0'});
+        const npm = new NPM();
+        const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {other: true}});
+
+        await install(npm, cwd, pkgName, []);
+
+        assert.deepStrictEqual(seen.atInstall.allowScripts, {other: true});
+      });
+
+      it('lets a deny win when the policies of the installed and the new extension collide', async function (t) {
+        for (const [installed, incoming, expected] of [
+          [false, true, false],
+          [true, false, false],
+        ]) {
+          const {cwd, pkgName} = await createInstalledPackage(t);
+          await installDriverA(cwd, {addon: installed}, {addon: '1.0.0'});
+          const npm = new NPM();
+          const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {'addon@1.0.0': incoming}});
+
+          await install(npm, cwd, pkgName);
+
+          assert.deepStrictEqual(seen.atInstall.allowScripts, {'addon@1.0.0': expected});
+        }
+      });
+
+      it('restores URL identities as they are and ignores what npm ignores', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        const tarball = 'https://registry.example.com/addon/-/addon-1.0.0.tgz';
+        await installDriverA(
+          cwd,
+          {
+            [tarball]: true,
+            'git+ssh://git@github.com/org/addon.git#abc': true,
+            'addon@^1': true,
+            'addon@latest': true,
+            'addon@1.0.0 || 3.0.0': true,
+            'nope@*': true,
+          },
+          {addon: '1.0.0'},
+        );
+        const npm = new NPM();
+        const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {other: true}});
+
+        await install(npm, cwd, pkgName);
+
+        assert.deepStrictEqual(seen.atInstall.allowScripts, {
+          [tarball]: true,
+          'git+ssh://git@github.com/org/addon.git#abc': true,
+          'addon@1.0.0': true,
+          other: true,
+        });
+      });
+
+      it('keeps the approvals of the user in .npmrc in force', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        const npm = new NPM();
+        let atInstall: any;
+        t.mock.method(npm, 'exec', async (command: string) => {
+          if (command === 'install') {
+            atInstall = await readHome(cwd);
+          }
+          return command === 'config'
+            ? {stdout: 'mine,@scope/mine@1.0.0\n', stderr: '', code: 0}
+            : {
+                stdout: '',
+                stderr: '',
+                code: 0,
+                ...mockLookup(command, {version: '1.0.0', allowScripts: {native: true, mine: false}}),
+              };
+        });
+
+        await install(npm, cwd, pkgName);
+
+        // `.npmrc` is ignored by npm once package.json has a policy, so its entries are carried over
+        assert.deepStrictEqual(atInstall.allowScripts, {mine: true, '@scope/mine@1.0.0': true, native: true});
+        assert.strictEqual((await readHome(cwd)).allowScripts, undefined);
+      });
+
+      it('does not ask for .npmrc if the package.json declares a policy', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await fs.writeFile(path.join(cwd, 'package.json'), JSON.stringify({allowScripts: {mine: true}}));
+        const npm = new NPM();
+        const {exec} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {native: true}});
+
+        await install(npm, cwd, pkgName);
+
+        assert.ok(!exec.mock.calls.some((call) => call.arguments[0] === 'config'));
+      });
+
+      it('removes the leftovers of an interrupted installation, but not the genuine entries', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await fs.writeFile(
+          path.join(cwd, 'package.json'),
+          JSON.stringify({allowScripts: {mine: true, leftover: true, edited: false}}),
+        );
+        const journal = path.join(cwd, path.dirname(INSTALL_LOCKFILE_RELATIVE_PATH), 'allow-scripts.pending.json');
+        await fs.mkdirp(path.dirname(journal));
+        await fs.writeFile(journal, JSON.stringify({added: {leftover: true, edited: true}}));
+        const npm = new NPM();
+        stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {}});
+
+        await install(npm, cwd, pkgName);
+
+        assert.deepStrictEqual((await readHome(cwd)).allowScripts, {mine: true, edited: false});
+        assert.ok(!(await fs.exists(journal)));
+      });
+
+      it('journals the added entries while the installation is running', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        const journal = path.join(cwd, path.dirname(INSTALL_LOCKFILE_RELATIVE_PATH), 'allow-scripts.pending.json');
+        const npm = new NPM();
+        let journaled: any;
+        t.mock.method(npm, 'exec', async (command: string) => {
+          if (command === 'install') {
+            journaled = JSON.parse(await fs.readFile(journal, 'utf8'));
+          }
+          return {
+            stdout: '',
+            stderr: '',
+            code: 0,
+            ...mockLookup(command, {version: '1.0.0', allowScripts: {native: true}}),
+          };
+        });
+
+        await install(npm, cwd, pkgName);
+
+        assert.deepStrictEqual(journaled, {added: {native: true}});
+        assert.ok(!(await fs.exists(journal)));
       });
 
       it('does not touch the package.json if the package declares nothing new', async function (t) {

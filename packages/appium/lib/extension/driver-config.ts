@@ -15,7 +15,7 @@ export type MatchedDriver = {
   driverName: string;
 };
 
-type DriverNameMap = Map<DriverClass, string>;
+export type DriverNameMap = Map<DriverClass, string>;
 
 export class DriverConfig extends ExtensionConfig<DriverType> {
   private static readonly _instances = new WeakMap<Manifest, DriverConfig>();
@@ -74,15 +74,10 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     return await super._validate(this.manifest.getExtensionData(DRIVER_TYPE));
   }
 
-  /**
-   * Registers an already-imported driver class without mutating extensions.yaml.
-   *
-   * Uses a static automationName string, or the class name with a trailing Driver
-   * suffix removed. Package metadata is not inferred from the class.
-   */
-  addEmbeddedDriver(driver: DriverClass): string {
-    const entry = describeEmbeddedDriver(driver);
-    const {driverName, automationName} = entry;
+  /** Registers a directly supplied driver for this server only. */
+  addEmbeddedDriver(value: object): EmbeddedDriver {
+    const entry = describeEmbeddedDriver(value);
+    const {driver, driverName, automationName} = entry;
     const automationKey = automationName.toLowerCase();
     this.assertSameAutomationName(driverName, this.installedExtensions[driverName]?.automationName, automationName);
     const existing = this.embeddedDrivers.get(automationKey);
@@ -95,7 +90,7 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
       }
     }
     this.embeddedDrivers.set(automationKey, entry);
-    return driverName;
+    return entry;
   }
 
   /** Loads the preferred drivers and applies the successfully loaded selection to session matching. */
@@ -112,30 +107,20 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     return activeDrivers;
   }
 
-  /** Prints the drivers loaded for a server, or the installed drivers if called without a selection. */
-  override print(activeNames?: string[]): void {
-    if (
-      !activeNames ||
-      (!activeNames.length && !Object.keys(this.installedExtensions).length && !this.embeddedDrivers.size)
-    ) {
+  /** Lists this server's selected drivers, or the installed drivers for a CLI startup. */
+  printServerDrivers(): void {
+    if (!this.activeDriverNames) {
       super.print();
-      return;
-    }
-    if (!activeNames.length) {
-      log.info('No drivers are active.');
       return;
     }
     const embeddedByName = new Map([...this.embeddedDrivers.values()].map((entry) => [entry.driverName, entry]));
     const installed = this.installedExtensions;
     log.info('Active drivers:');
-    for (const name of activeNames) {
+    for (const name of this.activeDriverNames) {
       const embedded = embeddedByName.get(name);
-      const manifest = installed[name];
       const description = embedded
         ? `${name} (embedded, automationName '${embedded.automationName}')`
-        : manifest
-          ? this.extensionDesc(name, manifest)
-          : name;
+        : this.extensionDesc(name, installed[name]);
       log.info(`  - ${description}`);
     }
   }
@@ -161,22 +146,22 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
         `'${automationName}' and platformName '${platformName}'`,
     );
 
-    try {
-      const embedded = this.embeddedDrivers.get(automationName.toLowerCase());
-      if (embedded && (!this.activeDriverNames || this.activeDriverNames.has(embedded.driverName))) {
-        if (
-          embedded.platformNames &&
-          !embedded.platformNames.some((name) => name.toLowerCase() === platformName.toLowerCase())
-        ) {
-          throw new Error(
-            `Driver '${embedded.driverName}' supports automationName '${automationName}', ` +
-              `but not platformName '${platformName}'. Supported platformNames are: ${JSON.stringify(embedded.platformNames)}`,
-          );
-        }
-        log.info(`Using directly supplied '${embedded.driver.name}' driver for automationName '${automationName}'`);
-        return {driver: embedded.driver, version: '', driverName: embedded.driverName};
+    const embedded = this.embeddedDrivers.get(automationName.toLowerCase());
+    if (embedded && (!this.activeDriverNames || this.activeDriverNames.has(embedded.driverName))) {
+      if (
+        embedded.platformNames &&
+        !embedded.platformNames.some((name) => name.toLowerCase() === platformName.toLowerCase())
+      ) {
+        throw new errors.SessionNotCreatedError(
+          `Driver '${embedded.driverName}' supports automationName '${automationName}', ` +
+            `but not platformName '${platformName}'. Supported platformNames are: ${JSON.stringify(embedded.platformNames)}`,
+        );
       }
+      log.info(`Using directly supplied '${embedded.driver.name}' driver for automationName '${automationName}'`);
+      return {driver: embedded.driver, version: '', driverName: embedded.driverName};
+    }
 
+    try {
       const {driverName, mainClass, version} = this._getDriverBySupport(automationName, platformName);
       log.info(`The '${driverName}' driver was installed and matched caps.`);
       log.info(`Will require it at ${this.getInstallPath(driverName)}`);
@@ -230,6 +215,14 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     }
     return [...requested].filter((driverName) => {
       const {automationName} = drivers[driverName];
+      const embedded = this.embeddedDrivers.get(automationName.toLowerCase());
+      if (embedded) {
+        log.warn(
+          `Skipping requested installed driver '${driverName}': embedded driver '${embedded.driverName}' ` +
+            `takes precedence for automationName '${automationName}'.`,
+        );
+        return false;
+      }
       const preferredName = preferredNames.get(automationName.toLowerCase());
       if (preferredName !== undefined && !requested.has(preferredName)) {
         throw new TypeError(

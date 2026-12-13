@@ -85,7 +85,7 @@ export class AppiumMainRunner {
 
     this.attachSignalHandlers(appiumDriver, server);
 
-    driverConfig.print(driverConfig.activeProgrammaticDriverNames);
+    driverConfig.printServerDrivers();
     pluginConfig.print([...pluginClasses.values()]);
 
     return server as Cmd extends CliCommandServer ? AppiumServer : void;

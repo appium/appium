@@ -7,16 +7,19 @@ export type EmbeddedDriver = {
   platformNames?: string[];
 };
 
-/** Derives the driver name, automation name and supported platforms from an imported driver class. */
-export function describeEmbeddedDriver(driver: DriverClass): EmbeddedDriver {
-  const {automationName: declaredAutomationName, platformNames} = driver as DriverClass & {
-    automationName?: unknown;
-    platformNames?: unknown;
-  };
-  const automationName =
-    typeof declaredAutomationName === 'string' ? declaredAutomationName : driver.name.replace(/Driver$/, '');
-  if (!automationName) {
-    throw new TypeError('An embedded Appium driver must have a class name or static automationName');
+type DriverMetadata = {automationName?: unknown; platformNames?: unknown};
+
+/** Resolves an imported class, module namespace or explicit driver descriptor. */
+export function describeEmbeddedDriver(value: object): EmbeddedDriver {
+  const driver = unwrapEmbeddedDriver(value);
+  const declared = driver as DriverClass & DriverMetadata;
+  const metadata: DriverMetadata = 'driver' in value && value.driver === driver ? (value as DriverMetadata) : {};
+  const {
+    automationName = declared.automationName ?? driver.name.replace(/Driver$/, ''),
+    platformNames = declared.platformNames,
+  } = metadata;
+  if (typeof automationName !== 'string' || !automationName.trim()) {
+    throw new TypeError('An embedded Appium driver must have a non-empty automationName or class name');
   }
   if (
     platformNames !== undefined &&
@@ -36,4 +39,35 @@ export function describeEmbeddedDriver(driver: DriverClass): EmbeddedDriver {
     automationName,
     platformNames: platformNames === undefined ? undefined : [...(platformNames as string[])],
   };
+}
+
+function isDriverClass(value: unknown): value is DriverClass {
+  return (
+    typeof value === 'function' &&
+    typeof (value as {prototype?: {createSession?: unknown}}).prototype?.createSession === 'function'
+  );
+}
+
+/**
+ * Accept a direct class or an ESM namespace/default-export wrapper. Requiring
+ * exactly one distinct DriverClass keeps ambiguous module namespaces explicit.
+ */
+function unwrapEmbeddedDriver(value: object): DriverClass {
+  if (isDriverClass(value)) {
+    return value;
+  }
+  const candidates = new Set<DriverClass>();
+  if (value && typeof value === 'object') {
+    for (const exported of Object.values(value)) {
+      if (isDriverClass(exported)) {
+        candidates.add(exported);
+      }
+    }
+  }
+  if (candidates.size !== 1) {
+    throw new TypeError(
+      `A useDrivers module entry must expose exactly one Appium driver class; found ${candidates.size}`,
+    );
+  }
+  return [...candidates][0];
 }

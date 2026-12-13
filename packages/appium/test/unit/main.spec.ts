@@ -1,34 +1,40 @@
 import assert from 'node:assert/strict';
 import type {AddressInfo} from 'node:net';
 import path from 'node:path';
-import {it} from 'node:test';
+import {it, type TestContext} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
 import {BaseDriver} from '@appium/base-driver';
+import * as fakeDriver from '@appium/fake-driver';
 import {fs, tempDir} from '@appium/support';
 import type {AppiumServer, DriverClass, InitialOpts, ServerArgs, UpdateServerCallback} from '@appium/types';
 
 import {log} from '../../lib/logger.js';
 import {init, main} from '../../lib/main.js';
+import type {MainArgs} from '../../types/index.js';
 
-it('should isolate embedded main selections and pass normalized names to real server hooks', async function (t) {
+async function setupServerTest(t: TestContext) {
   const appiumHome = await tempDir.openDir();
   const servers: AppiumServer[] = [];
   const signalListeners = new Map(['SIGINT', 'SIGTERM'].map((signal) => [signal, new Set(process.listeners(signal))]));
   t.after(async function () {
-    for (const server of servers) {
-      await server.close();
-    }
-    for (const [signal, original] of signalListeners) {
-      for (const listener of process.listeners(signal)) {
-        if (!original.has(listener)) {
-          process.removeListener(signal, listener);
+    try {
+      await Promise.all(servers.map((server) => server.close()));
+    } finally {
+      for (const [signal, original] of signalListeners) {
+        for (const listener of process.listeners(signal)) {
+          if (!original.has(listener)) {
+            process.removeListener(signal, listener);
+          }
         }
       }
+      await fs.rimraf(appiumHome);
     }
-    await fs.rimraf(appiumHome);
   });
+  return {appiumHome, servers};
+}
 
+async function installFakeDriver(appiumHome: string) {
   const installed = path.join(appiumHome, 'node_modules', '@appium', 'fake-driver');
   const fakeDriverRoot = path.dirname(fileURLToPath(import.meta.resolve('@appium/fake-driver/package.json')));
   await fs.mkdir(path.dirname(installed), {recursive: true});
@@ -37,6 +43,11 @@ it('should isolate embedded main selections and pass normalized names to real se
     path.join(appiumHome, 'package.json'),
     JSON.stringify({dependencies: {'@appium/fake-driver': '*'}}),
   );
+}
+
+it('should isolate embedded main selections and pass normalized names to real server hooks', async function (t) {
+  const {appiumHome, servers} = await setupServerTest(t);
+  await installFakeDriver(appiumHome);
 
   const TestDriver = BaseDriver as unknown as DriverClass;
   const hookArgs: Partial<ServerArgs>[] = [];
@@ -55,7 +66,8 @@ it('should isolate embedded main selections and pass normalized names to real se
     }
   }
   class SecondDriver extends FirstDriver {
-    static override automationName = 'Second';
+    static override automationName = 'Original';
+    static override platformNames = ['OtherOS'];
   }
 
   for (const driver of [FirstDriver, SecondDriver]) {
@@ -68,9 +80,13 @@ it('should isolate embedded main selections and pass normalized names to real se
       appiumHome,
       address: '127.0.0.1',
       port: 0,
-      useDrivers: [driver === FirstDriver ? externalDriver : {driver: externalDriver, version: '1.0.0'}],
+      useDrivers: [
+        driver === FirstDriver
+          ? externalDriver
+          : {driver: externalDriver, automationName: 'Second', platformNames: ['TestOS']},
+      ],
       relaxedSecurityEnabled: true,
-      denyInsecure: [`${driver.automationName}:foo`],
+      denyInsecure: [driver === FirstDriver ? 'First:foo' : 'Second:foo'],
       loglevel: 'error',
       throwInsteadOfExit: true,
     });
@@ -156,4 +172,47 @@ it('should reject a programmatic driver module with no driver export', async fun
     }),
     /must expose exactly one Appium driver class; found 0/,
   );
+});
+
+it('should keep the explicit empty driver selection instead of taking it from the config file', async function (t) {
+  const {appiumHome, servers} = await setupServerTest(t);
+  await installFakeDriver(appiumHome);
+  const configFile = path.join(appiumHome, 'appium.json');
+  await fs.writeFile(configFile, JSON.stringify({server: {'use-drivers': ['fake']}}));
+  const received: string[][] = [];
+  const hook: UpdateServerCallback = async (_app, _server, args) => {
+    received.push([...(args.useDrivers ?? [])]);
+  };
+  // Stub the installed driver's hook only; load config and start actual servers.
+  t.mock.method(fakeDriver.FakeDriver, 'updateServer', hook);
+  const common: MainArgs = {
+    appiumHome,
+    configFile,
+    address: '127.0.0.1',
+    port: 0,
+    loglevel: 'error',
+    throwInsteadOfExit: true,
+  };
+  const defaultServer = await main(common);
+  assert.ok(defaultServer);
+  servers.push(defaultServer);
+  const emptyServer = await main({...common, useDrivers: []});
+  assert.ok(emptyServer);
+  servers.push(emptyServer);
+  assert.deepEqual(received, [['fake'], []]);
+});
+
+it('should accept a named-only driver namespace in separately annotated MainArgs', async function (t) {
+  const {appiumHome, servers} = await setupServerTest(t);
+  const opts: MainArgs = {
+    appiumHome,
+    address: '127.0.0.1',
+    port: 0,
+    loglevel: 'error',
+    throwInsteadOfExit: true,
+    useDrivers: [fakeDriver],
+  };
+  const server = await main(opts);
+  assert.ok(server);
+  servers.push(server);
 });

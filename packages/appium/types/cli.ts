@@ -107,12 +107,7 @@ export interface ProgrammaticArgs {
   showDebugInfo?: boolean;
 }
 
-/**
- * An imported Appium driver constructor.
- * Each driver can declare its own options type. Appium supplies the options
- * and capability-validation flag when it creates a session. The session method
- * identifies drivers without requiring the same version of the instance types.
- */
+/** Match drivers across versions without requiring identical option types. */
 type EmbeddedDriverConstructor = new (
   options: never,
   shouldValidateCaps: boolean,
@@ -121,7 +116,7 @@ type EmbeddedDriverConstructor = new (
 };
 
 /** An ESM namespace with at least one Appium driver export. */
-export type EmbeddedDriverModule<Exports extends object = {readonly default: EmbeddedDriverConstructor}> = {
+type EmbeddedDriverModule<Exports extends object> = {
   [Name in keyof Exports]-?: Exports[Name] extends EmbeddedDriverConstructor ? Name : never;
 }[keyof Exports] &
   (string | number) extends never
@@ -130,9 +125,11 @@ export type EmbeddedDriverModule<Exports extends object = {readonly default: Emb
 
 type DriverSelectionEntry<Entry> = Entry extends string | EmbeddedDriverConstructor
   ? Entry
-  : Entry extends object
-    ? EmbeddedDriverModule<Entry>
-    : never;
+  : Entry extends {driver: EmbeddedDriverConstructor}
+    ? Entry & {automationName?: string; platformNames?: readonly string[]}
+    : Entry extends object
+      ? EmbeddedDriverModule<Entry>
+      : never;
 
 export interface DriverExtArgs {
   driverCommand: CliExtensionSubcommand;
@@ -228,11 +225,7 @@ export type Args<
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 > = Cmd extends CliCommandServer ? SetOptional<CommonArgs<Cmd>, keyof ServerArgs> : ParsedArgs<Cmd, SubCmd>;
 
-/**
- * Inputs to programmatic main. Inferred driver entries are checked for a driver export.
- * The unparameterized type also accepts a separately annotated module namespace, which
- * Appium checks at runtime when its original export types are no longer available.
- */
+/** Programmatic server options. Inferred driver exports are checked here and again at runtime. */
 export type MainArgs<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,

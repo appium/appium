@@ -37,6 +37,8 @@ export async function init<
 /**
  * Initializes Appium's config. Starts server if appropriate and resolves the
  * server instance if so; otherwise resolves with `undefined`.
+ * `useDrivers` accepts installed names, imported classes, module namespaces,
+ * or `{driver, automationName, platformNames}` entries with explicit metadata.
  */
 export async function main<
   Cmd extends CliCommand = CliCommandServer,

@@ -6,7 +6,7 @@ import {asyncmap} from 'asyncbox';
 import {USE_ALL_PLUGINS} from '../constants.js';
 import {log} from '../logger.js';
 import {withManifestLock, zip} from '../utils/index.js';
-import {DriverConfig} from './driver-config.js';
+import {DriverConfig, type DriverNameMap} from './driver-config.js';
 import type {ExtensionListProvider} from './extension-config.js';
 import {Manifest} from './manifest/index.js';
 import {PluginConfig} from './plugin-config.js';
@@ -17,7 +17,7 @@ export type ExtensionConfigs = {
 };
 
 export type PluginNameMap = Map<PluginClass, string>;
-export type DriverNameMap = Map<DriverClass, string>;
+export type {DriverNameMap};
 
 /**
  * Re-reads `manifest` from disk and revalidates whichever `DriverConfig`/`PluginConfig`
@@ -137,8 +137,7 @@ function resolveDriverEntries(
     const driverNames = Object.keys(driverConfig.installedExtensions);
     return {driverNames, orderedEntries: driverNames};
   }
-  const entries = useDrivers.map((entry) => (typeof entry === 'string' ? entry : unwrapEmbeddedDriver(entry)));
-  const driverNames = entries.filter((entry) => typeof entry === 'string');
+  const driverNames = useDrivers.filter((entry) => typeof entry === 'string');
   for (const driverName of driverNames) {
     if (!Object.hasOwn(driverConfig.installedExtensions, driverName)) {
       const suffix = util.isEmpty(driverConfig.installedExtensions)
@@ -149,9 +148,13 @@ function resolveDriverEntries(
       throw new Error(`Could not load the driver '${driverName}' because it is not installed. ${suffix}`);
     }
   }
-  const orderedEntries = entries.map((entry): string | [DriverClass, string] =>
-    typeof entry === 'string' ? entry : [entry, driverConfig.addEmbeddedDriver(entry)],
-  );
+  const orderedEntries = useDrivers.map((entry): string | [DriverClass, string] => {
+    if (typeof entry === 'string') {
+      return entry;
+    }
+    const {driver, driverName} = driverConfig.addEmbeddedDriver(entry);
+    return [driver, driverName];
+  });
   return {driverNames, orderedEntries};
 }
 
@@ -168,37 +171,6 @@ function mergeDriverPairs(pairs: Array<[DriverClass, string]>, rejectConflicting
     activeDrivers.set(driver, driverName);
   }
   return activeDrivers;
-}
-
-function isDriverClass(value: unknown): value is DriverClass {
-  return (
-    typeof value === 'function' &&
-    typeof (value as {prototype?: {createSession?: unknown}}).prototype?.createSession === 'function'
-  );
-}
-
-/**
- * Accept a direct class or an ESM namespace/default-export wrapper. Requiring
- * exactly one distinct DriverClass keeps ambiguous module namespaces explicit.
- */
-function unwrapEmbeddedDriver(value: object): DriverClass {
-  if (isDriverClass(value)) {
-    return value;
-  }
-  const candidates = new Set<DriverClass>();
-  if (value && typeof value === 'object') {
-    for (const exported of Object.values(value)) {
-      if (isDriverClass(exported)) {
-        candidates.add(exported);
-      }
-    }
-  }
-  if (candidates.size !== 1) {
-    throw new TypeError(
-      `A useDrivers module entry must expose exactly one Appium driver class; found ${candidates.size}`,
-    );
-  }
-  return [...candidates][0];
 }
 
 async function importExtensions(

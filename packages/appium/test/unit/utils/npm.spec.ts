@@ -549,6 +549,31 @@ describe('utils/npm', function () {
         );
       });
 
+      it('keeps the permissions of the package.json', {skip: system.isWindows()}, async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        const pkgJsonPath = path.join(cwd, 'package.json');
+        await fs.writeFile(pkgJsonPath, '{}');
+        await fs.chmod(pkgJsonPath, 0o600);
+        const npm = new NPM();
+        let modeAtInstall: number | undefined;
+        t.mock.method(npm, 'exec', async (command: string) => {
+          if (command === 'install') {
+            modeAtInstall = (await fs.stat(pkgJsonPath)).mode & 0o777;
+          }
+          return {
+            stdout: '',
+            stderr: '',
+            code: 0,
+            ...mockLookup(command, {version: '1.0.0', allowScripts: {native: true}}),
+          };
+        });
+
+        await install(npm, cwd, pkgName);
+
+        assert.strictEqual(modeAtInstall, 0o600);
+        assert.strictEqual((await fs.stat(pkgJsonPath)).mode & 0o777, 0o600);
+      });
+
       it('journals the added entries while the installation is running', async function (t) {
         const {cwd, pkgName} = await createInstalledPackage(t);
         const journal = path.join(cwd, path.dirname(INSTALL_LOCKFILE_RELATIVE_PATH), 'allow-scripts.pending.json');

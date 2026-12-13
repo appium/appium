@@ -814,6 +814,14 @@ async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
   const tmpPath = `${filePath}.${process.pid}.tmp`;
   try {
     await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+    try {
+      // keep the permissions of the file that is being replaced
+      await fs.chmod(tmpPath, (await fs.stat(filePath)).mode & 0o777);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+        throw err;
+      }
+    }
     await fs.rename(tmpPath, filePath);
   } catch (err) {
     await fs.rimraf(tmpPath);

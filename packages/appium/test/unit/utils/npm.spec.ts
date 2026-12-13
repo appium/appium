@@ -271,6 +271,30 @@ describe('utils/npm', function () {
         assert.deepStrictEqual(await readHome(cwd), {});
       });
 
+      it('keeps the policies of the installed extensions in force for the next installation', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await fs.writeFile(
+          path.join(cwd, 'package.json'),
+          JSON.stringify({
+            devDependencies: {driverA: '1.0.0', gone: '1.0.0'},
+            allowScripts: {mine: true, native: false},
+          }),
+        );
+        await fs.mkdirp(path.join(cwd, 'node_modules', 'driverA'));
+        await fs.writeFile(
+          path.join(cwd, 'node_modules', 'driverA', 'package.json'),
+          JSON.stringify({name: 'driverA', allowScripts: {native: true, addon: true, bad: 'yes'}}),
+        );
+        const npm = new NPM();
+        const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {other: true}});
+
+        await npm.installPackage(cwd, pkgName, {pkgName, installType: 'npm', hasAppiumDependency: false});
+
+        // the user decision on `native` wins over the one of driverA
+        assert.deepStrictEqual(seen.atInstall.allowScripts, {mine: true, native: false, addon: true, other: true});
+        assert.deepStrictEqual((await readHome(cwd)).allowScripts, {mine: true, native: false});
+      });
+
       it('does not touch the package.json if the package declares nothing new', async function (t) {
         const {cwd, pkgName} = await createInstalledPackage(t);
         const original = JSON.stringify({allowScripts: {native: true}});

@@ -257,6 +257,35 @@ export class NPM {
   }
 
   /**
+   * Collects the install script policies declared by the packages that are already installed into
+   * `APPIUM_HOME`, except for `excludePkg` (it is being (re)installed, so its new policy is used).
+   */
+  private async _readInstalledAllowScripts(
+    cwd: string,
+    pkgJson: Record<string, unknown>,
+    excludePkg: string,
+  ): Promise<AllowScripts> {
+    const names = new Set<string>();
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+      const deps = pkgJson[field];
+      if (deps && typeof deps === 'object') {
+        Object.keys(deps).forEach((name) => names.add(name));
+      }
+    }
+    names.delete(excludePkg);
+    const result: AllowScripts = {};
+    for (const name of names) {
+      try {
+        const installed = JSON.parse(await fs.readFile(path.join(cwd, 'node_modules', name, 'package.json'), 'utf8'));
+        Object.assign(result, sanitizeAllowScripts(installed?.allowScripts));
+      } catch {
+        // not installed or unreadable, so there is nothing to keep
+      }
+    }
+    return result;
+  }
+
+  /**
    * Removes the entries added by {@link _applyDeclaredAllowScripts}, so the policy of one extension
    * does not leak into the installation of another one. Failures are reported, not thrown.
    */
@@ -329,7 +358,13 @@ export class NPM {
           throw err;
         }
       }
-      const addedAllowScripts = await this._applyDeclaredAllowScripts(declaredAllowScripts, dummyPkgPath, dummyPkgJson);
+      // Strict mode checks the whole tree, so the policies of the installed extensions must stay in force
+      const installedAllowScripts = await this._readInstalledAllowScripts(cwd, dummyPkgJson, pkgName);
+      const addedAllowScripts = await this._applyDeclaredAllowScripts(
+        {...installedAllowScripts, ...declaredAllowScripts},
+        dummyPkgPath,
+        dummyPkgJson,
+      );
       try {
         return await this.exec('install', [...installOpts, installStr], {cwd, json: true});
       } finally {

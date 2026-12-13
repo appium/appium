@@ -232,108 +232,6 @@ export class NPM {
   }
 
   /**
-   * Temporarily adds the install script policy declared by the extension to the `package.json` of
-   * `APPIUM_HOME`, so npm lets the dependencies it approves run their install scripts. Entries for
-   * packages the user has already decided on are skipped: a decision of the user wins over the one
-   * of the extension.
-   *
-   * @returns The names of the added entries, to be removed by {@link _revokeAllowScripts}
-   */
-  private async _applyDeclaredAllowScripts(
-    declared: AllowScripts,
-    pkgJsonPath: string,
-    pkgJson: Record<string, unknown>,
-  ): Promise<string[]> {
-    const existing = (pkgJson.allowScripts ?? {}) as AllowScripts;
-    // npm lets any matching deny win, so `name@1.0.0: false` would override a user's `name: true`
-    const decided = new Set(Object.keys(existing).map(getPackageName));
-    const added = Object.entries(declared).filter(([name]) => !decided.has(getPackageName(name)));
-    if (!added.length) {
-      return [];
-    }
-    pkgJson.allowScripts = {...existing, ...Object.fromEntries(added)};
-    await fs.writeFile(pkgJsonPath, JSON.stringify(pkgJson, null, 2), 'utf8');
-    return added.map(([name]) => name);
-  }
-
-  /**
-   * Collects the install script policies declared by the packages that are already installed into
-   * `APPIUM_HOME`, except for `excludePkg` (it is being (re)installed, so its new policy is used).
-   * Each entry is pinned to the exact versions of the dependency installed for that package (at any
-   * depth of its dependency tree), so it cannot cover other versions pulled in by a later extension.
-   */
-  private async _readInstalledAllowScripts(
-    cwd: string,
-    pkgJson: Record<string, unknown>,
-    excludePkg: string,
-  ): Promise<AllowScripts> {
-    const names = new Set<string>();
-    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
-      const deps = pkgJson[field];
-      if (deps && typeof deps === 'object') {
-        Object.keys(deps).forEach((name) => names.add(name));
-      }
-    }
-    names.delete(excludePkg);
-    const result: AllowScripts = {};
-    for (const name of names) {
-      try {
-        const extDir = path.join(cwd, 'node_modules', name);
-        const installed = JSON.parse(await fs.readFile(path.join(extDir, 'package.json'), 'utf8'));
-        const policy = sanitizeAllowScripts(installed?.allowScripts);
-        if (!Object.keys(policy).length) {
-          continue;
-        }
-        const versions = await collectInstalledVersions(cwd, extDir, new Set(Object.keys(policy).map(getPackageName)));
-        for (const [key, allowed] of Object.entries(policy)) {
-          const depName = getPackageName(key);
-          const range = key.slice(depName.length + 1);
-          for (const version of versions.get(depName) ?? []) {
-            if (range && semver.validRange(range) && !semver.satisfies(version, range)) {
-              continue;
-            }
-            const pinned = `${depName}@${version}`;
-            // a deny is never turned into an allow by another extension
-            result[pinned] = allowed && result[pinned] !== false;
-          }
-        }
-      } catch {
-        // not installed or unreadable, so there is nothing to keep
-      }
-    }
-    return result;
-  }
-
-  /**
-   * Removes the entries added by {@link _applyDeclaredAllowScripts}, so the policy of one extension
-   * does not leak into the installation of another one. Failures are reported, not thrown.
-   */
-  private async _revokeAllowScripts(pkgJsonPath: string, names: string[]): Promise<void> {
-    if (!names.length) {
-      return;
-    }
-    try {
-      // npm has updated the file in the meantime, so read it again
-      const pkgJson = JSON.parse(await fs.readFile(pkgJsonPath, 'utf8')) as Record<string, unknown>;
-      const allowScripts = {...((pkgJson.allowScripts ?? {}) as AllowScripts)};
-      for (const name of names) {
-        delete allowScripts[name];
-      }
-      if (Object.keys(allowScripts).length) {
-        pkgJson.allowScripts = allowScripts;
-      } else {
-        delete pkgJson.allowScripts;
-      }
-      await fs.writeFile(pkgJsonPath, JSON.stringify(pkgJson, null, 2), 'utf8');
-    } catch (err) {
-      log.warn(
-        `Could not remove the install script policy added by Appium from '${pkgJsonPath}': ${(err as Error).message}. ` +
-          `Please remove these 'allowScripts' entries manually: ${names.join(', ')}`,
-      );
-    }
-  }
-
-  /**
    * Installs a package w/ `npm`
    */
   async installPackage(cwd: string, installSpec: string, opts: InstallPackageOpts): Promise<NpmInstallReceipt> {
@@ -435,6 +333,108 @@ export class NPM {
       json: true,
     });
     return (result.json ?? {}) as StringRecord;
+  }
+
+  /**
+   * Temporarily adds the install script policy declared by the extension to the `package.json` of
+   * `APPIUM_HOME`, so npm lets the dependencies it approves run their install scripts. Entries for
+   * packages the user has already decided on are skipped: a decision of the user wins over the one
+   * of the extension.
+   *
+   * @returns The names of the added entries, to be removed by {@link _revokeAllowScripts}
+   */
+  private async _applyDeclaredAllowScripts(
+    declared: AllowScripts,
+    pkgJsonPath: string,
+    pkgJson: Record<string, unknown>,
+  ): Promise<string[]> {
+    const existing = (pkgJson.allowScripts ?? {}) as AllowScripts;
+    // npm lets any matching deny win, so `name@1.0.0: false` would override a user's `name: true`
+    const decided = new Set(Object.keys(existing).map(getPackageName));
+    const added = Object.entries(declared).filter(([name]) => !decided.has(getPackageName(name)));
+    if (!added.length) {
+      return [];
+    }
+    pkgJson.allowScripts = {...existing, ...Object.fromEntries(added)};
+    await fs.writeFile(pkgJsonPath, JSON.stringify(pkgJson, null, 2), 'utf8');
+    return added.map(([name]) => name);
+  }
+
+  /**
+   * Collects the install script policies declared by the packages that are already installed into
+   * `APPIUM_HOME`, except for `excludePkg` (it is being (re)installed, so its new policy is used).
+   * Each entry is pinned to the exact versions of the dependency installed for that package (at any
+   * depth of its dependency tree), so it cannot cover other versions pulled in by a later extension.
+   */
+  private async _readInstalledAllowScripts(
+    cwd: string,
+    pkgJson: Record<string, unknown>,
+    excludePkg: string,
+  ): Promise<AllowScripts> {
+    const names = new Set<string>();
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+      const deps = pkgJson[field];
+      if (deps && typeof deps === 'object') {
+        Object.keys(deps).forEach((name) => names.add(name));
+      }
+    }
+    names.delete(excludePkg);
+    const result: AllowScripts = {};
+    for (const name of names) {
+      try {
+        const extDir = path.join(cwd, 'node_modules', name);
+        const installed = JSON.parse(await fs.readFile(path.join(extDir, 'package.json'), 'utf8'));
+        const policy = sanitizeAllowScripts(installed?.allowScripts);
+        if (!Object.keys(policy).length) {
+          continue;
+        }
+        const versions = await collectInstalledVersions(cwd, extDir, new Set(Object.keys(policy).map(getPackageName)));
+        for (const [key, allowed] of Object.entries(policy)) {
+          const depName = getPackageName(key);
+          const range = key.slice(depName.length + 1);
+          for (const version of versions.get(depName) ?? []) {
+            if (range && semver.validRange(range) && !semver.satisfies(version, range)) {
+              continue;
+            }
+            const pinned = `${depName}@${version}`;
+            // a deny is never turned into an allow by another extension
+            result[pinned] = allowed && result[pinned] !== false;
+          }
+        }
+      } catch {
+        // not installed or unreadable, so there is nothing to keep
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Removes the entries added by {@link _applyDeclaredAllowScripts}, so the policy of one extension
+   * does not leak into the installation of another one. Failures are reported, not thrown.
+   */
+  private async _revokeAllowScripts(pkgJsonPath: string, names: string[]): Promise<void> {
+    if (!names.length) {
+      return;
+    }
+    try {
+      // npm has updated the file in the meantime, so read it again
+      const pkgJson = JSON.parse(await fs.readFile(pkgJsonPath, 'utf8')) as Record<string, unknown>;
+      const allowScripts = {...((pkgJson.allowScripts ?? {}) as AllowScripts)};
+      for (const name of names) {
+        delete allowScripts[name];
+      }
+      if (Object.keys(allowScripts).length) {
+        pkgJson.allowScripts = allowScripts;
+      } else {
+        delete pkgJson.allowScripts;
+      }
+      await fs.writeFile(pkgJsonPath, JSON.stringify(pkgJson, null, 2), 'utf8');
+    } catch (err) {
+      log.warn(
+        `Could not remove the install script policy added by Appium from '${pkgJsonPath}': ${(err as Error).message}. ` +
+          `Please remove these 'allowScripts' entries manually: ${names.join(', ')}`,
+      );
+    }
   }
 
   /** Runs the behavior under the "install" lock, which guards everything that modifies the project */

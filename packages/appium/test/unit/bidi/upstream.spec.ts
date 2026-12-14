@@ -342,6 +342,7 @@ describe('BidiUpstreamChannel', function () {
       const upstreamClosed = new Promise((resolve) => upstream.once('close', resolve));
       socket.close();
       await upstreamClosed;
+      await new Promise((resolve) => setImmediate(resolve));
       holdSend.resolve();
       await rejected;
       // unhandled rejections are reported after the microtasks of the current turn

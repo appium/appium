@@ -45,6 +45,22 @@ async function advanceFakeTime(ms: number) {
   }
 }
 
+/**
+ * Waits until a waiting lock caller has failed to take the lock, retried after the fake time passed
+ * and still found it taken. The pending poll timer is the proof of a failed attempt.
+ */
+async function observeBlocked() {
+  const untilPolling = async () => {
+    for (let i = 0; i < 1000 && clock.countTimers() === 0; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.ok(clock.countTimers() > 0, 'the caller did not wait for the lock');
+  };
+  await untilPolling();
+  await clock.tickAsync(100);
+  await untilPolling();
+}
+
 /** Advances the fake time until the promise settles. */
 async function settleFakeTime<T>(promise: Promise<T>): Promise<T> {
   let settled = false;
@@ -297,7 +313,7 @@ describe('runExtensionCommand', function () {
 
       // If the non-writable directory made `runExtensionCommand` skip locking, it would resolve
       // almost immediately here instead of waiting for `firstLockPromise` to release the lock.
-      await advanceFakeTime(200);
+      await observeBlocked();
       assert.strictEqual(secondResolved, false);
 
       first.release();
@@ -333,7 +349,7 @@ describe('loadExtensions', function () {
 
     // `loadExtensions()` has nothing to do before it needs the lock, so if it isn't actually
     // waiting on the same lock file, it would resolve almost immediately here.
-    await advanceFakeTime(200);
+    await observeBlocked();
     assert.strictEqual(loadResolved, false);
 
     held.release();
@@ -387,7 +403,7 @@ describe('resolveManifestLockfilePath', function () {
 
       // If the symlink alias hashed to a different lock identity than its real target, this
       // would resolve almost immediately instead of waiting on `firstLockPromise`.
-      await advanceFakeTime(200);
+      await observeBlocked();
       assert.strictEqual(secondResolved, false);
 
       first.release();
@@ -414,7 +430,7 @@ describe('resolveManifestLockfilePath', function () {
 
       // If the lock path were derived from `os.tmpdir()`, changing `TMPDIR` between the two
       // calls would give the second one a different lock file, resolving almost immediately.
-      await advanceFakeTime(200);
+      await observeBlocked();
       assert.strictEqual(secondResolved, false);
 
       first.release();
@@ -491,7 +507,7 @@ describe('manifest lock vs. a read-only default APPIUM_HOME (~/.appium)', functi
           secondResolved = true;
         });
 
-      await advanceFakeTime(200);
+      await observeBlocked();
       assert.strictEqual(secondResolved, false);
 
       first.release();

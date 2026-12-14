@@ -66,9 +66,17 @@ describe('util lock file guard and base64', function () {
     it('should lock a file during the given behavior', async function () {
       const guard = util.getLockFileGuard(lockFile);
       assert.strictEqual(await guard.check(), false);
-      const guardPromise = guard(async () => await guardedBehavior('b', 150));
-      await sleep(50);
-      assert.strictEqual(await guard.check(), true);
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => (release = resolve));
+      const guardPromise = guard(async () => {
+        await released;
+        return await guardedBehavior('b', 0);
+      });
+      try {
+        assert.strictEqual(await guard.check(), true);
+      } finally {
+        release();
+      }
       await guardPromise;
       assert.strictEqual(await guard.check(), false);
       assert.strictEqual(await testFileContents(), 'ab');

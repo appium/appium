@@ -135,6 +135,65 @@ describe('extractZipStream()', function () {
     assert.strictEqual(close.mock.callCount(), 1);
   });
 
+  it(
+    'should destroy a stream source that is stalled in a read when a write fails',
+    {timeout: 5000},
+    async function (t) {
+      const {writer} = mockWriter(t);
+      const fileName = 'file.txt';
+      const content = 'contents';
+      const data = buildZip([{name: fileName, data: content, method: METHOD_STORED}]);
+      const localRecordEnd = LOCAL_HEADER_SIZE + Buffer.byteLength(fileName) + Buffer.byteLength(content);
+      const waitingForRead = Promise.withResolvers<true>();
+      const failWrite = Promise.withResolvers<void>();
+      const writeError = new Error('failed to open the entry for writing');
+
+      t.mock.method(writer, 'prepareFile', async (name: string) => ({
+        fileName: name,
+        dest: name,
+        dirPath: '.',
+        verifiedDir: {realPath: '.'},
+        mode: 0,
+      }));
+      t.mock.method(writer, 'openPrepared', async () => {
+        await failWrite.promise;
+        throw writeError;
+      });
+
+      let reads = 0;
+      // Pushes the first local record, then never pushes again, so the next read stays pending
+      const source = new Readable({
+        highWaterMark: 0,
+        read() {
+          if (reads++ === 0) {
+            this.push(data.subarray(0, localRecordEnd));
+          } else {
+            waitingForRead.resolve(true);
+          }
+        },
+      });
+      t.after(() => {
+        failWrite.resolve();
+        source.destroy();
+      });
+      const failure = assert.rejects(extractZipStream(source, writer, {log: console}), (error) => error === writeError);
+      const reading = await Promise.race([
+        waitingForRead.promise,
+        (async () => {
+          await failure;
+          return false;
+        })(),
+      ]);
+      assert.strictEqual(reading, true, 'the parser should be waiting for a source chunk');
+      failWrite.resolve();
+
+      await failure;
+
+      // The stalled read never settles, so only an explicit destroy() releases the stream at this point
+      assert.strictEqual(source.destroyed, true);
+    },
+  );
+
   it('should reject text chunks and close the source', async function (t) {
     const {writer, detectNaming, write} = mockWriter(t);
     const source = Readable.from(['not a binary chunk']);

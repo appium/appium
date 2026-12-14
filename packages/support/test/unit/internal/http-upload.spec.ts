@@ -204,6 +204,11 @@ describe('http-upload', function () {
         assert.deepEqual(form.getAll('tag'), ['a', 'b']);
       });
 
+      it('should send no form fields for formFields given as a JSON string', async function () {
+        const {request} = await upload({formFields: '{"key":"uploads/a.json"}' as any});
+        assert.deepEqual([...(await parseForm(request)).keys()], ['file']);
+      });
+
       it('should drop a form field named like fileFieldName in any letter case', async function () {
         const {request} = await upload({fileFieldName: 'Upload', formFields: {uPLOAD: 'spoof', keep: 'yes'}});
         const form = await parseForm(request);
@@ -227,6 +232,12 @@ describe('http-upload', function () {
         const {request} = await upload({headers: {'X-Trace-Id': 'trace-1'}});
         assert.equal(request.headers['x-trace-id'], 'trace-1');
         assert.match(String(request.headers['content-type']), /^multipart\/form-data; boundary=/);
+      });
+
+      it('should not send headers given as an array of name/value pairs', async function () {
+        const {request} = await upload({headers: [['X-Trace-Id', 'trace-1']] as any});
+        assert.equal(request.headers['x-trace-id'], undefined);
+        assert.equal(await ((await parseForm(request)).get('file') as File).text(), FILE_CONTENT);
       });
 
       it('should replace a given Content-Type with the multipart one carrying the boundary', async function () {
@@ -280,6 +291,12 @@ describe('http-upload', function () {
           await server.close();
         }
         assert.equal(request.headers['content-type'], server.requests[0].headers['content-type']);
+        assert.equal(request.body.toString(), FILE_CONTENT);
+      });
+
+      it('should not send headers given as an array of name/value pairs', async function () {
+        const {request} = await upload({fileFieldName: '', headers: [['X-Trace-Id', 'trace-1']] as any});
+        assert.equal(request.headers['x-trace-id'], undefined);
         assert.equal(request.body.toString(), FILE_CONTENT);
       });
 

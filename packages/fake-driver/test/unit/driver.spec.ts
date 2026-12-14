@@ -155,25 +155,43 @@ describe('FakeDriver unit suite', function () {
   describe('command queue', function () {
     let d: FakeDriver;
     let handleCounter: number;
+    let activeCalls: number;
+    let peakActiveCalls: number;
+
+    // takes a turn of the event loop, during which any overlapping call would be seen
+    const slowCall = async <T>(result: () => T): Promise<T> => {
+      activeCalls++;
+      peakActiveCalls = Math.max(peakActiveCalls, activeCalls);
+      try {
+        await nextTurn();
+        return result();
+      } finally {
+        activeCalls--;
+      }
+    };
 
     beforeEach(function () {
       handleCounter = 0;
+      activeCalls = 0;
+      peakActiveCalls = 0;
       d = new FakeDriver();
       // getWindowHandle (rather than getStatus) is used here because getStatus is exempt from
       // the commands queue by default, which would make these ordering assertions meaningless
-      sandbox.stub(d, 'getWindowHandle').callsFake(async () => {
-        await nextTurn();
+      sandbox.stub(d, 'getWindowHandle').callsFake(() =>
         // zero-padded, so that the string comparison of the assertions follows the order
-        return String(++handleCounter).padStart(6, '0');
-      });
-      sandbox.stub(d, 'deleteSession').callsFake(async () => {
-        await nextTurn();
-        throw new Error('multipass');
-      });
+        slowCall(() => String(++handleCounter).padStart(6, '0')),
+      );
+      sandbox.stub(d, 'deleteSession').callsFake(() =>
+        slowCall(() => {
+          throw new Error('multipass');
+        }),
+      );
     });
 
     afterEach(async function () {
       await d.clearNewCommandTimeout();
+      // the queue must run the commands one at a time
+      assert.strictEqual(peakActiveCalls, 1);
     });
 
     it('should queue commands and.executeCommand/respond in the order received', async function () {

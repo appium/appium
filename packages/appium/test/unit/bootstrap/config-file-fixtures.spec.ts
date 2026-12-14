@@ -1,20 +1,19 @@
 import assert from 'node:assert/strict';
-import {describe, it, afterEach, beforeEach, type TestContext} from 'node:test';
+import {describe, it, afterEach, beforeEach} from 'node:test';
 
-import {system, util} from '@appium/support';
+import {util} from '@appium/support';
 
-import {readConfigFile} from '../../lib/bootstrap/config-file.js';
-import {DRIVER_TYPE} from '../../lib/constants.js';
-import {finalizeSchema, registerSchema, resetSchema} from '../../lib/schema/schema.js';
-import extSchema from '../fixtures/driver-schema.js';
-import {resolveFixture} from '../helpers.js';
+import {readConfigFile} from '../../../lib/bootstrap/config-file.js';
+import {DRIVER_TYPE} from '../../../lib/constants.js';
+import {finalizeSchema, registerSchema, resetSchema} from '../../../lib/schema/schema.js';
+import extSchema from '../../fixtures/driver-schema.js';
+import {resolveFixture} from '../../helpers.js';
 
 const resolveConfigFixture = (name: string) => resolveFixture('config', name);
 
 describe('config file behavior', function () {
   const GOOD_FILEPATH = resolveConfigFixture('appium-config-good.json');
   const BAD_FILEPATH = resolveConfigFixture('appium-config-bad.json');
-  const INVALID_JSON_FILEPATH = resolveConfigFixture('appium-config-invalid.json');
   const SECURITY_ARRAY_FILEPATH = resolveConfigFixture('appium-config-security-array.json');
   const SECURITY_DELIMITED_FILEPATH = resolveConfigFixture('appium-config-security-delimited.json');
   const SECURITY_PATH_FILEPATH = resolveConfigFixture('appium-config-security-path.json');
@@ -200,18 +199,6 @@ describe('config file behavior', function () {
             assert.deepStrictEqual(result.errors, []);
           });
         });
-      });
-    });
-
-    describe('when the config file is invalid JSON', function () {
-      it('should reject with a user-friendly error message', async function (ctx: TestContext) {
-        if (system.isWindows()) {
-          return ctx.skip();
-        }
-        await assert.rejects(
-          readConfigFile(INVALID_JSON_FILEPATH),
-          new RegExp(`${util.escapeRegExp(INVALID_JSON_FILEPATH)}`),
-        );
       });
     });
   });

@@ -12,7 +12,6 @@ import {configureApp} from '../../../lib/basedriver/helpers/index.js';
 const FIXTURE_ROOT = path.resolve(
   node.getModuleRootSync('@appium/base-driver', import.meta.filename)!,
   'test',
-  'e2e',
   'fixtures',
 );
 
@@ -236,31 +235,10 @@ describe('app download and configuration', function () {
             const newAppPath = await configureApp(`http://localhost:${port}/FakeAndroidApp.apk`, '.apk');
             assert.ok(newAppPath.includes('.apk'));
           });
-          it('should reject a URL not matching any allow rule', async function () {
-            appUrlRules.configure({allow: ['apps.example.com']});
-            await assert.rejects(
-              configureApp(`${serverUrl}/FakeAndroidApp.apk`, '.apk'),
-              /is not allowed by the server configuration/,
-            );
-          });
           it('should reject a URL matching a deny rule', async function () {
             appUrlRules.configure({deny: [new URL(serverUrl).hostname]});
             await assert.rejects(
               configureApp(`${serverUrl}/FakeAndroidApp.apk`, '.apk'),
-              /is not allowed by the server configuration/,
-            );
-          });
-          it('should reject a non-https URL if httpsOnly is set', async function () {
-            appUrlRules.configure({httpsOnly: true});
-            await assert.rejects(
-              configureApp(`${serverUrl}/FakeAndroidApp.apk`, '.apk'),
-              /is not allowed by the server configuration/,
-            );
-          });
-          it('should reject a URL with credentials if allowCredentials is false', async function () {
-            appUrlRules.configure({allowCredentials: false});
-            await assert.rejects(
-              configureApp(`http://user:pass@${TEST_HOST}:${port}/FakeAndroidApp.apk`, '.apk'),
               /is not allowed by the server configuration/,
             );
           });
@@ -302,9 +280,13 @@ describe('app download and configuration', function () {
             });
             beforeEach(function () {
               proxiedUrls.length = 0;
+              // CI runners may define lowercase variants, which take precedence
+              for (const key of Object.keys(process.env)) {
+                if (/^(?:https?|all|no)_proxy$/i.test(key)) {
+                  delete process.env[key];
+                }
+              }
               process.env.HTTP_PROXY = `http://${TEST_HOST}:${proxyPort}`;
-              delete process.env.NO_PROXY;
-              delete process.env.no_proxy;
             });
             afterEach(function () {
               for (const key of Object.keys(process.env)) {

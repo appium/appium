@@ -63,7 +63,7 @@ section below.
 
 ### Windows Driver Replaced by WinCore Driver
 
-As part of [dropping support for the deprecated JSONWP and MJSONWP protocols](#jsonwpmjsonwp-support-fully-removed),
+As part of [dropping support for the deprecated JSONWP and MJSONWP protocols](#jsonwpmjsonwp-internals-removed),
 Appium 4 is no longer compatible with the Windows driver ([`appium-windows-driver`](https://github.com/appium/appium-windows-driver)),
 since the driver cannot support the standard W3C WebDriver protocol. As a result, the
 `appium driver install windows` CLI command also no longer works.

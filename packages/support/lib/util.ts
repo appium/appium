@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import stream from 'node:stream';
-import {isDeepStrictEqual, promisify} from 'node:util';
+import {isDeepStrictEqual, promisify, types} from 'node:util';
 
 import {asyncmap} from 'asyncbox';
 import * as semver from 'semver';
@@ -64,6 +64,11 @@ export function hasValue<T>(val: T): val is NonNullable<T> {
 /**
  * Creates a memoized version of a function.
  *
+ * If `fn` returns a native promise that rejects, the failed entry is evicted from the cache,
+ * so the next call retries instead of replaying the failure for the lifetime of the process.
+ * Other thenables are cached as they are, since observing them may have side effects.
+ * Errors thrown synchronously are never cached.
+ *
  * @param fn - Function to memoize
  * @param resolver - Optional cache key resolver. If omitted, the first argument is used as the cache key.
  * @returns Memoized function with a mutable `.cache` map (compatible with lodash-style cache resets in tests).
@@ -78,6 +83,16 @@ export function memoize<Fn extends (...args: any[]) => any>(
       return memoizedFn.cache.get(key) as ReturnType<Fn>;
     }
     const result = fn.apply(this, args);
+    if (types.isPromise(result)) {
+      // Cache the original promise (it may carry extra members) and evict it if it rejects.
+      // The derived promise only swallows the rejection for the eviction, callers still see it.
+      // oxlint-disable-next-line promise/prefer-await-to-then -- the cache entry must stay the original promise
+      result.catch(() => {
+        if (memoizedFn.cache.get(key) === result) {
+          memoizedFn.cache.delete(key);
+        }
+      });
+    }
     memoizedFn.cache.set(key, result);
     return result;
   } as unknown as Fn & {cache: Map<unknown, ReturnType<Fn>>};
@@ -159,7 +174,14 @@ export function truncateString(value: string, options: TruncateStringOptions | n
     return stringValue;
   }
   const contentLength = maxLength - omission.length;
-  return contentLength > 0 ? `${stringValue.slice(0, contentLength)}${omission}` : omission;
+  if (contentLength <= 0) {
+    return omission;
+  }
+  // A character such as an emoji takes two UTF-16 code units (a surrogate pair).
+  // Cut before such a character instead of between its two units.
+  const lastCode = stringValue.charCodeAt(contentLength - 1);
+  const end = lastCode >= 0xd800 && lastCode <= 0xdbff ? contentLength - 1 : contentLength;
+  return `${stringValue.slice(0, end)}${omission}`;
 }
 
 /**

@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {execFile} from 'node:child_process';
-import {describe, it} from 'node:test';
+import {afterEach, describe, it} from 'node:test';
 import {promisify} from 'node:util';
 
 import type {InitialOpts} from '@appium/types';
+import {createSandbox} from 'sinon';
 
 import {BaseDriver} from '../../../lib/index.js';
 
 class SlowCommandDriver extends BaseDriver<any> {
+  /** Settled by the test to let `slowCommand` finish, instead of waiting for real time. */
+  readonly finishSlowCommand = Promise.withResolvers<void>();
+
   async slowCommand(): Promise<string> {
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await this.finishSlowCommand.promise;
     return 'slow-done';
   }
 
@@ -48,10 +52,14 @@ describe('BaseDriver', function () {
               healthy.newCommandTimeoutMs = 0;
               let shutdowns = 0;
               let cleanups = 0;
+              const cleaned = Promise.withResolvers();
               expired.onUnexpectedShutdown(() => shutdowns++);
-              expired.deleteSession = async () => { cleanups++; throw ${rejection}; };
+              expired.deleteSession = async () => { cleanups++; cleaned.resolve(); throw ${rejection}; };
               await expired.startNewCommandTimeout();
-              await new Promise((resolve) => setTimeout(resolve, 100));
+              await cleaned.promise;
+              // let an unhandled rejection, if any, surface
+              await new Promise((resolve) => setImmediate(resolve));
+              await new Promise((resolve) => setImmediate(resolve));
               assert.equal(shutdowns, 1);
               assert.equal(cleanups, 1);
               assert.equal(expired.shutdownUnexpectedly, false);
@@ -98,13 +106,20 @@ describe('BaseDriver', function () {
   });
 
   describe('executeCommand', function () {
+    const sandbox = createSandbox();
+
+    afterEach(function () {
+      sandbox.restore();
+    });
+
     it('should run a queued command in its own async context', async function () {
       const storage = new AsyncLocalStorage<{isSensitive: boolean}>();
       const seen: Record<string, boolean | undefined> = {};
+      const finishSlow = Promise.withResolvers<void>();
       const driver = Object.assign(new BaseDriver(), {
         async slowCommand() {
           seen.slowCommand = storage.getStore()?.isSensitive;
-          await new Promise((resolve) => setTimeout(resolve, 50));
+          await finishSlow.promise;
         },
         async sensitiveCommand() {
           seen.sensitiveCommand = storage.getStore()?.isSensitive;
@@ -115,8 +130,9 @@ describe('BaseDriver', function () {
         storage.run({isSensitive}, () => driver.executeCommand(cmd));
 
       const slow = request('slowCommand', false);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      await Promise.all([slow, request('sensitiveCommand', true)]);
+      const sensitive = request('sensitiveCommand', true);
+      finishSlow.resolve();
+      await Promise.all([slow, sensitive]);
 
       assert.equal(seen.slowCommand, false);
       assert.equal(seen.sensitiveCommand, true);
@@ -161,13 +177,34 @@ describe('BaseDriver', function () {
       const driver = new SlowCommandDriver({} as InitialOpts);
       driver.sessionId = 'queued-timeout-test';
       driver.newCommandTimeoutMs = 50;
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      // each queued command is finished separately, so the timeout can be checked in between
+      const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      let started = 0;
+      driver.slowCommand = async () => {
+        await gates[started++].promise;
+        return 'slow-done';
+      };
+      const shutdown = new Promise<void>((resolve) => driver.eventEmitter.once('onUnexpectedShutdown', resolve));
+      let expired = false;
+      void shutdown.then(() => {
+        expired = true;
+      });
       try {
-        assert.deepEqual(
-          await Promise.all([driver.executeCommand('slowCommand'), driver.executeCommand('slowCommand')]),
-          ['slow-done', 'slow-done'],
-        );
+        const commands = Promise.all([driver.executeCommand('slowCommand'), driver.executeCommand('slowCommand')]);
+        await new Promise((resolve) => setImmediate(resolve));
+        gates[0].resolve();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(started, 2);
+        // the second command is pending, so the timeout must not run, however long it takes
+        await clock.tickAsync(200);
+        assert.equal(expired, false);
         assert.equal(driver.sessionId, 'queued-timeout-test');
-        const shutdown = new Promise<void>((resolve) => driver.eventEmitter.once('onUnexpectedShutdown', resolve));
+
+        gates[1].resolve();
+        assert.deepEqual(await commands, ['slow-done', 'slow-done']);
+        assert.equal(driver.sessionId, 'queued-timeout-test');
+        await clock.tickAsync(50);
         await shutdown;
         // The shutdown event is emitted before deleteSession completes.
         await new Promise((resolve) => setImmediate(resolve));
@@ -192,6 +229,7 @@ describe('BaseDriver', function () {
       order.push('getStatus');
       assert.deepEqual(status, {});
 
+      driver.finishSlowCommand.resolve();
       assert.equal(await slowPromise, 'slow-done');
       assert.deepEqual(order, ['getStatus', 'slowCommand']);
       await driver.clearNewCommandTimeout();
@@ -207,12 +245,15 @@ describe('BaseDriver', function () {
       });
       await new Promise((resolve) => setImmediate(resolve));
 
-      const quickResult = await driver.executeCommand('quickCommand').then((res) => {
+      const quick = driver.executeCommand('quickCommand').then((res) => {
         order.push('quickCommand');
         return res;
       });
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.deepEqual(order, []);
+      driver.finishSlowCommand.resolve();
 
-      assert.equal(quickResult, 'quick-done');
+      assert.equal(await quick, 'quick-done');
       assert.deepEqual(order, ['slowCommand', 'quickCommand']);
       assert.equal(await slowPromise, 'slow-done');
       await driver.clearNewCommandTimeout();
@@ -234,6 +275,7 @@ describe('BaseDriver', function () {
       });
       assert.equal(quickResult, 'quick-done');
 
+      driver.finishSlowCommand.resolve();
       assert.equal(await slowPromise, 'slow-done');
       assert.deepEqual(order, ['quickCommand', 'slowCommand']);
       await driver.clearNewCommandTimeout();
@@ -241,16 +283,22 @@ describe('BaseDriver', function () {
 
     it('should not restart the new command timeout while another command is still in flight', async function () {
       const driver = new SlowCommandDriver({} as InitialOpts);
-      // short enough that a wrongly-restarted timer fires well before slowCommand finishes
       driver.newCommandTimeoutMs = 50;
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
 
       const slowPromise = driver.executeCommand('slowCommand');
       // let slowCommand start and settle in, then run an exempt command while it's still pending
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setImmediate(resolve));
       await driver.executeCommand('getStatus');
 
-      // if getStatus wrongly restarted the timer, slowCommand would be rejected by an
-      // unexpected shutdown well before its own 100ms completes
+      // if getStatus wrongly restarted the timer, it would fire (and shut the session down) now
+      let expired = false;
+      driver.onUnexpectedShutdown(() => {
+        expired = true;
+      });
+      await clock.tickAsync(200);
+      assert.equal(expired, false);
+      driver.finishSlowCommand.resolve();
       assert.equal(await slowPromise, 'slow-done');
       await driver.clearNewCommandTimeout();
     });
@@ -258,11 +306,19 @@ describe('BaseDriver', function () {
     it('should not arm the idle timer when an unknown command arrives during another command', async function () {
       const driver = new SlowCommandDriver({} as InitialOpts);
       driver.newCommandTimeoutMs = 50;
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      let expired = false;
+      driver.onUnexpectedShutdown(() => {
+        expired = true;
+      });
 
       const slowPromise = driver.executeCommand('slowCommand');
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await new Promise((resolve) => setImmediate(resolve));
       await assert.rejects(driver.executeCommand('notARealCommand'), /not yet been implemented/);
+      await clock.tickAsync(200);
+      assert.equal(expired, false);
 
+      driver.finishSlowCommand.resolve();
       assert.equal(await slowPromise, 'slow-done');
       await driver.clearNewCommandTimeout();
     });
@@ -270,13 +326,14 @@ describe('BaseDriver', function () {
     it('should arm the idle timer after an unknown command when the driver is idle', async function () {
       const driver = new BaseDriver({} as InitialOpts);
       driver.newCommandTimeoutMs = 30;
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
       let expired = false;
       driver.onUnexpectedShutdown(() => {
         expired = true;
       });
 
       await assert.rejects(driver.executeCommand('notARealCommand'), /not yet been implemented/);
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await clock.tickAsync(30);
 
       assert.equal(expired, true);
       await driver.clearNewCommandTimeout();

@@ -702,20 +702,22 @@ describe('#zip', function () {
           assert.strictEqual(await fs.exists(path.resolve(tmpRoot, 'entries-out/f.bin')), false);
         });
 
-        // yauzl itself refuses stored entries with different sizes
-        it(`should reject a ${label} entry larger than declared`, {skip: !method}, async function () {
-          await assert.rejects(
-            extractEntries([{name: 'f.bin', data, method, size: size - 1}]),
-            /larger than the declared size/,
-          );
-        });
+        if (method) {
+          // yauzl itself refuses stored entries with different sizes
+          it(`should reject a ${label} entry larger than declared`, async function () {
+            await assert.rejects(
+              extractEntries([{name: 'f.bin', data, method, size: size - 1}]),
+              /larger than the declared size/,
+            );
+          });
 
-        it(`should reject a ${label} entry smaller than declared`, {skip: !method}, async function () {
-          await assert.rejects(
-            extractEntries([{name: 'f.bin', data, method, size: size + 1}]),
-            /bytes were expected|CRC32 mismatch/,
-          );
-        });
+          it(`should reject a ${label} entry smaller than declared`, async function () {
+            await assert.rejects(
+              extractEntries([{name: 'f.bin', data, method, size: size + 1}]),
+              /bytes were expected|CRC32 mismatch/,
+            );
+          });
+        }
 
         it(`should keep a file when a ${label} entry replacing it is corrupted`, async function () {
           const out = path.resolve(tmpRoot, 'entries-out');

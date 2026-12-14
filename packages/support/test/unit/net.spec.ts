@@ -205,8 +205,8 @@ describe('net', function () {
         withServer(
           (res) => {
             res.writeHead(200, {'Content-Encoding': 'gzip', 'Content-Length': String(compressed.length)});
-            res.write(compressed.subarray(0, -4));
-            setTimeout(() => res.destroy(), 100);
+            // cut the connection once the partial body has been flushed
+            res.write(compressed.subarray(0, -4), () => res.destroy());
           },
           (url) => downloadFile(url, dstPath, {isMetered: false}),
         ),
@@ -245,8 +245,7 @@ describe('net', function () {
             (res) => {
               res.writeHead(200, {'Content-Type': 'application/octet-stream', 'Content-Length': '1000'});
               res.flushHeaders();
-              res.write(Buffer.alloc(20, 1));
-              setTimeout(() => res.destroy(), 100);
+              res.write(Buffer.alloc(20, 1), () => res.destroy());
             },
             (url) => downloadFile(url, dstPath, {isMetered: false}),
           ),

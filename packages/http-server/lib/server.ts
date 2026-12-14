@@ -332,7 +332,7 @@ function configureHttp({
 
   appiumServer.once('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRNOTAVAIL') {
-      log.error('Could not start REST http interface listener. ' + 'Requested address is not available.');
+      log.error('Could not start REST http interface listener. Requested address is not available.');
     } else {
       log.error(
         'Could not start REST http interface listener. The requested ' +

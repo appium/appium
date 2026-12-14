@@ -106,8 +106,13 @@ describe('utils/npm', function () {
 
     it('getLatestVersion() returns the latest dist-tag', async function (t) {
       const npm = new NPM();
-      t.mock.method(npm, 'exec', async () => ({json: {latest: '1.2.3'}}));
+      const exec = t.mock.method(npm, 'exec', async () => ({json: {latest: '1.2.3'}}));
       assert.strictEqual(await npm.getLatestVersion(process.cwd(), 'pkg'), '1.2.3');
+      assert.deepStrictEqual(exec.mock.calls[0].arguments, [
+        'view',
+        ['pkg', 'dist-tags'],
+        {json: true, cwd: process.cwd()},
+      ]);
     });
 
     it('getLatestVersion() resolves with null for an unpublished package', async function (t) {
@@ -128,8 +133,13 @@ describe('utils/npm', function () {
 
     it('getLatestSafeUpgradeVersion() picks the upgrade from the published versions', async function (t) {
       const npm = new NPM();
-      t.mock.method(npm, 'exec', async () => ({json: ['1.0.0', '1.2.0', '2.0.0']}));
+      const exec = t.mock.method(npm, 'exec', async () => ({json: ['1.0.0', '1.2.0', '2.0.0']}));
       assert.strictEqual(await npm.getLatestSafeUpgradeVersion(process.cwd(), 'pkg', '1.0.0'), '1.2.0');
+      assert.deepStrictEqual(exec.mock.calls[0].arguments, [
+        'view',
+        ['pkg', 'versions'],
+        {json: true, cwd: process.cwd()},
+      ]);
     });
 
     it('getLatestSafeUpgradeVersion() resolves with null for an unpublished package', async function (t) {

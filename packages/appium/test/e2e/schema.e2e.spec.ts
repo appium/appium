@@ -54,8 +54,14 @@ describe('CLI behavior controlled by schema', function () {
     });
 
     it("should show each argument's help text", function () {
-      assert.match(help, /The port to use for the fake web server/);
-      assert.match(help, /The host to use for the fake web server/);
+      // Descriptions are shared by the driver and plugin args, so check them per flag
+      const helpOf = (flag: string) => new RegExp(`^  ${flag}\\b.*\\n((?: {8,}\\S.*\\n?)*)`, 'm').exec(help)?.[1];
+      for (const flag of ['driver-fake-silly-web-server-port', 'plugin-fake-silly-web-server-port']) {
+        assert.match(String(helpOf(`--${flag}`)), /The port to use for the fake web server/);
+      }
+      for (const flag of ['driver-fake-silly-web-server-host', 'plugin-fake-host']) {
+        assert.match(String(helpOf(`--${flag}`)), /The host to use for the fake web server/);
+      }
     });
   });
 });

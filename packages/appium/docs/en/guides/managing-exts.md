@@ -100,7 +100,7 @@ import XCUITestDriver from 'appium-xcuitest-driver';
 
 await main({
   useDrivers: [
-    XCUITestDriver,
+    {driver: XCUITestDriver, platformNames: ['iOS', 'tvOS']},
     {driver: AndroidUiautomator2Driver, automationName: 'UiAutomator2', platformNames: ['Android']},
   ],
 });
@@ -114,7 +114,8 @@ as shown above. The same name applies to session matching and insecure-feature s
 
 An explicit `platformNames` array overrides the class's static `platformNames`. If neither is
 provided, Appium matches by automation name alone; otherwise, it checks the requested platform
-case-insensitively.
+case-insensitively. Repeated entries for the same driver and automation name must specify
+the same set of supported platforms.
 
 Imported drivers stay in memory and are not added to `extensions.yaml`. Startup still initializes
 `APPIUM_HOME`, reads or creates the manifest, and checks home permissions unless `noPermsCheck`

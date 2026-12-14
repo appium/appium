@@ -9,8 +9,7 @@ export interface InsecureFeaturesHost {
   readonly args: {relaxedSecurityEnabled?: boolean; allowInsecure?: string[]; denyInsecure?: string[]};
   readonly log: Pick<AppiumLogger, 'info' | 'warn'>;
   readonly driverConfig?: {
-    installedExtensions?: Record<string, {automationName?: string}>;
-    getAutomationNames?(): Record<string, string>;
+    getAutomationNames(): Record<string, string>;
   };
   relaxedSecurityEnabled: boolean;
   allowInsecure: string[];
@@ -64,14 +63,7 @@ export function configureGlobalFeatures(this: InsecureFeaturesHost) {
 export function configureDriverFeatures(this: InsecureFeaturesHost, driver: ExternalDriver, driverName: string) {
   // the docs tell users to scope a feature with the driver's automationName, which is also what
   // the driver itself compares against in `isFeatureEnabled`
-  const automationNames =
-    this.driverConfig?.getAutomationNames?.() ??
-    Object.fromEntries(
-      Object.entries(this.driverConfig?.installedExtensions ?? {}).map(([name, {automationName}]) => [
-        name,
-        automationName,
-      ]),
-    );
+  const automationNames = this.driverConfig?.getAutomationNames() ?? {};
   const automationName = Object.hasOwn(automationNames, driverName) ? automationNames[driverName] : undefined;
   const knownAutomationNames = new Set(
     Object.values(automationNames)

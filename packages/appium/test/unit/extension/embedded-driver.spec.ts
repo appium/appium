@@ -56,6 +56,32 @@ describe('embedded driver selection', function () {
     assert.deepEqual([...drivers], [[EmbeddedDriver, 'embedded']]);
   });
 
+  it('should reject conflicting platforms for the same embedded class and automation name', async function () {
+    class SharedDriver extends TestDriver {}
+    const ios = {driver: SharedDriver, automationName: 'Shared', platformNames: ['iOS']};
+    await assert.rejects(
+      loadActiveDrivers(driverConfig, 1, [ios, {...ios, platformNames: ['Android']}]),
+      /Conflicting platformNames/,
+    );
+    await assert.rejects(loadActiveDrivers(driverConfig, 1, [ios, SharedDriver]), /Conflicting platformNames/);
+    assert.equal(
+      (await driverConfig.findMatchingDriver({automationName: 'Shared', platformName: 'iOS'})).driver,
+      SharedDriver,
+    );
+  });
+
+  it('should ignore case, order and duplicates when comparing equivalent embedded platforms', async function () {
+    class SharedDriver extends TestDriver {}
+    const first = {driver: SharedDriver, platformNames: ['iOS', 'tvOS']};
+    const second = {driver: SharedDriver, platformNames: ['TVOS', 'ios', 'iOS']};
+    const drivers = await loadActiveDrivers(driverConfig, 1, [first, second]);
+    assert.deepEqual([...drivers], [[SharedDriver, 'shared']]);
+    await assert.rejects(
+      driverConfig.findMatchingDriver({automationName: 'Shared', platformName: 'Android'}),
+      /platformName 'Android'/,
+    );
+  });
+
   it('should reject an ambiguous module namespace', async function () {
     class FirstDriver extends TestDriver {}
     class SecondDriver extends TestDriver {}

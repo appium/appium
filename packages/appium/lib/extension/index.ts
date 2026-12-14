@@ -112,20 +112,13 @@ export async function loadActiveDrivers(
   useDrivers: readonly (string | object)[] = [],
 ): Promise<DriverNameMap> {
   const {driverNames, orderedEntries} = resolveDriverEntries(driverConfig, useDrivers);
-  return await driverConfig.applySelection(driverNames, async (selectedNames, rejectConflictingNames) => {
-    const pairs = (await importExtensions('driver', driverConfig, selectedNames, maxParallelImports)) as Array<
-      [DriverClass, string]
-    >;
-    const installedPairs = new Map(pairs.map((pair) => [pair[1], pair]));
-    const orderedPairs: Array<[DriverClass, string]> = [];
-    for (const entry of orderedEntries) {
-      const pair = typeof entry === 'string' ? installedPairs.get(entry) : entry;
-      if (pair) {
-        orderedPairs.push(pair);
-      }
-    }
-    return mergeDriverPairs(orderedPairs, rejectConflictingNames);
-  });
+  const selectedNames = driverConfig.getPreferredDriverNames(driverNames);
+  const pairs = (await importExtensions('driver', driverConfig, selectedNames, maxParallelImports)) as Array<
+    [DriverClass, string]
+  >;
+  const drivers = mergeDriverPairs(orderedEntries, pairs);
+  driverConfig.setActiveDrivers(drivers);
+  return drivers;
 }
 
 /** Resolves selection inputs and registers programmatic drivers before applying precedence. */
@@ -159,11 +152,23 @@ function resolveDriverEntries(
 }
 
 /** Merges loaded drivers without allowing one constructor to acquire conflicting identities. */
-function mergeDriverPairs(pairs: Array<[DriverClass, string]>, rejectConflictingNames: boolean): DriverNameMap {
+function mergeDriverPairs(
+  orderedEntries: Array<string | [DriverClass, string]>,
+  pairs: Array<[DriverClass, string]>,
+): DriverNameMap {
+  if (orderedEntries.every((entry) => typeof entry === 'string')) {
+    return new Map(pairs);
+  }
+  const installedPairs = new Map(pairs.map((pair) => [pair[1], pair]));
   const activeDrivers: DriverNameMap = new Map();
-  for (const [driver, driverName] of pairs) {
+  for (const entry of orderedEntries) {
+    const pair = typeof entry === 'string' ? installedPairs.get(entry) : entry;
+    if (!pair) {
+      continue;
+    }
+    const [driver, driverName] = pair;
     const existingName = activeDrivers.get(driver);
-    if (rejectConflictingNames && existingName !== undefined && existingName !== driverName) {
+    if (existingName !== undefined && existingName !== driverName) {
       throw new TypeError(
         `Driver class '${driver.name}' cannot be activated as both '${existingName}' and '${driverName}'`,
       );

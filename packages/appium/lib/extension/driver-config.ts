@@ -81,8 +81,16 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     const automationKey = automationName.toLowerCase();
     this.assertSameAutomationName(driverName, this.installedExtensions[driverName]?.automationName, automationName);
     const existing = this.embeddedDrivers.get(automationKey);
-    if (existing && existing.driver !== driver) {
-      throw new TypeError(`Multiple embedded drivers claim automationName '${automationName}'`);
+    if (existing) {
+      if (existing.driver !== driver) {
+        throw new TypeError(`Multiple embedded drivers claim automationName '${automationName}'`);
+      }
+      const previous = new Set(existing.platformNames?.map((name) => name.toLowerCase()));
+      const incoming = new Set(entry.platformNames?.map((name) => name.toLowerCase()));
+      if (previous.size !== incoming.size || [...previous].some((name) => !incoming.has(name))) {
+        throw new TypeError(`Conflicting platformNames for embedded driver '${automationName}'`);
+      }
+      return existing;
     }
     for (const [otherAutomationName, embedded] of this.embeddedDrivers) {
       if (otherAutomationName !== automationKey && embedded.driverName === driverName) {
@@ -93,18 +101,44 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     return entry;
   }
 
-  /** Loads the preferred drivers and applies the successfully loaded selection to session matching. */
-  async applySelection(
-    requestedNames: string[],
-    load: (names: string[], rejectConflictingNames: boolean) => Promise<DriverNameMap>,
-  ): Promise<DriverNameMap> {
-    const programmatic = this.embeddedDrivers.size > 0;
-    const activeDrivers = await load(
-      programmatic ? this.getPreferredDriverNames(requestedNames) : requestedNames,
-      programmatic,
-    );
-    this.activeDriverNames = programmatic ? new Set(activeDrivers.values()) : undefined;
-    return activeDrivers;
+  /** Applies embedded-driver precedence without changing installed-only selections. */
+  getPreferredDriverNames(requestedNames: string[]): string[] {
+    if (!this.embeddedDrivers.size) {
+      return requestedNames;
+    }
+    const drivers = this.installedExtensions;
+    const requested = new Set(requestedNames);
+    const preferredNames = new Map<string, string>();
+    for (const [driverName, {automationName}] of Object.entries(drivers)) {
+      const automationKey = automationName.toLowerCase();
+      if (!this.embeddedDrivers.has(automationKey) && !preferredNames.has(automationKey)) {
+        preferredNames.set(automationKey, driverName);
+      }
+    }
+    return [...requested].filter((driverName) => {
+      const {automationName} = drivers[driverName];
+      const embedded = this.embeddedDrivers.get(automationName.toLowerCase());
+      if (embedded) {
+        log.warn(
+          `Skipping requested installed driver '${driverName}': embedded driver '${embedded.driverName}' ` +
+            `takes precedence for automationName '${automationName}'.`,
+        );
+        return false;
+      }
+      const preferredName = preferredNames.get(automationName.toLowerCase());
+      if (preferredName !== undefined && !requested.has(preferredName)) {
+        throw new TypeError(
+          `Requested driver '${driverName}' is shadowed by unselected driver '${preferredName}' ` +
+            `for automationName '${automationName}'`,
+        );
+      }
+      return preferredName === driverName;
+    });
+  }
+
+  /** Restricts session matching to successfully loaded drivers on an embedded server. */
+  setActiveDrivers(activeDrivers: DriverNameMap): void {
+    this.activeDriverNames = this.embeddedDrivers.size ? new Set(activeDrivers.values()) : undefined;
   }
 
   /** Lists this server's selected drivers, or the installed drivers for a CLI startup. */
@@ -201,37 +235,6 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     }
 
     return problems;
-  }
-
-  private getPreferredDriverNames(requestedNames: string[]): string[] {
-    const drivers = this.installedExtensions;
-    const requested = new Set(requestedNames);
-    const preferredNames = new Map<string, string>();
-    for (const [driverName, {automationName}] of Object.entries(drivers)) {
-      const automationKey = automationName.toLowerCase();
-      if (!this.embeddedDrivers.has(automationKey) && !preferredNames.has(automationKey)) {
-        preferredNames.set(automationKey, driverName);
-      }
-    }
-    return [...requested].filter((driverName) => {
-      const {automationName} = drivers[driverName];
-      const embedded = this.embeddedDrivers.get(automationName.toLowerCase());
-      if (embedded) {
-        log.warn(
-          `Skipping requested installed driver '${driverName}': embedded driver '${embedded.driverName}' ` +
-            `takes precedence for automationName '${automationName}'.`,
-        );
-        return false;
-      }
-      const preferredName = preferredNames.get(automationName.toLowerCase());
-      if (preferredName !== undefined && !requested.has(preferredName)) {
-        throw new TypeError(
-          `Requested driver '${driverName}' is shadowed by unselected driver '${preferredName}' ` +
-            `for automationName '${automationName}'`,
-        );
-      }
-      return preferredName === driverName;
-    });
   }
 
   private _getDriverBySupport(

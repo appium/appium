@@ -280,9 +280,13 @@ describe('app download and configuration', function () {
             });
             beforeEach(function () {
               proxiedUrls.length = 0;
+              // CI runners may define lowercase variants, which take precedence
+              for (const key of Object.keys(process.env)) {
+                if (/^(?:https?|all|no)_proxy$/i.test(key)) {
+                  delete process.env[key];
+                }
+              }
               process.env.HTTP_PROXY = `http://${TEST_HOST}:${proxyPort}`;
-              delete process.env.NO_PROXY;
-              delete process.env.no_proxy;
             });
             afterEach(function () {
               for (const key of Object.keys(process.env)) {
@@ -324,6 +328,10 @@ describe('app download and configuration', function () {
           it('should reject a download exceeding maxRedirects', async function () {
             appUrlRules.configure({maxRedirects: 1});
             await assert.rejects(configureApp(`${serverUrl}/redirect/2/FakeAndroidApp.apk`, '.apk'), /redirect/i);
+          });
+          it('should reject any redirect if maxRedirects is 0', async function () {
+            appUrlRules.configure({maxRedirects: 0});
+            await assert.rejects(configureApp(`${serverUrl}/redirect/1/FakeAndroidApp.apk`, '.apk'), /Cannot download/);
           });
         });
         it('should treat an unknown mime type as an app', async function () {

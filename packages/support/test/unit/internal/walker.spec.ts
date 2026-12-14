@@ -256,14 +256,13 @@ describe('internal/walker', function () {
 
         const items: WalkItem[] = [];
         const errors: Array<{err: Error; item?: WalkItem}> = [];
-        await new Promise<void>((resolve, reject) => {
+        await new Promise<void>((resolve) => {
           const walker = walk(root, {fs: customFs});
           walker.on('data', (item: WalkItem) => items.push(item));
           walker.on('error', function (err: Error, item?: WalkItem) {
             errors.push({err, item});
           });
           walker.on('end', () => resolve());
-          setTimeout(() => reject(new Error('timed out waiting for end')), 2000);
         });
 
         assert.strictEqual(errors.length, 1);

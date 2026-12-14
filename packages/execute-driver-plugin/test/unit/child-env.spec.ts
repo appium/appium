@@ -97,4 +97,20 @@ describe('childForkOptions', function () {
       process.execArgv.pop();
     }
   });
+
+  it('should turn off the env proxy mode when windows spells its names in lowercase', function () {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
+    Object.defineProperty(process, 'platform', {value: 'win32'});
+    process.env.node_options = '--trace-warnings --use-env-proxy';
+    process.env.node_use_env_proxy = '1';
+    try {
+      const {env} = childForkOptions('127.0.0.1');
+      assert.equal(env?.node_options, '--trace-warnings');
+      assert.equal(env?.node_use_env_proxy, undefined);
+    } finally {
+      delete process.env.node_options;
+      delete process.env.node_use_env_proxy;
+      Object.defineProperty(process, 'platform', platform);
+    }
+  });
 });

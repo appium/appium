@@ -11,18 +11,33 @@ export function childForkOptions(bypassHost: string): ForkOptions {
     ...process.env,
     NO_PROXY: [process.env.NO_PROXY, bypassHost].filter(Boolean).join(','),
   };
-  delete env.NODE_USE_ENV_PROXY;
-  if (env.NODE_OPTIONS) {
-    const kept = nodeOptionTokens(env.NODE_OPTIONS)
+  for (const key of envKeys(env, 'NODE_USE_ENV_PROXY')) {
+    delete env[key];
+  }
+  for (const key of envKeys(env, 'NODE_OPTIONS')) {
+    const value = env[key];
+    if (!value) {
+      continue;
+    }
+    const kept = nodeOptionTokens(value)
       .filter((token) => !isEnvProxyFlag(token.parsed))
       .map((token) => token.raw);
     if (kept.length) {
-      env.NODE_OPTIONS = kept.join(' ');
+      env[key] = kept.join(' ');
     } else {
-      delete env.NODE_OPTIONS;
+      delete env[key];
     }
   }
   return {env, execArgv: withoutEnvProxyFlag(process.execArgv)};
+}
+
+// process.env folds case on Windows, but the object copied above does not
+function envKeys(env: NodeJS.ProcessEnv, name: string): string[] {
+  if (process.platform !== 'win32') {
+    return Object.hasOwn(env, name) ? [name] : [];
+  }
+  const wanted = name.toLowerCase();
+  return Object.keys(env).filter((key) => key.toLowerCase() === wanted);
 }
 
 // Node accepts dashes or underscores. Quotes are not part of the flag name.

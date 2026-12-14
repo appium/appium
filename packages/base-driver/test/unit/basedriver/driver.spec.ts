@@ -178,14 +178,32 @@ describe('BaseDriver', function () {
       driver.sessionId = 'queued-timeout-test';
       driver.newCommandTimeoutMs = 50;
       const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
-      driver.finishSlowCommand.resolve();
+      // each queued command is finished separately, so the timeout can be checked in between
+      const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      let started = 0;
+      driver.slowCommand = async () => {
+        await gates[started++].promise;
+        return 'slow-done';
+      };
+      const shutdown = new Promise<void>((resolve) => driver.eventEmitter.once('onUnexpectedShutdown', resolve));
+      let expired = false;
+      void shutdown.then(() => {
+        expired = true;
+      });
       try {
-        assert.deepEqual(
-          await Promise.all([driver.executeCommand('slowCommand'), driver.executeCommand('slowCommand')]),
-          ['slow-done', 'slow-done'],
-        );
+        const commands = Promise.all([driver.executeCommand('slowCommand'), driver.executeCommand('slowCommand')]);
+        await new Promise((resolve) => setImmediate(resolve));
+        gates[0].resolve();
+        await new Promise((resolve) => setImmediate(resolve));
+        assert.equal(started, 2);
+        // the second command is pending, so the timeout must not run, however long it takes
+        await clock.tickAsync(200);
+        assert.equal(expired, false);
         assert.equal(driver.sessionId, 'queued-timeout-test');
-        const shutdown = new Promise<void>((resolve) => driver.eventEmitter.once('onUnexpectedShutdown', resolve));
+
+        gates[1].resolve();
+        assert.deepEqual(await commands, ['slow-done', 'slow-done']);
+        assert.equal(driver.sessionId, 'queued-timeout-test');
         await clock.tickAsync(50);
         await shutdown;
         // The shutdown event is emitted before deleteSession completes.

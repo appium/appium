@@ -7,7 +7,7 @@ import {sleep} from 'asyncbox';
 import {fs, tempDir} from '../../lib/index.js';
 import * as util from '../../lib/util.js';
 
-describe('#util', function () {
+describe('util lock file guard and base64', function () {
   let tmpRoot: string | null = null;
   let tmpFile: string;
   const content = 'YOLO';
@@ -66,8 +66,8 @@ describe('#util', function () {
     it('should lock a file during the given behavior', async function () {
       const guard = util.getLockFileGuard(lockFile);
       assert.strictEqual(await guard.check(), false);
-      const guardPromise = guard(async () => await guardedBehavior('b', 500));
-      await sleep(200);
+      const guardPromise = guard(async () => await guardedBehavior('b', 150));
+      await sleep(50);
       assert.strictEqual(await guard.check(), true);
       await guardPromise;
       assert.strictEqual(await guard.check(), false);
@@ -77,10 +77,10 @@ describe('#util', function () {
     it('should recover a broken lock file', async function () {
       await fs.writeFile(lockFile, 'dummy', 'utf8');
       const guard = util.getLockFileGuard(lockFile, {
-        timeout: 3,
+        timeout: 0.3,
         tryRecovery: true,
       });
-      await guard(async () => await guardedBehavior('b', 500));
+      await guard(async () => await guardedBehavior('b', 150));
       assert.strictEqual(await guard.check(), false);
       assert.strictEqual(await testFileContents(), 'ab');
     });
@@ -88,16 +88,16 @@ describe('#util', function () {
     it('should block other behavior until the lock is released', async function () {
       // First prove that without a lock, we get races.
       assert.strictEqual(await testFileContents(), 'a');
-      const unguardedPromise1 = guardedBehavior('b', 500);
-      const unguardedPromise2 = guardedBehavior('c', 100);
+      const unguardedPromise1 = guardedBehavior('b', 150);
+      const unguardedPromise2 = guardedBehavior('c', 30);
       await unguardedPromise1;
       await unguardedPromise2;
       assert.strictEqual(await testFileContents(), 'acb');
 
       // Now prove that with a lock, we don't get any interlopers.
       const guard = util.getLockFileGuard(lockFile);
-      const guardPromise1 = guard(async () => await guardedBehavior('b', 500));
-      const guardPromise2 = guard(async () => await guardedBehavior('c', 100));
+      const guardPromise1 = guard(async () => await guardedBehavior('b', 150));
+      const guardPromise2 = guard(async () => await guardedBehavior('c', 30));
       await guardPromise1;
       await guardPromise2;
       assert.strictEqual(await testFileContents(), 'acbbc');
@@ -105,8 +105,8 @@ describe('#util', function () {
 
     it('should return the result of the guarded behavior', async function () {
       const guard = util.getLockFileGuard(lockFile);
-      const guardPromise1 = guard(async () => await guardedBehavior('hello', 500));
-      const guardPromise2 = guard(async () => await guardedBehavior('world', 100));
+      const guardPromise1 = guard(async () => await guardedBehavior('hello', 150));
+      const guardPromise2 = guard(async () => await guardedBehavior('world', 30));
       const ret1 = await guardPromise1;
       const ret2 = await guardPromise2;
       assert.strictEqual(ret1, 'hello');
@@ -114,8 +114,8 @@ describe('#util', function () {
     });
 
     it('should time out if the lock is not released', {timeout: 5000}, async function () {
-      const guard = util.getLockFileGuard(lockFile, {timeout: 0.5});
-      const p1 = guard(async () => await guardedBehavior('hello', 1200));
+      const guard = util.getLockFileGuard(lockFile, {timeout: 0.3});
+      const p1 = guard(async () => await guardedBehavior('hello', 900));
       const p2 = guard(async () => await guardedBehavior('world', 10));
       await assert.rejects(p2, /not acquire lock/);
       assert.strictEqual(await p1, 'hello');
@@ -124,10 +124,10 @@ describe('#util', function () {
     it('should still release lock if guarded behavior fails', {timeout: 5000}, async function () {
       const guard = util.getLockFileGuard(lockFile);
       const p1 = guard(async () => {
-        await sleep(500);
+        await sleep(150);
         throw new Error('bad');
       });
-      const p2 = guard(async () => await guardedBehavior('world', 100));
+      const p2 = guard(async () => await guardedBehavior('world', 30));
       await assert.rejects(p1, /bad/);
       assert.strictEqual(await p2, 'world');
     });

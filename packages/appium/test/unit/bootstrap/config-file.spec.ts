@@ -5,6 +5,7 @@ import {describe, it, beforeEach, before, after, mock} from 'node:test';
 import {createSandbox, type SinonSandbox, type SinonSpy, type SinonStubbedMember} from 'sinon';
 import * as YAML from 'yaml';
 
+import {DRIVER_TYPE, PLUGIN_TYPE} from '../../../lib/constants.js';
 import * as schema from '../../../lib/schema/schema.js';
 import {resolveFixture} from '../../helpers.js';
 type LilconfigResult = {config: unknown; filepath: string; isEmpty?: boolean};
@@ -292,6 +293,53 @@ describe('bootstrap/config-file', function () {
             });
           });
         });
+      });
+    });
+  });
+
+  describe('normalizeConfig()', function () {
+    before(async function () {
+      schema.resetSchema();
+      await schema.registerSchema(DRIVER_TYPE, 'fake', {
+        type: 'object',
+        properties: {
+          'webdriveragent-port': {type: 'integer', appiumCliDest: 'wdaLocalPort'},
+          'silly-web-server-port': {type: 'integer'},
+        },
+      });
+      await schema.registerSchema(PLUGIN_TYPE, 'fake', {
+        type: 'object',
+        properties: {'silly-web-server-port': {type: 'integer'}},
+      });
+      await schema.finalizeSchema();
+    });
+
+    after(async function () {
+      schema.resetSchema();
+      await schema.finalizeSchema();
+    });
+
+    it('should rename a driver arg to its appiumCliDest', function () {
+      const config = normalizeConfig({server: {driver: {fake: {'webdriveragent-port': 8200}}}} as any);
+      assert.deepStrictEqual(config, {server: {driver: {fake: {wdaLocalPort: 8200}}}});
+    });
+
+    it('should camel-case a driver arg that has no appiumCliDest', function () {
+      const config = normalizeConfig({server: {driver: {fake: {'silly-web-server-port': 1234}}}} as any);
+      assert.deepStrictEqual(config, {server: {driver: {fake: {sillyWebServerPort: 1234}}}});
+    });
+
+    it('should rename plugin args', function () {
+      const config = normalizeConfig({server: {plugin: {fake: {'silly-web-server-port': 1234}}}} as any);
+      assert.deepStrictEqual(config, {server: {plugin: {fake: {sillyWebServerPort: 1234}}}});
+    });
+
+    it('should leave an extension arg without an ArgSpec as it is', function () {
+      const config = normalizeConfig({
+        server: {driver: {fake: {'not-in-schema': 1}, 'not-installed': {'some-arg': 2}}},
+      } as any);
+      assert.deepStrictEqual(config, {
+        server: {driver: {fake: {'not-in-schema': 1}, 'not-installed': {'some-arg': 2}}},
       });
     });
   });

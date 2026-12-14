@@ -109,6 +109,22 @@ describe('bootstrap/appium-initializer', function () {
       assert.deepStrictEqual(warnings, [`The value '***' of --port was coerced to 4723`]);
     });
 
+    it('should keep an existing log filter after show-config masks the warning with another rule', async function (t) {
+      const kept = 'kept-secret';
+      await log.unwrap().loadSecureValuesPreprocessingRules([{text: kept, replacer: '***'}]);
+      const warnings = await initFromArgv(t, ['--show-config', '--port', TOKEN, '--log-filters', filtersPath]);
+      assert.deepStrictEqual(warnings, [`The value '***' of --port was coerced to 4723`]);
+      const seen: string[] = [];
+      const onWarn = ({message}: MessageObject) => seen.push(message);
+      globalLog.on('log.warn', onWarn);
+      try {
+        log.warn(`token ${kept} and ${TOKEN}`);
+      } finally {
+        globalLog.off('log.warn', onWarn);
+      }
+      assert.deepStrictEqual(seen, [`token *** and ${TOKEN}`]);
+    });
+
     it('should redact a coerced port in the show-debug-info warning', {timeout: 20000}, async function (t) {
       const warnings = await initFromArgv(t, ['--show-debug-info', '--port', TOKEN, '--log-filters', filtersPath]);
       assert.deepStrictEqual(warnings, [`The value '***' of --port was coerced to 4723`]);

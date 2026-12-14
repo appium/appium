@@ -1,3 +1,4 @@
+import {maskSecureValues} from '@appium/logger';
 import {console as supportConsole, util} from '@appium/support';
 import type {DriverOpts} from '@appium/types';
 import type {
@@ -218,7 +219,10 @@ export class AppiumInitializer {
     pluginConfig.printValidationSummary(logger);
   }
 
-  /** These commands have already printed, so a bad filter rule leaves the token out instead of failing them. */
+  /**
+   * These commands have already printed, so a bad filter rule leaves the token out instead of failing them.
+   * The rules are applied to the warning only. Installing them would replace rules already on the shared logger.
+   */
   private async emitCliNumberWarnings(
     serverArgs: ParsedArgs<CliCommandServer>,
     warnings: CliNumberCoercion[],
@@ -226,15 +230,23 @@ export class AppiumInitializer {
     if (!warnings.length) {
       return;
     }
-    try {
-      await this.applyLogFilters(serverArgs);
-    } catch {
-      // the error message quotes the rules, which may hold the secret
+    if (!serverArgs.logFilters) {
+      emitCliNumberCoercionWarnings(warnings);
+      return;
+    }
+    const {issues, texts} = await maskSecureValues(
+      serverArgs.logFilters,
+      warnings.map((warning) => cliNumberWarning(warning)),
+    );
+    if (!util.isEmpty(issues)) {
+      // the issue text quotes the rules, which may hold the secret
       logger.warn('The log filtering rules could not be loaded');
       emitCliNumberCoercionWarnings(warnings, true);
       return;
     }
-    emitCliNumberCoercionWarnings(warnings);
+    for (const text of texts) {
+      logger.warn(text);
+    }
   }
 
   private async applyLogFilters(serverArgs: ParsedArgs<CliCommandServer>): Promise<void> {

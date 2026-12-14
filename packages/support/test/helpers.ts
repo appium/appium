@@ -26,7 +26,7 @@ class MockReadWriteStream extends EventEmitter {
  *
  * @returns A function that restores the previous values
  */
-function setEnv(values: Record<string, string | undefined>): () => void {
+export function setEnv(values: Record<string, string | undefined>): () => void {
   const previous = Object.keys(values).map((name) => [name, process.env[name]] as const);
   applyEnv(Object.entries(values));
   return () => applyEnv(previous);
@@ -43,7 +43,7 @@ function setEnv(values: Record<string, string | undefined>): () => void {
  *
  * @returns A function that restores the previous values
  */
-function bypassProxyForLocalServers(): () => void {
+export function bypassProxyForLocalServers(): () => void {
   const current = process.env.no_proxy || process.env.NO_PROXY;
   const value = current ? `${current},127.0.0.1` : '127.0.0.1';
   return setEnv({no_proxy: value, NO_PROXY: value});
@@ -59,4 +59,4 @@ function applyEnv(entries: Iterable<readonly [string, string | undefined]>): voi
   }
 }
 
-export {MockReadWriteStream, setEnv, bypassProxyForLocalServers};
+export {MockReadWriteStream};

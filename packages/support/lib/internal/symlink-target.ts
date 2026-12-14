@@ -4,37 +4,6 @@ import path from 'node:path';
 
 import {isWindows} from './platform.js';
 
-function within(child: string, parent: string): boolean {
-  return child === parent || child.startsWith(`${parent}${path.sep}`);
-}
-
-async function lookupStat(target: string): Promise<Stats | null> {
-  try {
-    return await lstat(target);
-  } catch {
-    return null;
-  }
-}
-
-async function lookupRealpath(target: string): Promise<string | null> {
-  try {
-    return await realpath(target);
-  } catch {
-    return null;
-  }
-}
-
-/** Real path where a link target lands inside the source, and the segments still to apply. */
-interface RootLocation {
-  base: string;
-  rest: string[];
-}
-
-interface WalkStep {
-  next: string;
-  isDir: boolean;
-}
-
 /**
  * Rewrites an absolute symlink that stays inside the source into a relative target.
  * One archive repeats the same path prefix, so the lookups are remembered here.
@@ -43,8 +12,19 @@ export class SymlinkTargetMapper {
   private readonly stats = new Map<string, Promise<Stats | null>>();
   private readonly paths = new Map<string, Promise<string | null>>();
 
+  /**
+   * @param realRoot Real path of the source directory
+   */
   constructor(private readonly realRoot: string) {}
 
+  /**
+   * Returns the target to store for one symlink.
+   * A non-canonical `absPath` produces a wrong relative target.
+   *
+   * @param absPath Real path of the symlink entry inside `realRoot`
+   * @param linkPath Raw `readlink` text of that entry
+   * @returns The target stored in the archive
+   */
   async targetFor(absPath: string, linkPath: string): Promise<string> {
     // The rewrite splits targets on `/`. On Windows `\` is the separator and a trailing `/` is not
     // `path.sep`, so the link text is stored as readlink returned it.
@@ -215,12 +195,44 @@ export class SymlinkTargetMapper {
         restAt = i;
         break;
       }
-      acc = await this.spelledAsRoot(step.next);
+      // A file cannot be the source under another spelling, so it is not resolved again
+      acc = step.isDir ? await this.spelledAsRoot(step.next) : step.next;
       accIsDir = step.isDir;
     }
     if (!within(acc, realRoot)) {
       return null;
     }
     return {base: acc, rest: parts.slice(restAt)};
+  }
+}
+
+/** Real path where a link target lands inside the source, and the segments still to apply. */
+interface RootLocation {
+  base: string;
+  rest: string[];
+}
+
+interface WalkStep {
+  next: string;
+  isDir: boolean;
+}
+
+function within(child: string, parent: string): boolean {
+  return child === parent || child.startsWith(`${parent}${path.sep}`);
+}
+
+async function lookupStat(target: string): Promise<Stats | null> {
+  try {
+    return await lstat(target);
+  } catch {
+    return null;
+  }
+}
+
+async function lookupRealpath(target: string): Promise<string | null> {
+  try {
+    return await realpath(target);
+  } catch {
+    return null;
   }
 }

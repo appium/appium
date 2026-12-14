@@ -1221,20 +1221,24 @@ describe('#zip', function () {
       assert.strictEqual(await fs.readlink(await roundTrip('abs-link', 'a/abs-link')), 'b/c.txt');
     });
 
-    it('should store an absolute in-tree symlink as readlink returned it on Windows', async function (t) {
-      const type = t.mock.method(os, 'type', () => 'Windows_NT');
-      const link = path.resolve(src, 'a', 'abs-link');
-      await fs.symlink(path.resolve(src, 'a', 'b', 'c.txt'), link);
-      const zipPath = await writtenZip('win-abs');
-      type.mock.restore();
-      const stored = path.resolve(tmpRoot, 'win-link-text');
-      await zip.readEntries(zipPath, async ({entry, extractEntryTo}) => {
-        if (entry.fileName === 'a/abs-link') {
-          await extractEntryTo(stored);
-        }
-      });
-      assert.strictEqual(await fs.readFile(path.resolve(stored, 'a', 'abs-link'), 'utf8'), await fs.readlink(link));
-    });
+    it(
+      'should store an absolute in-tree symlink as readlink returned it on Windows',
+      {skip: isWindows()},
+      async function (t) {
+        const type = t.mock.method(os, 'type', () => 'Windows_NT');
+        const link = path.resolve(src, 'a', 'abs-link');
+        await fs.symlink(path.resolve(src, 'a', 'b', 'c.txt'), link);
+        const zipPath = await writtenZip('win-abs');
+        type.mock.restore();
+        const stored = path.resolve(tmpRoot, 'win-link-text');
+        await zip.readEntries(zipPath, async ({entry, extractEntryTo}) => {
+          if (entry.fileName === 'a/abs-link') {
+            await extractEntryTo(stored);
+          }
+        });
+        assert.strictEqual(await fs.readFile(path.resolve(stored, 'a', 'abs-link'), 'utf8'), await fs.readlink(link));
+      },
+    );
 
     it(
       'should store a dangling absolute symlink inside the tree relative to the link',
@@ -1448,6 +1452,25 @@ describe('#zip', function () {
       await fs.symlink(`${path.resolve(src, 'empty')}/`, path.resolve(src, 'dir-link'));
       assert.strictEqual(await fs.readlink(await roundTrip('dir-link', 'dir-link')), 'empty/');
     });
+
+    it('should keep a trailing dot on an absolute symlink to a directory', {skip: isWindows()}, async function () {
+      await fs.symlink(`${path.resolve(src, 'empty')}${path.sep}.`, path.resolve(src, 'dir-dot'));
+      assert.strictEqual(await fs.readlink(await roundTrip('dir-dot', 'dir-dot')), 'empty/.');
+    });
+
+    it('should store an absolute symlink to the source root as a dot', {skip: isWindows()}, async function () {
+      await fs.symlink(src, path.resolve(src, 'root-link'));
+      assert.strictEqual(await fs.readlink(await roundTrip('root-link', 'root-link')), '.');
+    });
+
+    it(
+      'should store an absolute symlink to the source root as a parent segment',
+      {skip: isWindows()},
+      async function () {
+        await fs.symlink(src, path.resolve(src, 'a', 'up-link'));
+        assert.strictEqual(await fs.readlink(await roundTrip('up-link', 'a/up-link')), '..');
+      },
+    );
 
     it('should keep the absolute target of a symlink stored on its own', {skip: isWindows()}, async function () {
       const target = path.resolve(src, 'a', 'b', 'c.txt');

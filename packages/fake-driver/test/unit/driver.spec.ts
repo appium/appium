@@ -3,11 +3,13 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import type {Constraints, W3CDriverCaps} from '@appium/types';
 import {NEW_COMMAND_TIMEOUT_MS, W3C_TIMEOUTS_MS} from 'appium/driver.js';
-import {sleep} from 'asyncbox';
 import {createSandbox} from 'sinon';
 
 import {FakeDriver} from '../../lib/index.js';
 import {W3C_CAPS, W3C_PREFIXED_CAPS} from '../helpers.js';
+
+/** Lets pending callbacks run, without waiting for real time. */
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('FakeDriver unit suite', function () {
   let d: FakeDriver;
@@ -71,17 +73,11 @@ describe('FakeDriver unit suite', function () {
   });
 
   it('should fulfill an unexpected driver quit promise', async function () {
-    sandbox.stub(d, 'getStatus').callsFake(async () => {
-      await sleep(1000);
-      return 'good status';
-    });
+    // never finishes on its own; only the shutdown can end the command
+    sandbox.stub(d, 'getStatus').callsFake(() => new Promise(() => {}));
     const cmdPromise = d.executeCommand('getStatus');
-    await sleep(10);
-    const p = new Promise<void>((resolve, reject) => {
-      setTimeout(
-        () => reject(new Error('onUnexpectedShutdown event is expected to be fired within 5 seconds timeout')),
-        5000,
-      );
+    await nextTurn();
+    const p = new Promise<void>((resolve) => {
       d.onUnexpectedShutdown(resolve);
     });
     void d.startUnexpectedShutdown(new Error('We crashed'));
@@ -90,42 +86,39 @@ describe('FakeDriver unit suite', function () {
   });
 
   it('should not allow commands in middle of unexpected shutdown', async function () {
+    const finishDelete = Promise.withResolvers<void>();
     sandbox.stub(d, 'deleteSession').callsFake(async function (this: FakeDriver) {
-      await sleep(100);
+      await finishDelete.promise;
       await FakeDriver.prototype.deleteSession.call(this);
     });
     await d.createSession(w3cCaps);
-    const p = new Promise<void>((resolve, reject) => {
-      setTimeout(
-        () => reject(new Error('onUnexpectedShutdown event is expected to be fired within 5 seconds timeout')),
-        5000,
-      );
+    const p = new Promise<void>((resolve) => {
       d.onUnexpectedShutdown(resolve);
     });
-    void d.startUnexpectedShutdown(new Error('We crashed'));
+    const shutdown = d.startUnexpectedShutdown(new Error('We crashed'));
     await p;
     await assert.rejects(d.executeCommand('getStatus'), /shut down/);
+    finishDelete.resolve();
+    await shutdown;
   });
 
   it('should allow new commands after done shutting down', async function () {
+    const finishDelete = Promise.withResolvers<void>();
     sandbox.stub(d, 'deleteSession').callsFake(async function (this: FakeDriver) {
-      await sleep(100);
+      await finishDelete.promise;
       await FakeDriver.prototype.deleteSession.call(this);
     });
 
     await d.createSession(structuredClone(w3cCaps));
-    const p = new Promise<void>((resolve, reject) => {
-      setTimeout(
-        () => reject(new Error('onUnexpectedShutdown event is expected to be fired within 5 seconds timeout')),
-        5000,
-      );
+    const p = new Promise<void>((resolve) => {
       d.onUnexpectedShutdown(resolve);
     });
-    void d.startUnexpectedShutdown(new Error('We crashed'));
+    const shutdown = d.startUnexpectedShutdown(new Error('We crashed'));
     await p;
 
     await assert.rejects(d.executeCommand('getStatus'), /shut down/);
-    await sleep(500);
+    finishDelete.resolve();
+    await shutdown;
 
     await d.executeCommand('createSession', structuredClone(w3cCaps));
     await d.deleteSession();
@@ -161,24 +154,44 @@ describe('FakeDriver unit suite', function () {
 
   describe('command queue', function () {
     let d: FakeDriver;
-    const waitMs = 10;
+    let handleCounter: number;
+    let activeCalls: number;
+    let peakActiveCalls: number;
+
+    // takes a turn of the event loop, during which any overlapping call would be seen
+    const slowCall = async <T>(result: () => T): Promise<T> => {
+      activeCalls++;
+      peakActiveCalls = Math.max(peakActiveCalls, activeCalls);
+      try {
+        await nextTurn();
+        return result();
+      } finally {
+        activeCalls--;
+      }
+    };
 
     beforeEach(function () {
+      handleCounter = 0;
+      activeCalls = 0;
+      peakActiveCalls = 0;
       d = new FakeDriver();
       // getWindowHandle (rather than getStatus) is used here because getStatus is exempt from
       // the commands queue by default, which would make these ordering assertions meaningless
-      sandbox.stub(d, 'getWindowHandle').callsFake(async () => {
-        await sleep(waitMs);
-        return String(Date.now());
-      });
-      sandbox.stub(d, 'deleteSession').callsFake(async () => {
-        await sleep(waitMs);
-        throw new Error('multipass');
-      });
+      sandbox.stub(d, 'getWindowHandle').callsFake(() =>
+        // zero-padded, so that the string comparison of the assertions follows the order
+        slowCall(() => String(++handleCounter).padStart(6, '0')),
+      );
+      sandbox.stub(d, 'deleteSession').callsFake(() =>
+        slowCall(() => {
+          throw new Error('multipass');
+        }),
+      );
     });
 
     afterEach(async function () {
       await d.clearNewCommandTimeout();
+      // the queue must run the commands one at a time
+      assert.strictEqual(peakActiveCalls, 1);
     });
 
     it('should queue commands and.executeCommand/respond in the order received', async function () {

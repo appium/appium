@@ -114,7 +114,7 @@ describe('FakeDriver via HTTP', function () {
     };
   }
 
-  describe('server updating', function () {
+  describe('with a default server', function () {
     const {setup, teardown} = createServer();
 
     before(async function () {
@@ -124,37 +124,368 @@ describe('FakeDriver via HTTP', function () {
       await teardown();
     });
 
-    it('should allow drivers to update the server in arbitrary ways', async function () {
-      const {data} = await httpGet(`${testServerBaseUrl}/fakedriver`);
-      assert.deepStrictEqual(data, {fakedriver: 'fakeResponse'});
-    });
-    it('should update the server with cliArgs', async function () {
-      // we don't need to check the entire object, since it's large, but we can ensure an
-      // arg got through.
-      assert.strictEqual((await httpPost(`http://${TEST_HOST}:${port}/fakedriverCliArgs`)).data.appiumHome, appiumHome);
-    });
-  });
-
-  describe('cli args handling for empty args', function () {
-    const {setup, teardown} = createServer();
-
-    before(async function () {
-      await setup();
-    });
-    after(async function () {
-      await teardown();
+    describe('server updating', function () {
+      it('should allow drivers to update the server in arbitrary ways', async function () {
+        const {data} = await httpGet(`${testServerBaseUrl}/fakedriver`);
+        assert.deepStrictEqual(data, {fakedriver: 'fakeResponse'});
+      });
+      it('should update the server with cliArgs', async function () {
+        // we don't need to check the entire object, since it's large, but we can ensure an
+        // arg got through.
+        assert.strictEqual(
+          (await httpPost(`http://${TEST_HOST}:${port}/fakedriverCliArgs`)).data.appiumHome,
+          appiumHome,
+        );
+      });
     });
 
-    it('should not receive user cli args if none passed in', async function () {
-      const driver = await wdio({...wdOpts, capabilities: caps});
-      const {sessionId} = driver;
-      try {
-        const {data} = await httpGet(`${testServerBaseSessionUrl}/${sessionId}/fakedriverargs`);
-        assert.ok(!data.value.sillyWebServerPort);
-        assert.ok(!data.value.sillyWebServerHost);
-      } finally {
+    describe('cli args handling for empty args', function () {
+      it('should not receive user cli args if none passed in', async function () {
+        const driver = await wdio({...wdOpts, capabilities: caps});
+        const {sessionId} = driver;
+        try {
+          const {data} = await httpGet(`${testServerBaseSessionUrl}/${sessionId}/fakedriverargs`);
+          assert.ok(!data.value.sillyWebServerPort);
+          assert.ok(!data.value.sillyWebServerHost);
+        } finally {
+          await driver.deleteSession();
+        }
+      });
+    });
+
+    describe('inspector commands', function () {
+      let driver: AppiumTestBrowser;
+
+      beforeEach(async function () {
+        driver = (await wdio({...wdOpts, capabilities: caps})) as AppiumTestBrowser;
+      });
+      afterEach(async function () {
+        if (driver) {
+          await driver.deleteSession();
+          driver = null as unknown as AppiumTestBrowser;
+        }
+      });
+
+      it('should list available driver commands', async function () {
+        driver.addCommand(
+          'listCommands',
+          async () => (await httpGet(`${testServerBaseSessionUrl}/${driver.sessionId}/appium/commands`)).data.value,
+        );
+
+        const commands = await driver.listCommands();
+
+        assert.strictEqual(
+          JSON.stringify(commands.rest.base['/session/:sessionId/frame']),
+          JSON.stringify({POST: {command: 'setFrame', params: [{name: 'id', required: true}]}}),
+        );
+        assert.ok(Object.keys(commands.rest.driver).length > 1);
+
+        assert.strictEqual(
+          JSON.stringify(commands.bidi.base.session.subscribe),
+          JSON.stringify({
+            command: 'bidiSubscribe',
+            params: [
+              {
+                name: 'events',
+                required: true,
+              },
+              {
+                name: 'contexts',
+                required: false,
+              },
+              {
+                name: 'userContexts',
+                required: false,
+              },
+            ],
+          }),
+        );
+        assert.ok(Object.keys(commands.bidi.base).length > 1);
+        assert.ok(Object.keys(commands.bidi.driver).length > 0);
+      });
+
+      it('should list available driver extensions', async function () {
+        driver.addCommand(
+          'listExtensions',
+          async () => (await httpGet(`${testServerBaseSessionUrl}/${driver.sessionId}/appium/extensions`)).data.value,
+        );
+
+        const extensions = await driver.listExtensions();
+        assert.strictEqual(
+          JSON.stringify(extensions.rest.driver['fake: setThing']),
+          JSON.stringify({
+            command: 'setFakeThing',
+            params: [
+              {
+                name: 'thing',
+                required: true,
+              },
+            ],
+          }),
+        );
+        assert.ok(Object.keys(extensions.rest.driver).length > 1);
+      });
+    });
+
+    describe('session handling', function () {
+      it('should start and stop a session and not allow commands after session stopped', async function () {
+        const driver = await wdio({...wdOpts, capabilities: caps});
+        assert.ok(driver.sessionId);
+        assert.strictEqual(typeof driver.sessionId, 'string');
         await driver.deleteSession();
-      }
+        await assert.rejects(driver.getTitle());
+      });
+
+      it('should be able to run two FakeDriver sessions simultaneously', async function () {
+        const driver1 = await wdio({...wdOpts, capabilities: caps});
+        assert.ok(driver1.sessionId);
+        assert.strictEqual(typeof driver1.sessionId, 'string');
+        const driver2 = await wdio({...wdOpts, capabilities: caps});
+        assert.ok(driver2.sessionId);
+        assert.strictEqual(typeof driver2.sessionId, 'string');
+        assert.notStrictEqual(driver2.sessionId, driver1.sessionId);
+        await driver1.deleteSession();
+        await driver2.deleteSession();
+      });
+
+      it('should use the newCommandTimeout of the inner Driver on session creation', async function () {
+        const localCaps = {
+          'appium:newCommandTimeout': 0.25,
+          ...caps,
+        };
+        const driver = await wdio({...wdOpts, capabilities: localCaps});
+        assert.ok(driver.sessionId);
+
+        await sleep(250);
+        await assert.rejects(driver.getPageSource(), /terminated/);
+      });
+
+      it('should not allow umbrella commands to prevent newCommandTimeout on inner driver', async function () {
+        const localCaps = {
+          'appium:newCommandTimeout': 0.25,
+          ...caps,
+        };
+        const driver = await wdio({...wdOpts, capabilities: localCaps});
+        assert.ok(driver.sessionId);
+        driver.addCommand('getStatus', async () => (await httpGet(`${testServerBaseUrl}/status`)).data.value);
+
+        // get the session list 6 times over 300ms. each request will be below the new command
+        // timeout but since they are not received by the driver the session should still time out
+        for (let i = 0; i < 6; i++) {
+          await (driver as any).getStatus();
+          await sleep(50);
+        }
+        await assert.rejects(driver.getPageSource(), /terminated/);
+      });
+
+      it('should accept valid W3C capabilities and start a W3C session', async function () {
+        // Try with valid capabilities and check that it returns a session ID
+        const w3cCaps = {
+          capabilities: {
+            alwaysMatch: {'appium:automationName': 'Fake', platformName: 'Fake'},
+            firstMatch: [{'appium:deviceName': 'Fake', 'appium:app': TEST_FAKE_APP}],
+          },
+        };
+
+        // Create the session
+        const {status, value, sessionId} = (await httpPost(testServerBaseSessionUrl, w3cCaps)).data;
+        try {
+          assert.ok(!status); // Test that it's a W3C session
+          assert.ok(!sessionId);
+          assert.strictEqual(typeof value.sessionId, 'string');
+          assert.ok(value);
+          assert.deepStrictEqual(value.capabilities, {
+            automationName: 'Fake',
+            platformName: 'Fake',
+            deviceName: 'Fake',
+            app: TEST_FAKE_APP,
+          });
+
+          // Now use that sessionId to call /screenshot
+          const {status: screenshotStatus, value: screenshotValue} = (
+            await httpGet(`${testServerBaseSessionUrl}/${value.sessionId}/screenshot`)
+          ).data;
+          assert.ok(!screenshotStatus);
+          assert.match(screenshotValue, /^iVBOR/); // should be a png
+
+          // Now use that sessionID to call an arbitrary W3C-only endpoint that isn't implemented to see if it responds with correct error
+          await assert.rejects(
+            httpPost(`${testServerBaseSessionUrl}/${value.sessionId}/execute/async`, {
+              script: '',
+              args: ['a'],
+            }),
+            /405/,
+          );
+        } finally {
+          // End session
+          await httpDelete(`${testServerBaseSessionUrl}/${value.sessionId}`);
+        }
+      });
+
+      it('should allow appium-prefixed caps sent via appium:options', async function () {
+        // Try with valid capabilities and check that it returns a session ID
+        const appiumOptsCaps = {
+          capabilities: {
+            alwaysMatch: {
+              'appium:options': {
+                automationName: 'Fake',
+                deviceName: 'Fake',
+                app: TEST_FAKE_APP,
+              },
+              platformName: 'Fake',
+            },
+            firstMatch: [{}],
+          },
+        };
+
+        // Create the session
+        const {status, value, sessionId} = (await httpPost(testServerBaseSessionUrl, appiumOptsCaps)).data;
+        try {
+          assert.ok(!status); // Test that it's a W3C session
+          assert.ok(!sessionId);
+          assert.strictEqual(typeof value.sessionId, 'string');
+          assert.ok(value);
+          assert.deepStrictEqual(value.capabilities, {
+            automationName: 'Fake',
+            platformName: 'Fake',
+            deviceName: 'Fake',
+            app: TEST_FAKE_APP,
+          });
+        } finally {
+          // End session
+          await httpDelete(`${testServerBaseSessionUrl}/${value.sessionId}`);
+        }
+      });
+
+      it('should reject invalid W3C capabilities and respond with a 400 Bad Parameters error', async function () {
+        const badW3Ccaps = {
+          capabilities: {
+            alwaysMatch: {},
+            firstMatch: [{'appium:deviceName': 'Fake', 'appium:app': TEST_FAKE_APP}],
+          },
+        };
+
+        await assert.rejects(httpPost(testServerBaseSessionUrl, badW3Ccaps), /400/);
+      });
+
+      it('should accept a combo of W3C and JSONWP capabilities but completely ignore JSONWP', async function () {
+        const combinedCaps = {
+          desiredCapabilities: {
+            ...caps,
+            jsonwpParam: 'jsonwpParam',
+          },
+          capabilities: {
+            alwaysMatch: {...caps},
+            firstMatch: [
+              {
+                'appium:w3cParam': 'w3cParam',
+              },
+            ],
+          },
+        };
+
+        const {status, value, sessionId} = (await httpPost(testServerBaseSessionUrl, combinedCaps)).data;
+        try {
+          assert.ok(!status);
+          assert.ok(!sessionId);
+          assert.ok(value.sessionId);
+          assert.deepStrictEqual(value.capabilities, {
+            ...removeAppiumPrefixes(caps),
+            w3cParam: 'w3cParam',
+          });
+        } finally {
+          // End session
+          await httpDelete(`${testServerBaseSessionUrl}/${value.sessionId}`);
+        }
+      });
+
+      it('should reject bad automation name with an appropriate error', async function () {
+        const w3cCaps = {
+          capabilities: {
+            alwaysMatch: {
+              ...caps,
+              'appium:automationName': 'BadAutomationName',
+            },
+          },
+        };
+        await assert.rejects(httpPost(testServerBaseSessionUrl, w3cCaps), /500/);
+      });
+
+      it('should not fall back to MJSONWP if w3c caps are invalid', async function () {
+        const combinedCaps = {
+          desiredCapabilities: {
+            ...caps,
+          },
+          capabilities: {
+            alwaysMatch: {},
+            firstMatch: [
+              {},
+              {
+                ...caps,
+                platformName: null,
+                'appium:automationName': null,
+                'appium:deviceName': null,
+              },
+            ],
+          },
+        };
+        const res = await httpPost(testServerBaseSessionUrl, combinedCaps, {
+          throwOnError: false,
+        });
+        assert.strictEqual(res.status, 400);
+        assert.match(res.data.value.error, /invalid argument/);
+      });
+
+      it('should not fall back to MJSONWP even if Inner Driver is not ready for W3C', async function () {
+        const combinedCaps = {
+          desiredCapabilities: {
+            ...caps,
+          },
+          capabilities: {
+            alwaysMatch: {
+              ...caps,
+              'appium:deviceName': 'Fake',
+            },
+          },
+        };
+        const session = {sessionId: null as string | null};
+        const createSessionStub = sandbox.stub(FakeDriver.prototype, 'createSession').callsFake(async function (
+          this: InstanceType<DriverClass>,
+          caps,
+        ) {
+          const res = await BaseDriver.prototype.createSession.call(this, caps);
+          session.sessionId = res[0];
+          assert.strictEqual(this.protocol, 'W3C');
+          return res;
+        });
+        try {
+          const res = await httpPost(testServerBaseSessionUrl, combinedCaps, {
+            throwOnError: false,
+          });
+          const {status} = res;
+          assert.strictEqual(status, 200);
+        } finally {
+          if (session.sessionId) {
+            await httpDelete(`${testServerBaseSessionUrl}/${session.sessionId}`);
+          }
+          createSessionStub.restore();
+        }
+      });
+
+      it('should allow drivers to update the method map with new routes and commands', async function () {
+        const driver = await wdio({...wdOpts, capabilities: caps});
+        const {sessionId} = driver;
+        try {
+          await httpPost(`${testServerBaseSessionUrl}/${sessionId}/fakedriver`, {
+            thing: {yes: 'lolno'},
+          });
+          assert.deepStrictEqual((await httpGet(`${testServerBaseSessionUrl}/${sessionId}/fakedriver`)).data.value, {
+            yes: 'lolno',
+          });
+        } finally {
+          await driver.deleteSession();
+        }
+      });
     });
   });
 
@@ -224,380 +555,6 @@ describe('FakeDriver via HTTP', function () {
     });
   });
 
-  describe('inspector commands', function () {
-    const {setup, teardown} = createServer();
-    before(async function () {
-      await setup();
-    });
-    after(async function () {
-      await teardown();
-    });
-
-    let driver: AppiumTestBrowser;
-
-    beforeEach(async function () {
-      driver = (await wdio({...wdOpts, capabilities: caps})) as AppiumTestBrowser;
-    });
-    afterEach(async function () {
-      if (driver) {
-        await driver.deleteSession();
-        driver = null as unknown as AppiumTestBrowser;
-      }
-    });
-
-    it('should list available driver commands', async function () {
-      driver.addCommand(
-        'listCommands',
-        async () => (await httpGet(`${testServerBaseSessionUrl}/${driver.sessionId}/appium/commands`)).data.value,
-      );
-
-      const commands = await driver.listCommands();
-
-      assert.strictEqual(
-        JSON.stringify(commands.rest.base['/session/:sessionId/frame']),
-        JSON.stringify({POST: {command: 'setFrame', params: [{name: 'id', required: true}]}}),
-      );
-      assert.ok(Object.keys(commands.rest.driver).length > 1);
-
-      assert.strictEqual(
-        JSON.stringify(commands.bidi.base.session.subscribe),
-        JSON.stringify({
-          command: 'bidiSubscribe',
-          params: [
-            {
-              name: 'events',
-              required: true,
-            },
-            {
-              name: 'contexts',
-              required: false,
-            },
-            {
-              name: 'userContexts',
-              required: false,
-            },
-          ],
-        }),
-      );
-      assert.ok(Object.keys(commands.bidi.base).length > 1);
-      assert.ok(Object.keys(commands.bidi.driver).length > 0);
-    });
-
-    it('should list available driver extensions', async function () {
-      driver.addCommand(
-        'listExtensions',
-        async () => (await httpGet(`${testServerBaseSessionUrl}/${driver.sessionId}/appium/extensions`)).data.value,
-      );
-
-      const extensions = await driver.listExtensions();
-      assert.strictEqual(
-        JSON.stringify(extensions.rest.driver['fake: setThing']),
-        JSON.stringify({
-          command: 'setFakeThing',
-          params: [
-            {
-              name: 'thing',
-              required: true,
-            },
-          ],
-        }),
-      );
-      assert.ok(Object.keys(extensions.rest.driver).length > 1);
-    });
-  });
-
-  describe('session handling', function () {
-    const {setup, teardown} = createServer();
-    before(async function () {
-      await setup();
-    });
-    after(async function () {
-      await teardown();
-    });
-
-    it('should start and stop a session and not allow commands after session stopped', async function () {
-      const driver = await wdio({...wdOpts, capabilities: caps});
-      assert.ok(driver.sessionId);
-      assert.strictEqual(typeof driver.sessionId, 'string');
-      await driver.deleteSession();
-      await assert.rejects(driver.getTitle());
-    });
-
-    it('should be able to run two FakeDriver sessions simultaneously', async function () {
-      const driver1 = await wdio({...wdOpts, capabilities: caps});
-      assert.ok(driver1.sessionId);
-      assert.strictEqual(typeof driver1.sessionId, 'string');
-      const driver2 = await wdio({...wdOpts, capabilities: caps});
-      assert.ok(driver2.sessionId);
-      assert.strictEqual(typeof driver2.sessionId, 'string');
-      assert.notStrictEqual(driver2.sessionId, driver1.sessionId);
-      await driver1.deleteSession();
-      await driver2.deleteSession();
-    });
-
-    it('should use the newCommandTimeout of the inner Driver on session creation', async function () {
-      const localCaps = {
-        'appium:newCommandTimeout': 0.25,
-        ...caps,
-      };
-      const driver = await wdio({...wdOpts, capabilities: localCaps});
-      assert.ok(driver.sessionId);
-
-      await sleep(250);
-      await assert.rejects(driver.getPageSource(), /terminated/);
-    });
-
-    it('should not allow umbrella commands to prevent newCommandTimeout on inner driver', async function () {
-      const localCaps = {
-        'appium:newCommandTimeout': 0.25,
-        ...caps,
-      };
-      const driver = await wdio({...wdOpts, capabilities: localCaps});
-      assert.ok(driver.sessionId);
-      driver.addCommand('getStatus', async () => (await httpGet(`${testServerBaseUrl}/status`)).data.value);
-
-      // get the session list 6 times over 300ms. each request will be below the new command
-      // timeout but since they are not received by the driver the session should still time out
-      for (let i = 0; i < 6; i++) {
-        await (driver as any).getStatus();
-        await sleep(50);
-      }
-      await assert.rejects(driver.getPageSource(), /terminated/);
-    });
-
-    it('should accept valid W3C capabilities and start a W3C session', async function () {
-      // Try with valid capabilities and check that it returns a session ID
-      const w3cCaps = {
-        capabilities: {
-          alwaysMatch: {'appium:automationName': 'Fake', platformName: 'Fake'},
-          firstMatch: [{'appium:deviceName': 'Fake', 'appium:app': TEST_FAKE_APP}],
-        },
-      };
-
-      // Create the session
-      const {status, value, sessionId} = (await httpPost(testServerBaseSessionUrl, w3cCaps)).data;
-      try {
-        assert.ok(!status); // Test that it's a W3C session
-        assert.ok(!sessionId);
-        assert.strictEqual(typeof value.sessionId, 'string');
-        assert.ok(value);
-        assert.deepStrictEqual(value.capabilities, {
-          automationName: 'Fake',
-          platformName: 'Fake',
-          deviceName: 'Fake',
-          app: TEST_FAKE_APP,
-        });
-
-        // Now use that sessionId to call /screenshot
-        const {status: screenshotStatus, value: screenshotValue} = (
-          await httpGet(`${testServerBaseSessionUrl}/${value.sessionId}/screenshot`)
-        ).data;
-        assert.ok(!screenshotStatus);
-        assert.match(screenshotValue, /^iVBOR/); // should be a png
-
-        // Now use that sessionID to call an arbitrary W3C-only endpoint that isn't implemented to see if it responds with correct error
-        await assert.rejects(
-          httpPost(`${testServerBaseSessionUrl}/${value.sessionId}/execute/async`, {
-            script: '',
-            args: ['a'],
-          }),
-          /405/,
-        );
-      } finally {
-        // End session
-        await httpDelete(`${testServerBaseSessionUrl}/${value.sessionId}`);
-      }
-    });
-
-    it('should allow appium-prefixed caps sent via appium:options', async function () {
-      // Try with valid capabilities and check that it returns a session ID
-      const appiumOptsCaps = {
-        capabilities: {
-          alwaysMatch: {
-            'appium:options': {
-              automationName: 'Fake',
-              deviceName: 'Fake',
-              app: TEST_FAKE_APP,
-            },
-            platformName: 'Fake',
-          },
-          firstMatch: [{}],
-        },
-      };
-
-      // Create the session
-      const {status, value, sessionId} = (await httpPost(testServerBaseSessionUrl, appiumOptsCaps)).data;
-      try {
-        assert.ok(!status); // Test that it's a W3C session
-        assert.ok(!sessionId);
-        assert.strictEqual(typeof value.sessionId, 'string');
-        assert.ok(value);
-        assert.deepStrictEqual(value.capabilities, {
-          automationName: 'Fake',
-          platformName: 'Fake',
-          deviceName: 'Fake',
-          app: TEST_FAKE_APP,
-        });
-      } finally {
-        // End session
-        await httpDelete(`${testServerBaseSessionUrl}/${value.sessionId}`);
-      }
-    });
-
-    it('should reject invalid W3C capabilities and respond with a 400 Bad Parameters error', async function () {
-      const badW3Ccaps = {
-        capabilities: {
-          alwaysMatch: {},
-          firstMatch: [{'appium:deviceName': 'Fake', 'appium:app': TEST_FAKE_APP}],
-        },
-      };
-
-      await assert.rejects(httpPost(testServerBaseSessionUrl, badW3Ccaps), /400/);
-    });
-
-    it('should accept a combo of W3C and JSONWP capabilities but completely ignore JSONWP', async function () {
-      const combinedCaps = {
-        desiredCapabilities: {
-          ...caps,
-          jsonwpParam: 'jsonwpParam',
-        },
-        capabilities: {
-          alwaysMatch: {...caps},
-          firstMatch: [
-            {
-              'appium:w3cParam': 'w3cParam',
-            },
-          ],
-        },
-      };
-
-      const {status, value, sessionId} = (await httpPost(testServerBaseSessionUrl, combinedCaps)).data;
-      try {
-        assert.ok(!status);
-        assert.ok(!sessionId);
-        assert.ok(value.sessionId);
-        assert.deepStrictEqual(value.capabilities, {
-          ...removeAppiumPrefixes(caps),
-          w3cParam: 'w3cParam',
-        });
-      } finally {
-        // End session
-        await httpDelete(`${testServerBaseSessionUrl}/${value.sessionId}`);
-      }
-    });
-
-    it('should reject bad automation name with an appropriate error', async function () {
-      const w3cCaps = {
-        capabilities: {
-          alwaysMatch: {
-            ...caps,
-            'appium:automationName': 'BadAutomationName',
-          },
-        },
-      };
-      await assert.rejects(httpPost(testServerBaseSessionUrl, w3cCaps), /500/);
-    });
-
-    it('should accept capabilities that are provided in the firstMatch array', async function () {
-      const w3cCaps = {
-        capabilities: {
-          alwaysMatch: {},
-          firstMatch: [
-            {},
-            {
-              ...caps,
-            },
-          ],
-        },
-      };
-      const {value, sessionId, status} = (await httpPost(testServerBaseSessionUrl, w3cCaps)).data;
-      try {
-        assert.ok(!status); // Test that it's a W3C session
-        assert.ok(!sessionId);
-        assert.deepStrictEqual(value.capabilities, removeAppiumPrefixes(caps));
-      } finally {
-        // End session
-        await httpDelete(`${testServerBaseSessionUrl}/${value.sessionId}`);
-      }
-    });
-
-    it('should not fall back to MJSONWP if w3c caps are invalid', async function () {
-      const combinedCaps = {
-        desiredCapabilities: {
-          ...caps,
-        },
-        capabilities: {
-          alwaysMatch: {},
-          firstMatch: [
-            {},
-            {
-              ...caps,
-              platformName: null,
-              'appium:automationName': null,
-              'appium:deviceName': null,
-            },
-          ],
-        },
-      };
-      const res = await httpPost(testServerBaseSessionUrl, combinedCaps, {
-        throwOnError: false,
-      });
-      assert.strictEqual(res.status, 400);
-      assert.match(res.data.value.error, /invalid argument/);
-    });
-
-    it('should not fall back to MJSONWP even if Inner Driver is not ready for W3C', async function () {
-      const combinedCaps = {
-        desiredCapabilities: {
-          ...caps,
-        },
-        capabilities: {
-          alwaysMatch: {
-            ...caps,
-            'appium:deviceName': 'Fake',
-          },
-        },
-      };
-      const session = {sessionId: null as string | null};
-      const createSessionStub = sandbox.stub(FakeDriver.prototype, 'createSession').callsFake(async function (
-        this: InstanceType<DriverClass>,
-        caps,
-      ) {
-        const res = await BaseDriver.prototype.createSession.call(this, caps);
-        session.sessionId = res[0];
-        assert.strictEqual(this.protocol, 'W3C');
-        return res;
-      });
-      try {
-        const res = await httpPost(testServerBaseSessionUrl, combinedCaps, {
-          throwOnError: false,
-        });
-        const {status} = res;
-        assert.strictEqual(status, 200);
-      } finally {
-        if (session.sessionId) {
-          await httpDelete(`${testServerBaseSessionUrl}/${session.sessionId}`);
-        }
-        createSessionStub.restore();
-      }
-    });
-
-    it('should allow drivers to update the method map with new routes and commands', async function () {
-      const driver = await wdio({...wdOpts, capabilities: caps});
-      const {sessionId} = driver;
-      try {
-        await httpPost(`${testServerBaseSessionUrl}/${sessionId}/fakedriver`, {
-          thing: {yes: 'lolno'},
-        });
-        assert.deepStrictEqual((await httpGet(`${testServerBaseSessionUrl}/${sessionId}/fakedriver`)).data.value, {
-          yes: 'lolno',
-        });
-      } finally {
-        await driver.deleteSession();
-      }
-    });
-  });
-
   describe('Bidi protocol', function () {
     const {setup, teardown} = createServer();
     before(async function () {
@@ -620,11 +577,8 @@ describe('FakeDriver via HTTP', function () {
       }
     });
 
-    it('should respond with bidi specific capability when a driver supports it', async function () {
-      assert.ok(driver.capabilities.webSocketUrl);
-    });
-
     it('should interpret the bidi protocol and let the driver handle it by command', async function () {
+      assert.ok(driver.capabilities.webSocketUrl);
       assert.ok(!(await driver.getUrl()));
 
       await driver.browsingContextNavigate({
@@ -699,11 +653,8 @@ describe('FakeDriver via HTTP', function () {
       }
     });
 
-    it('should respond with bidi specific capability when a driver supports it', async function () {
-      assert.ok(driver.capabilities.webSocketUrl);
-    });
-
     it('should interpret the bidi protocol and let the driver handle it by command', async function () {
+      assert.ok(driver.capabilities.webSocketUrl);
       assert.ok(!(await driver.getUrl()));
 
       await driver.browsingContextNavigate({

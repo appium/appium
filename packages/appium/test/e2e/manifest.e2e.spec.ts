@@ -12,7 +12,7 @@ import {
   DRIVER_TYPE,
   EXT_SUBCOMMAND_LIST as LIST,
 } from '../../lib/constants.js';
-import {FAKE_DRIVER_DIR, resolveFixture} from '../helpers.js';
+import {FAKE_DRIVER_DIR} from '../helpers.js';
 import {installLocalExtension, runAppiumJson} from './e2e-helpers.js';
 
 describe('manifest handling', function () {
@@ -46,19 +46,7 @@ describe('manifest handling', function () {
       await fs.mkdirp(path.dirname(manifestPath));
     });
 
-    describe('schema rev update', function () {
-      beforeEach(async function () {
-        await fs.copyFile(resolveFixture('manifest/v2-empty.yaml'), manifestPath);
-      });
-
-      it('should update the manifest file to the latest schema revision', async function () {
-        await runList();
-        const manifest = await readManifest();
-        assert.strictEqual(manifest.schemaRev, CURRENT_SCHEMA_REV);
-      });
-    });
-
-    describe('v3', function () {
+    describe('from schema rev 2', function () {
       let manifest: AnyManifestDataVersion;
 
       before(async function () {

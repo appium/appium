@@ -74,7 +74,13 @@ describe('WriteQueue', function () {
       queue.submit('late', 1, async () => {}),
       /first/,
     );
-    const drained = assert.rejects(queue.drain(), /first/);
+    let drainSettled = false;
+    const drained = assert.rejects(queue.drain(), /first/).then(() => {
+      drainSettled = true;
+    });
+    // drain() must keep waiting for the running job, however long it takes
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(drainSettled, false);
     assert.strictEqual(finished, false);
     finishSlow.resolve();
     await drained;

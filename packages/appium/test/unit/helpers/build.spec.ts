@@ -10,7 +10,7 @@ import type {
   getBuildInfo as GetBuildInfoFn,
   getGitRev as GetGitRevFn,
   updateBuildInfo as UpdateBuildInfoFn,
-} from '../../lib/helpers/build.js';
+} from '../../../lib/helpers/build.js';
 
 describe('Config', function () {
   let sandbox: SinonSandbox;
@@ -28,7 +28,7 @@ describe('Config', function () {
       .stub()
       .callsFake((...args: Parameters<typeof teenProcess.exec>) => teenProcess.exec(...args));
     mock.module('teen_process', {namedExports: {...teenProcess, exec: execStub}});
-    ({APPIUM_VER, getBuildInfo, getGitRev, updateBuildInfo} = await import('../../lib/helpers/build.js'));
+    ({APPIUM_VER, getBuildInfo, getGitRev, updateBuildInfo} = await import('../../../lib/helpers/build.js'));
   });
 
   after(function () {

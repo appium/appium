@@ -100,6 +100,65 @@ describe('utils/npm', function () {
     });
   });
 
+  describe('registry lookups', function () {
+    const notFound = new Error('npm error code E404');
+    const unrelated = new Error('npm error code ECONNREFUSED');
+
+    it('getLatestVersion() returns the latest dist-tag', async function (t) {
+      const npm = new NPM();
+      const exec = t.mock.method(npm, 'exec', async () => ({json: {latest: '1.2.3'}}));
+      assert.strictEqual(await npm.getLatestVersion(process.cwd(), 'pkg'), '1.2.3');
+      assert.deepStrictEqual(exec.mock.calls[0].arguments, [
+        'view',
+        ['pkg', 'dist-tags'],
+        {json: true, cwd: process.cwd()},
+      ]);
+    });
+
+    it('getLatestVersion() resolves with null for an unpublished package', async function (t) {
+      const npm = new NPM();
+      t.mock.method(npm, 'exec', async () => {
+        throw notFound;
+      });
+      assert.strictEqual(await npm.getLatestVersion(process.cwd(), 'pkg'), null);
+    });
+
+    it('getLatestVersion() rethrows other errors', async function (t) {
+      const npm = new NPM();
+      t.mock.method(npm, 'exec', async () => {
+        throw unrelated;
+      });
+      await assert.rejects(npm.getLatestVersion(process.cwd(), 'pkg'), unrelated);
+    });
+
+    it('getLatestSafeUpgradeVersion() picks the upgrade from the published versions', async function (t) {
+      const npm = new NPM();
+      const exec = t.mock.method(npm, 'exec', async () => ({json: ['1.0.0', '1.2.0', '2.0.0']}));
+      assert.strictEqual(await npm.getLatestSafeUpgradeVersion(process.cwd(), 'pkg', '1.0.0'), '1.2.0');
+      assert.deepStrictEqual(exec.mock.calls[0].arguments, [
+        'view',
+        ['pkg', 'versions'],
+        {json: true, cwd: process.cwd()},
+      ]);
+    });
+
+    it('getLatestSafeUpgradeVersion() resolves with null for an unpublished package', async function (t) {
+      const npm = new NPM();
+      t.mock.method(npm, 'exec', async () => {
+        throw notFound;
+      });
+      assert.strictEqual(await npm.getLatestSafeUpgradeVersion(process.cwd(), 'pkg', '1.0.0'), null);
+    });
+
+    it('getLatestSafeUpgradeVersion() rethrows other errors', async function (t) {
+      const npm = new NPM();
+      t.mock.method(npm, 'exec', async () => {
+        throw unrelated;
+      });
+      await assert.rejects(npm.getLatestSafeUpgradeVersion(process.cwd(), 'pkg', '1.0.0'), unrelated);
+    });
+  });
+
   describe('getLatestSafeUpgradeFromVersions()', function () {
     const versions1 = [
       '0.1.0',

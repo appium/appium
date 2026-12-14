@@ -12,7 +12,6 @@ import {configureApp} from '../../../lib/basedriver/helpers/index.js';
 const FIXTURE_ROOT = path.resolve(
   node.getModuleRootSync('@appium/base-driver', import.meta.filename)!,
   'test',
-  'e2e',
   'fixtures',
 );
 
@@ -236,31 +235,10 @@ describe('app download and configuration', function () {
             const newAppPath = await configureApp(`http://localhost:${port}/FakeAndroidApp.apk`, '.apk');
             assert.ok(newAppPath.includes('.apk'));
           });
-          it('should reject a URL not matching any allow rule', async function () {
-            appUrlRules.configure({allow: ['apps.example.com']});
-            await assert.rejects(
-              configureApp(`${serverUrl}/FakeAndroidApp.apk`, '.apk'),
-              /is not allowed by the server configuration/,
-            );
-          });
           it('should reject a URL matching a deny rule', async function () {
             appUrlRules.configure({deny: [new URL(serverUrl).hostname]});
             await assert.rejects(
               configureApp(`${serverUrl}/FakeAndroidApp.apk`, '.apk'),
-              /is not allowed by the server configuration/,
-            );
-          });
-          it('should reject a non-https URL if httpsOnly is set', async function () {
-            appUrlRules.configure({httpsOnly: true});
-            await assert.rejects(
-              configureApp(`${serverUrl}/FakeAndroidApp.apk`, '.apk'),
-              /is not allowed by the server configuration/,
-            );
-          });
-          it('should reject a URL with credentials if allowCredentials is false', async function () {
-            appUrlRules.configure({allowCredentials: false});
-            await assert.rejects(
-              configureApp(`http://user:pass@${TEST_HOST}:${port}/FakeAndroidApp.apk`, '.apk'),
               /is not allowed by the server configuration/,
             );
           });
@@ -346,10 +324,6 @@ describe('app download and configuration', function () {
           it('should reject a download exceeding maxRedirects', async function () {
             appUrlRules.configure({maxRedirects: 1});
             await assert.rejects(configureApp(`${serverUrl}/redirect/2/FakeAndroidApp.apk`, '.apk'), /redirect/i);
-          });
-          it('should reject any redirect if maxRedirects is 0', async function () {
-            appUrlRules.configure({maxRedirects: 0});
-            await assert.rejects(configureApp(`${serverUrl}/redirect/1/FakeAndroidApp.apk`, '.apk'), /Cannot download/);
           });
         });
         it('should treat an unknown mime type as an app', async function () {

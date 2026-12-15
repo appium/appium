@@ -83,27 +83,6 @@ describe('bootstrap/appium-initializer', function () {
       assert.deepStrictEqual(warnings, [`The value '***' of --port was coerced to 4723`]);
     });
 
-    it('should log every coerced server argument', async function (t) {
-      const warnings = await initFromArgv(t, ['--show-config', '--port', '4723abc', '--keep-alive-timeout', '9abc']);
-      assert.deepStrictEqual(warnings, [
-        `The value '4723abc' of --port was coerced to 4723`,
-        `The value '9abc' of --keep-alive-timeout was coerced to 9`,
-      ]);
-    });
-
-    for (const value of ['4723\nWARN forged', '4723\u001b[2Kforged', '4723\u009b2Kforged']) {
-      it(`should leave out a coerced value with a control character: ${JSON.stringify(value)}`, async function (t) {
-        const warnings = await initFromArgv(t, ['--show-config', '--port', value]);
-        assert.deepStrictEqual(warnings, ['The value of --port was coerced']);
-      });
-    }
-
-    it('should leave a long coerced value and its numeric prefix out of the warning', async function (t) {
-      const value = `10-${'a'.repeat(92)}-private`;
-      const warnings = await initFromArgv(t, ['--show-config', '--port', value]);
-      assert.deepStrictEqual(warnings, ['The value of --port was coerced']);
-    });
-
     it('should redact a coerced port in the show-config warning', async function (t) {
       const warnings = await initFromArgv(t, ['--show-config', '--port', TOKEN, '--log-filters', filtersPath]);
       assert.deepStrictEqual(warnings, [`The value '***' of --port was coerced to 4723`]);

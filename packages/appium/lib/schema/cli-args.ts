@@ -31,12 +31,22 @@ const TYPENAMES: Readonly<Record<string, JSONSchema7TypeName>> = Object.freeze({
 const SHORT_ARG_CUTOFF = 3;
 
 /**
+ * A log line produced while arguments were parsed, before the log sink exists.
+ */
+export interface DeferredLogMessage {
+  /** The line to log once filters can see it. */
+  text: string;
+  /** The line to log when the filter rules cannot be loaded. */
+  fallback: string;
+}
+
+/**
  * Converts the finalized, flattened schema representation into
  * `ArgumentDefinitions` for handoff to `argparse`.
  *
- * @param onCoerced - Called when `parseInt` or `parseFloat` drops the rest of a numeric value
+ * @param onCoerced - Called with the log line when `parseInt` or `parseFloat` drops the rest of a numeric value
  */
-export function toParserArgs(onCoerced?: (warning: CliNumberCoercion) => void): ArgumentDefinitions {
+export function toParserArgs(onCoerced?: (message: DeferredLogMessage) => void): ArgumentDefinitions {
   const flattened = flattenSchema().filter(({schema}) => !schema.appiumCliIgnored);
   return new Map(
     flattened.map(({schema, argSpec}) => subSchemaToArgDef(schema as AppiumJSONSchema, argSpec, onCoerced)),
@@ -82,14 +92,17 @@ function getSchemaValidator<Coerced>(
   };
 }
 
-/**
- * A numeric CLI token that `parseInt` or `parseFloat` shortened.
- * Recorded during parsing and logged once the log file and filters exist.
- */
-export interface CliNumberCoercion {
-  value: string;
-  flag: string;
-  parsed: number;
+// A control character could forge a log line, and escaping it would change the text a log
+// filter has to match. Such a value is withheld like a long one, numeric prefix included.
+// oxlint-disable-next-line no-control-regex
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
+
+function cliNumberMessage(value: string, flag: string, parsed: number): DeferredLogMessage {
+  const fallback = `The value of ${flag} was coerced`;
+  if (value.length > 100 || CONTROL_CHARACTER.test(value)) {
+    return {text: fallback, fallback};
+  }
+  return {text: `The value '${value}' of ${flag} was coerced to ${parsed}`, fallback};
 }
 
 // parseInt('4723abc') and parseFloat('7abc') drop the rest of the token without an error
@@ -97,11 +110,11 @@ function parseCliNumber(
   value: string,
   parse: (value: string) => number,
   flag: string,
-  onCoerced?: (warning: CliNumberCoercion) => void,
+  onCoerced?: (message: DeferredLogMessage) => void,
 ): number {
   const parsed = parse(value);
   if (!Number.isNaN(parsed) && Number(value) !== parsed) {
-    onCoerced?.({value, flag, parsed});
+    onCoerced?.(cliNumberMessage(value, flag, parsed));
   }
   return parsed;
 }
@@ -118,7 +131,7 @@ function makeDescription(schema: AppiumJSONSchema): string {
 function subSchemaToArgDef(
   subSchema: AppiumJSONSchema,
   argSpec: ArgSpec,
-  onCoerced?: (warning: CliNumberCoercion) => void,
+  onCoerced?: (message: DeferredLogMessage) => void,
 ): ArgDef {
   const {type, appiumCliAliases, appiumCliTransformer, enum: enumValues} = subSchema;
   const {name, arg} = argSpec;

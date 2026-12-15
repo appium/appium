@@ -5,7 +5,7 @@ import type {ExtensionType} from '@appium/types';
 import type {ArgumentOptions} from 'argparse';
 
 import {PLUGIN_TYPE} from '../../../lib/constants.js';
-import {type CliNumberCoercion, toParserArgs} from '../../../lib/schema/cli-args.js';
+import {type DeferredLogMessage, toParserArgs} from '../../../lib/schema/cli-args.js';
 import {finalizeSchema, registerSchema, resetSchema} from '../../../lib/schema/index.js';
 
 type ParserArgSpec = ArgumentOptions & {
@@ -14,8 +14,18 @@ type ParserArgSpec = ArgumentOptions & {
 
 type ParserArgsMap = Record<string, ParserArgSpec>;
 
+function numberWarning(value: string, flag: string, parsed: number): DeferredLogMessage {
+  const fallback = `The value of ${flag} was coerced`;
+  return {text: `The value '${value}' of ${flag} was coerced to ${parsed}`, fallback};
+}
+
+function withheldWarning(flag: string): DeferredLogMessage {
+  const fallback = `The value of ${flag} was coerced`;
+  return {text: fallback, fallback};
+}
+
 describe('cli-args', function () {
-  let coerced: CliNumberCoercion[];
+  let coerced: DeferredLogMessage[];
 
   interface GetArgsOpts {
     extName?: string;
@@ -111,7 +121,7 @@ describe('cli-args', function () {
 
           it('should report the value when it is coerced', function () {
             assert.strictEqual(result['--plugin-blob-foo'].type!('7abc'), 7);
-            assert.deepStrictEqual(coerced, [{value: '7abc', flag: '--plugin-blob-foo', parsed: 7}]);
+            assert.deepStrictEqual(coerced, [numberWarning('7abc', '--plugin-blob-foo', 7)]);
           });
 
           it('should contain a SCREAMING_SNAKE_CASE `metavar` prop', function () {
@@ -139,10 +149,25 @@ describe('cli-args', function () {
             assert.strictEqual(result['--plugin-blob-foo'].type!('4723abc'), 4723);
             assert.strictEqual(result['--plugin-blob-foo'].type!('0x10'), 0);
             assert.deepStrictEqual(coerced, [
-              {value: '10.5', flag: '--plugin-blob-foo', parsed: 10},
-              {value: '4723abc', flag: '--plugin-blob-foo', parsed: 4723},
-              {value: '0x10', flag: '--plugin-blob-foo', parsed: 0},
+              numberWarning('10.5', '--plugin-blob-foo', 10),
+              numberWarning('4723abc', '--plugin-blob-foo', 4723),
+              numberWarning('0x10', '--plugin-blob-foo', 0),
             ]);
+          });
+
+          for (const value of ['4723\nWARN forged', '4723\u001b[2Kforged', '4723\u009b2Kforged']) {
+            it(`should leave out a coerced value with a control character: ${JSON.stringify(value)}`, function () {
+              assert.strictEqual(result['--plugin-blob-foo'].type!(value), 4723);
+              assert.deepStrictEqual(coerced, [withheldWarning('--plugin-blob-foo')]);
+            });
+          }
+
+          it('should leave a long coerced value and its numeric prefix out of the warning', function () {
+            const value = `10-${'a'.repeat(92)}-private`;
+            assert.strictEqual(result['--plugin-blob-foo'].type!(value), 10);
+            assert.deepStrictEqual(coerced, [withheldWarning('--plugin-blob-foo')]);
+            assert.ok(!coerced[0].text.includes('private'));
+            assert.ok(!coerced[0].fallback.includes('10'));
           });
 
           it('should contain a SCREAMING_SNAKE_CASE `metavar` prop', function () {

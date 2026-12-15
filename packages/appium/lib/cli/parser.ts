@@ -18,7 +18,7 @@ import {
   SETUP_SUBCOMMAND,
 } from '../constants.js';
 import {APPIUM_VER} from '../helpers/build.js';
-import type {CliNumberCoercion} from '../schema/cli-args.js';
+import type {DeferredLogMessage} from '../schema/cli-args.js';
 import type {ArgumentDefinitions} from '../schema/index.js';
 import {finalizeSchema, getAllArgSpecs, getArgSpec, hasArgSpec} from '../schema/index.js';
 import {setPath} from '../utils/index.js';
@@ -60,7 +60,7 @@ export class ArgParser {
   readonly rawArgs: ArgumentDefinitions;
   readonly parse_args: ArgParser['parseArgs'];
   // set only while a parse runs; argparse calls the type functions synchronously
-  private coercions?: CliNumberCoercion[];
+  private pendingMessages?: DeferredLogMessage[];
 
   /**
    * @param debug - if true, throw instead of exiting on parse errors
@@ -93,7 +93,7 @@ export class ArgParser {
     // add the 'server' subcommand, and store the raw arguments on the parser
     // object as a way for other parts of the code to work with the arguments
     // conceptually rather than just through argparse
-    const serverArgs = ArgParser._addServerToParser(subParsers, (warning) => this.coercions?.push(warning));
+    const serverArgs = ArgParser._addServerToParser(subParsers, (message) => this.pendingMessages?.push(message));
 
     this.rawArgs = serverArgs;
 
@@ -163,7 +163,7 @@ export class ArgParser {
    */
   private static _addServerToParser(
     subParser: SubparsersAction,
-    onCoerced: (warning: CliNumberCoercion) => void,
+    onCoerced: (message: DeferredLogMessage) => void,
   ): ArgumentDefinitions {
     const serverParser = subParser.add_parser('server', {
       add_help: true,
@@ -317,21 +317,21 @@ export class ArgParser {
   }
 
   /**
-   * Same as {@link ArgParser.parseArgs}, but also returns the numeric values this parse coerced,
+   * Same as {@link ArgParser.parseArgs}, but also returns the log lines this parse produced,
    * so the caller can log them once logging is set up.
    *
-   * @returns The parsed arguments and the numeric values this parse coerced
+   * @returns The parsed arguments and the log lines this parse produced
    */
   parseArgsWithWarnings(args: string[] = process.argv.slice(2)): {
     args: TransformedArgsMap;
-    warnings: CliNumberCoercion[];
+    warnings: DeferredLogMessage[];
   } {
-    const warnings: CliNumberCoercion[] = [];
-    this.coercions = warnings;
+    const warnings: DeferredLogMessage[] = [];
+    this.pendingMessages = warnings;
     try {
       return {args: this._parseArgs(args), warnings};
     } finally {
-      this.coercions = undefined;
+      this.pendingMessages = undefined;
     }
   }
 

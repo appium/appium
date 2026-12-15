@@ -9,6 +9,7 @@ import {
   createBase64EncodeStream,
   createOpenReadStream,
   createZipStream,
+  createZipStreamFromReadable,
   extractZipStream,
   openZip,
   type OpenReadStreamFn,
@@ -102,6 +103,13 @@ export interface ZipSourceOptions {
    * so such files would be included in the archive; list them explicitly instead.
    */
   ignore?: string[];
+}
+
+export interface ZipStreamSource {
+  /** The contents of the only archive entry */
+  stream: stream.Readable;
+  /** The entry name inside the archive */
+  name: string;
 }
 
 /**
@@ -326,19 +334,23 @@ export async function assertValidZip(filePath: string): Promise<boolean> {
 }
 
 /**
- * Creates an archive based on the given glob pattern
+ * Creates an archive based on the given glob pattern, or from a single readable stream
  *
  * @param dstPath - The resulting archive path
- * @param src - Source options
+ * @param src - Source options, or a stream with the name of the only archive entry
  * @param opts - Compression options
  * @throws {Error} If there was an error while creating the archive
  */
 export async function toArchive(
   dstPath: string,
-  src: ZipSourceOptions = {},
+  src: ZipSourceOptions | ZipStreamSource = {},
   opts: ZipCompressionOptions = {},
 ): Promise<void> {
   const {level = 9} = opts;
+  if ('stream' in src) {
+    await pipeline(createZipStreamFromReadable(src.stream, src.name, {level}), fs.createWriteStream(dstPath));
+    return;
+  }
   const {pattern = '**/*', cwd = path.dirname(dstPath), ignore = []} = src;
   await pipeline(createZipStream(cwd, {level, pattern, ignore, exclude: dstPath}), fs.createWriteStream(dstPath));
 }

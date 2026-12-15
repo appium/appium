@@ -42,6 +42,25 @@ export function createZipStream(srcPath: string, opts: ZipArchiveOptions): Reada
   return output;
 }
 
+/**
+ * Creates a ZIP archive stream with a single entry compressed from the given stream.
+ * The input is destroyed if the output is closed early, and any failure destroys the returned stream.
+ *
+ * @param input The entry contents
+ * @param name The entry name inside the archive
+ * @param opts Compression options
+ */
+export function createZipStreamFromReadable(input: Readable, name: string, opts: {level: number}): Readable {
+  const zip = new ZipFile();
+  const output = zip.outputStream as Readable;
+  zip.on('error', (err) => output.destroy(err));
+  input.once('error', (err) => output.destroy(err));
+  output.once('close', () => input.destroy());
+  zip.addReadStream(input, name, {compressionLevel: opts.level});
+  zip.end();
+  return output;
+}
+
 function toMode(stats: Stats): number {
   // File modes are not reliable on Windows
   return isWindows() && stats.isDirectory() ? 0o40755 : stats.mode & 0xffff;

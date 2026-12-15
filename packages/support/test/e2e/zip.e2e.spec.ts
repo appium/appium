@@ -1128,6 +1128,27 @@ describe('#zip', function () {
     });
   });
 
+  describe('toArchive from a stream', function () {
+    it('should store the stream as a single entry', async function () {
+      const dstPath = path.resolve(tmpRoot, 'stream.zip');
+      await zip.toArchive(dstPath, {
+        stream: Readable.from([Buffer.from('Hello '), Buffer.from('Stream')]),
+        name: 'a/b.txt',
+      });
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'stream-out'));
+      assert.strictEqual(await fs.readFile(path.resolve(tmpRoot, 'stream-out', 'a', 'b.txt'), 'utf8'), 'Hello Stream');
+    });
+
+    it('should be rejected and destroy the output if the stream fails', async function () {
+      const input = new Readable({
+        read() {
+          this.destroy(new Error('boom'));
+        },
+      });
+      await assert.rejects(zip.toArchive(path.resolve(tmpRoot, 'bad.zip'), {stream: input, name: 'x'}), /boom/);
+    });
+  });
+
   describe('archive writing', function () {
     let src: string;
 

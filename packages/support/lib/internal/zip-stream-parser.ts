@@ -401,7 +401,7 @@ async function extractEntry(context: EntryContext, header: LocalHeader): Promise
   const ignored = isIgnoredEntry(fileName);
   if (!ignored) {
     // A file that is still being written must not be turned into a folder by an entry below it
-    for (const key of writer.listAncestorFileKeys(fileName, isDir)) {
+    for (const key of await writer.listAncestorFileKeys(fileName, isDir)) {
       await queue.waitForKey(key);
     }
   }

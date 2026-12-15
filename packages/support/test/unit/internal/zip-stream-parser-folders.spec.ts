@@ -6,6 +6,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {fs, tempDir} from '../../../lib/index.js';
 import {ZipEntryWriter} from '../../../lib/internal/zip-entry-writer.js';
 import {extractZipStream} from '../../../lib/internal/zip-stream-parser.js';
+import {isWindows} from '../../../lib/system.js';
 import {type BuildEntry, buildZip, chunked} from '../../zip-builder.js';
 
 const log = {warn() {}, debug() {}};
@@ -50,6 +51,18 @@ describe('extractZipStream() with pending file writes', function () {
       extract([
         {name: 'a/d', data: 'x'},
         {name: 'a/d/', mode: 0o40755},
+      ]),
+      /over existing file/,
+    );
+  });
+
+  it('should wait for a file that is being written below a folder link', {skip: isWindows()}, async function () {
+    await fs.mkdir(path.join(root, 'real'));
+    await fs.symlink('real', path.join(root, 'link'));
+    await assert.rejects(
+      extract([
+        {name: 'link/d', data: 'x'},
+        {name: 'link/d/f', data: 'y'},
       ]),
       /over existing file/,
     );

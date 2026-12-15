@@ -261,17 +261,23 @@ export class ZipEntryWriter {
   /**
    * The {@link fileKey}s of the files that would be in the way of the folders the entry needs,
    * so that the ones still being written can be waited for before the folders are created.
+   * The folders are resolved the same way as for the written files, so folder links give the same keys.
    *
    * @param isDir Whether the entry is a folder itself
    */
-  listAncestorFileKeys(fileName: string, isDir: boolean): string[] {
-    const segments = path.relative(this.opts.dir, this.resolveWithinRoot(fileName)).split(path.sep).filter(Boolean);
-    return segments.slice(0, isDir ? segments.length : -1).map((_, i) =>
-      path
-        .join(this.opts.dir, ...segments.slice(0, i + 1))
-        .normalize('NFD')
-        .toLowerCase(),
-    );
+  async listAncestorFileKeys(fileName: string, isDir: boolean): Promise<string[]> {
+    const {dir} = this.opts;
+    const segments = path.relative(dir, this.resolveWithinRoot(fileName)).split(path.sep).filter(Boolean);
+    const keys: string[] = [];
+    let literal = dir;
+    let resolved = dir;
+    for (const segment of segments.slice(0, isDir ? segments.length : -1)) {
+      literal = path.join(literal, segment);
+      const next = path.join(resolved, segment);
+      keys.push(next.normalize('NFD').toLowerCase());
+      resolved = this.verifiedDirs.get(literal)?.realPath ?? (await this.realpathOr(next));
+    }
+    return keys;
   }
 
   /**
@@ -511,6 +517,15 @@ export class ZipEntryWriter {
     }
     if ((stats.isFile() || stats.isDirectory()) && (stats.mode & 0o777) !== permissions) {
       await this.fs.chmod(dest, permissions);
+    }
+  }
+
+  /** The real path of an existing entry, or the path itself if there is nothing there yet. */
+  private async realpathOr(target: string): Promise<string> {
+    try {
+      return await this.fs.realpath(target);
+    } catch {
+      return target;
     }
   }
 

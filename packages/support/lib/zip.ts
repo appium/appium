@@ -357,6 +357,10 @@ export async function toArchive(
   } else {
     const {pattern = '**/*', cwd = exclude && path.dirname(exclude), ignore = []} = src;
     if (!cwd) {
+      // Takes ownership of the destination, like on any other failure
+      if (typeof dst !== 'string') {
+        dst.destroy();
+      }
       throw new Error('The source folder must be set if the destination is not a file path');
     }
     archive = createZipStream(cwd, {level, pattern, ignore, exclude});

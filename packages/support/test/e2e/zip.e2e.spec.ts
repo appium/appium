@@ -1163,7 +1163,9 @@ describe('#zip', function () {
         await fs.readFile(path.resolve(tmpRoot, 'folder-out', 'test-dir', 'a.txt'), 'utf8'),
         'Hello World',
       );
-      await assert.rejects(zip.toArchive(new Writable({write: (_c, _e, n) => n()})), /must be set/);
+      const dst = new Writable({write: (_c, _e, n) => n()});
+      await assert.rejects(zip.toArchive(dst), /must be set/);
+      assert.ok(dst.destroyed);
     });
 
     it('should be rejected if the input is destroyed without an error', async function () {

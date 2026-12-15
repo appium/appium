@@ -599,8 +599,8 @@ forwarded commands only, and Appium's own replies and events have no channel.
 
 ### Understand server-assigned driver properties and security flags
 
-When your driver is running under the main Appium server, Appium assigns a small set of
-server-related properties on your driver instance when a session is created:
+When your driver runs under the main Appium server, Appium assigns the following properties
+to your driver instance before calling `createSession`:
 
 - `cliArgs`: Driver-specific configuration derived from the Appium server’s CLI flags and/or
   configuration files (for example via the `server.driver.<your-driver-name>` section). The keys
@@ -612,6 +612,11 @@ server-related properties on your driver instance when a session is created:
   `--address`, `--port`, and `--base-path` flags) and are useful when your driver needs to construct
   URLs that point back to the Appium server itself (for example when setting up proxies, webhooks,
   or other callbacks).
+- `initialSettings` contains a deeply frozen copy of the settings from the selected capabilities.
+  Appium leaves this property unset when no settings are supplied. If your backend needs a
+  setting during startup, read it from `this.initialSettings` and validate it before use.
+  Appium still calls `updateSettings` with the supplied settings after session creation.
+  Later settings updates leave the startup snapshot unchanged.
 
 `BaseDriver` and `AppiumDriver` also cooperate to expose security-related flags on your driver
 instance:

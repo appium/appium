@@ -198,6 +198,8 @@ export interface Driver<
 
   /**
    * Deeply frozen copy of the selected settings, absent when none were supplied.
+   * TypeScript enforces readonly access only at the top level. At runtime,
+   * Appium also freezes nested objects and arrays.
    * Appium assigns it before createSession, when the session ID, protocol, opts,
    * capabilities and backend may not be initialized. Drivers using these values
    * during startup must validate them and handle failures within createSession.

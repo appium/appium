@@ -11,7 +11,6 @@ import {getTestPort, httpPost, TEST_HOST} from '@appium/driver-test-support';
 import {FakeDriver} from '@appium/fake-driver';
 import {server} from '@appium/http-server';
 import type {Capabilities, Constraints, DriverClass, NSCapabilities, W3CCapabilities} from '@appium/types';
-import {sleep} from 'asyncbox';
 import type {SinonMock, SinonSandbox, SinonStubbedMember} from 'sinon';
 import {createSandbox, stub} from 'sinon';
 import {WebSocket, WebSocketServer} from 'ws';
@@ -1339,7 +1338,7 @@ describe('AppiumDriver', function () {
         assert.ok(Object.keys(appium.sessions).includes(sessionId));
         appium.sessions[sessionId].eventEmitter.emit('onUnexpectedShutdown', new Error('Oops'));
         // let event loop spin so rejection is handled
-        await sleep(1);
+        await new Promise((resolve) => setImmediate(resolve));
         assert.ok(!Object.keys(appium.sessions).includes(sessionId));
       });
       it('should remove session if inner driver unexpectedly exits with no error', async function () {
@@ -1347,7 +1346,7 @@ describe('AppiumDriver', function () {
         assert.ok(Object.keys(appium.sessions).includes(sessionId));
         appium.sessions[sessionId].eventEmitter.emit('onUnexpectedShutdown');
         // let event loop spin so rejection is handled
-        await sleep(1);
+        await new Promise((resolve) => setImmediate(resolve));
         assert.ok(!Object.keys(appium.sessions).includes(sessionId));
       });
       it('should close bidi sockets if the inner driver unexpectedly exits', async function () {
@@ -1360,7 +1359,7 @@ describe('AppiumDriver', function () {
         appium.bidiProxyClients[sessionId] = {close: track} as WebSocket;
         appium.sessions[sessionId].eventEmitter.emit('onUnexpectedShutdown', new Error('Oops'));
         // let event loop spin so rejection is handled
-        await sleep(1);
+        await new Promise((resolve) => setImmediate(resolve));
         assert.deepEqual(closed, [1001, 1000]);
         assert.strictEqual(appium.bidiSockets[sessionId], undefined);
         assert.strictEqual(appium.bidiProxyClients[sessionId], undefined);

@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [5.0.0](https://github.com/appium/appium/compare/@appium/universal-xml-plugin@4.0.2...@appium/universal-xml-plugin@5.0.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **universal-xml-plugin:** the universal page source now keeps siblings in the native device order instead of grouping them by tag name. XPath locators that use positions (&#x60;//Button[2]&#x60;, &#x60;last()&#x60;), sibling axes, or rely on which element &#x60;findElement&#x60; returns first when several match can now select different elements. Re-check such locators against the new page source.
+
+### Bug Fixes
+
+* **universal-xml-plugin:** keep sibling order when translating page source ([#23238](https://github.com/appium/appium/issues/23238)) ([953c315](https://github.com/appium/appium/commit/953c315c5de14c65c4e613d14a3afe7e64fd46e9))
+
+
 ## [4.0.2](https://github.com/appium/appium/compare/@appium/universal-xml-plugin@4.0.1...@appium/universal-xml-plugin@4.0.2) (2026-11-27)
 
 **Note:** Version bump only for package @appium/universal-xml-plugin

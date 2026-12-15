@@ -6,7 +6,7 @@ import type {ExternalDriver} from '@appium/types';
 import sinon from 'sinon';
 import {type RawData, WebSocket, WebSocketServer} from 'ws';
 
-import {BidiUpstreamChannel, BidiUpstreamError} from '../../../lib/bidi/upstream.js';
+import {BidiUpstreamChannel, BidiUpstreamError, channelKeyOf} from '../../../lib/bidi/upstream.js';
 
 const SESSION_ID = 'upstream-session';
 const MAX_ID = Number.MAX_SAFE_INTEGER;
@@ -23,6 +23,27 @@ function newDriver(): BaseDriver<any> {
   return driver;
 }
 
+describe('channelKeyOf', function () {
+  const keyOf = (bidiProxyChannelKey?: unknown) => channelKeyOf({bidiProxyChannelKey});
+
+  it('should return the declared key', function () {
+    assert.equal(keyOf('x:channel'), 'x:channel');
+  });
+
+  it('should ignore a missing, empty or non-string key', function () {
+    assert.equal(channelKeyOf({}), undefined);
+    for (const value of [undefined, null, '', 1, {}]) {
+      assert.equal(keyOf(value), undefined);
+    }
+  });
+
+  it('should reject the fields of the protocol itself', function () {
+    for (const value of ['id', 'type', 'method', 'params', 'result', 'error', 'message', 'context']) {
+      assert.equal(keyOf(value), undefined);
+    }
+  });
+});
+
 describe('BidiUpstreamChannel', function () {
   const cleanups: (() => Promise<void> | void)[] = [];
 
@@ -32,7 +53,7 @@ describe('BidiUpstreamChannel', function () {
     }
   });
 
-  async function setup(driver: BaseDriver<any> = newDriver(), sendDelayMs = 0) {
+  async function setup(driver: BaseDriver<any> = newDriver(), holdSend?: Promise<void>, channelKey?: string) {
     driver.sessionId = SESSION_ID;
     const server = new WebSocketServer({port: 0, host: '127.0.0.1'});
     await new Promise<void>((resolve) => server.once('listening', resolve));
@@ -59,14 +80,13 @@ describe('BidiUpstreamChannel', function () {
       upstream,
       async (data) => {
         upstream.send(data);
-        if (sendDelayMs) {
-          await new Promise((resolve) => setTimeout(resolve, sendDelayMs));
-        }
+        await holdSend;
       },
       async (data, options) => {
         clientFrames.push({text: data.toString(), isBinary: Boolean(options?.binary)});
       },
       driver as unknown as ExternalDriver,
+      channelKey,
     );
     cleanups.push(async () => {
       upstream.terminate();
@@ -76,6 +96,7 @@ describe('BidiUpstreamChannel', function () {
     return {
       channel,
       driver,
+      upstream,
       socket,
       serverFrames,
       clientFrames,
@@ -130,6 +151,30 @@ describe('BidiUpstreamChannel', function () {
       assert.deepEqual(seen, [[{subscription: 'x'}, 0]]);
     });
 
+    it('should match out-of-order responses when a client reuses an observed command ID', async function () {
+      const {channel, socket, serverFrames, clientFrames, received} = await setup();
+      const seen: string[] = [];
+      const frame = (event: string) =>
+        Buffer.from(JSON.stringify({id: 7, method: 'session.subscribe', params: {events: [event]}}));
+      const first = channel.forward(frame('a.one'), () => seen.push('one'));
+      await received(1);
+      const second = channel.forward(frame('a.two'), () => seen.push('two'));
+      await received(2);
+      const [one, two] = serverFrames.map(({text}) => JSON.parse(text).id);
+      socket.send(JSON.stringify({id: two, type: 'success', result: {}, 'goog:channel': 'b'}));
+      socket.send(JSON.stringify({id: one, type: 'error', error: 'invalid argument', message: 'unknown event'}));
+      await Promise.all([first, second]);
+
+      assert.deepEqual(seen, ['two']);
+      assert.deepEqual(
+        clientFrames.map(({text}) => JSON.parse(text)),
+        [
+          {id: 7, type: 'success', result: {}, 'goog:channel': 'b'},
+          {id: 7, type: 'error', error: 'invalid argument', message: 'unknown event'},
+        ],
+      );
+    });
+
     it('should not report an error response', async function () {
       const {channel, socket, received} = await setup();
       const seen: unknown[] = [];
@@ -141,6 +186,40 @@ describe('BidiUpstreamChannel', function () {
       await forwarded;
 
       assert.deepEqual(seen, []);
+    });
+  });
+
+  describe('channels', function () {
+    it('should send the channel in the field that the driver declares', async function () {
+      const {channel, socket, serverFrames, received} = await setup(undefined, undefined, 'x:channel');
+      const result = channel.execute('session.subscribe', {events: ['log.entryAdded']}, undefined, 'a');
+      await received(1);
+      socket.send(JSON.stringify({type: 'success', id: MAX_ID, result: {}}));
+      await result;
+
+      assert.equal(JSON.parse(serverFrames[0].text)['x:channel'], 'a');
+    });
+
+    it('should ignore channels if the driver declares no field', async function () {
+      const {channel, socket, serverFrames, received} = await setup();
+      const result = channel.execute('session.subscribe', {events: ['log.entryAdded']}, undefined, 'a');
+      await received(1);
+      socket.send(JSON.stringify({type: 'success', id: MAX_ID, result: {}}));
+      await result;
+
+      assert.deepEqual(Object.keys(JSON.parse(serverFrames[0].text)).sort(), ['id', 'method', 'params']);
+      assert.equal(channel.channelOf({'x:channel': 'a'}), undefined);
+      assert.deepEqual(channel.tag({id: 1}, 'a'), {id: 1});
+    });
+
+    it('should read and set the channel of a frame', async function () {
+      const {channel} = await setup(undefined, undefined, 'x:channel');
+
+      assert.equal(channel.channelOf({'x:channel': 'a'}), 'a');
+      assert.equal(channel.channelOf({'x:channel': 1}), undefined);
+      assert.equal(channel.channelOf(null), undefined);
+      assert.deepEqual(channel.tag({id: 1}, 'a'), {id: 1, 'x:channel': 'a'});
+      assert.deepEqual(channel.tag({id: 1}, undefined), {id: 1});
     });
   });
 
@@ -252,16 +331,23 @@ describe('BidiUpstreamChannel', function () {
       const onUnhandled = (reason: unknown) => unhandled.push(reason);
       process.on('unhandledRejection', onUnhandled);
       cleanups.push(() => void process.off('unhandledRejection', onUnhandled));
-      const {channel, socket, received} = await setup(newDriver(), 50);
+      // keeps the send pending until the socket has been closed
+      const holdSend = Promise.withResolvers<void>();
+      const {channel, upstream, socket, received} = await setup(newDriver(), holdSend.promise);
       const rejected = assert.rejects(
         channel.execute('session.subscribe', {events: ['log.entryAdded']}),
         /has been closed/,
       );
       await received(1);
+      const upstreamClosed = new Promise((resolve) => upstream.once('close', resolve));
       socket.close();
+      await upstreamClosed;
+      await new Promise((resolve) => setImmediate(resolve));
+      holdSend.resolve();
       await rejected;
       // unhandled rejections are reported after the microtasks of the current turn
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
 
       assert.deepEqual(unhandled, []);
     });

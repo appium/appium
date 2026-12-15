@@ -2,8 +2,10 @@ import {runWithCommandTimeout} from '@appium/base-driver';
 import type {BiDiResultData, ExternalDriver} from '@appium/types';
 import {WebSocket} from 'ws';
 
-type SendData = (data: string | Buffer, options?: {binary?: boolean}) => Promise<void>;
+import type {SendData} from './common.js';
+
 interface ClientCommand {
+  originalId?: number;
   finish: () => void;
   onSuccess?: (result: BiDiResultData) => void;
 }
@@ -13,6 +15,26 @@ interface InternalCommand {
   onResponse?: (result: BiDiResultData) => void;
   settled: Promise<void>;
   settle: () => void;
+}
+
+// the fields of the frames of the protocol itself, which a channel must not overwrite
+const RESERVED_FRAME_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'type',
+  'method',
+  'params',
+  'result',
+  'error',
+  'message',
+  'stacktrace',
+  'context',
+]);
+
+/** @returns The frame field of the channel that the driver declares, if it declares a valid one */
+export function channelKeyOf(driver: object): string | undefined {
+  // read defensively: the driver may come from a package that predates the property
+  const key = (driver as {bidiProxyChannelKey?: unknown}).bidiProxyChannelKey;
+  return typeof key === 'string' && key && !RESERVED_FRAME_KEYS.has(key) ? key : undefined;
 }
 
 /** An error response of the upstream server to a command that Appium sent itself */
@@ -42,6 +64,7 @@ export class BidiUpstreamChannel {
     private readonly sendUpstream: SendData,
     private readonly sendToClient: SendData,
     private readonly driver: ExternalDriver,
+    private readonly channelKey?: string,
   ) {
     upstream.on('message', async (data, isBinary) => {
       const response = parseCommandResponse(data);
@@ -52,7 +75,11 @@ export class BidiUpstreamChannel {
         return;
       }
       if (response) {
-        this.releaseClientCommand(response);
+        const originalId = this.releaseClientCommand(response);
+        if (originalId !== undefined) {
+          await this.sendToClient(JSON.stringify({...response, id: originalId}), {binary: isBinary});
+          return;
+        }
       }
       await this.sendToClient(data as Buffer, {binary: isBinary});
     });
@@ -68,8 +95,9 @@ export class BidiUpstreamChannel {
   async forward(data: Buffer, onSuccess?: (result: BiDiResultData) => void): Promise<void> {
     await runWithCommandTimeout(this.driver, async () => {
       let id: number | undefined;
+      let text = data.toString('utf8');
       try {
-        const command = JSON.parse(data.toString());
+        const command = JSON.parse(text);
         if (typeof command.id === 'number') {
           id = command.id;
         }
@@ -82,13 +110,22 @@ export class BidiUpstreamChannel {
       }
       let response: Promise<void> | undefined;
       if (id !== undefined) {
+        const existing = this.clientCommands.get(id);
+        // Responses sharing an ID can arrive in either order. Give the collision its own
+        // wire ID if a response has side effects or already needs translating.
+        const translate =
+          existing && (onSuccess || [...existing].some((c) => c.onSuccess || c.originalId !== undefined));
+        const wireId = translate ? this.allocateId() : id;
+        if (translate) {
+          text = JSON.stringify({...JSON.parse(text), id: wireId});
+        }
         response = new Promise<void>((resolve) => {
-          const pending = this.clientCommands.get(id) ?? new Set();
-          pending.add({finish: resolve, onSuccess});
-          this.clientCommands.set(id, pending);
+          const pending = this.clientCommands.get(wireId) ?? new Set<ClientCommand>();
+          pending.add({finish: resolve, onSuccess, originalId: translate ? id : undefined});
+          this.clientCommands.set(wireId, pending);
         });
       }
-      await this.sendUpstream(data.toString('utf8'));
+      await this.sendUpstream(text);
       if (this.upstream.readyState !== WebSocket.OPEN) {
         this.releaseClientCommands();
       }
@@ -100,7 +137,7 @@ export class BidiUpstreamChannel {
    * Send a command of Appium itself.
    *
    * @param onResponse Called synchronously with the result, before the next upstream frame is handled
-   * @param channel The `goog:channel` of the command, if any
+   * @param channel The channel of the command (see `bidiProxyChannelKey`), if any
    * @throws {BidiUpstreamError} If the upstream server answers with an error
    */
   async execute(
@@ -117,13 +154,22 @@ export class BidiUpstreamChannel {
     // the socket may close while sending, before anyone awaits the result
     // oxlint-disable-next-line promise/prefer-await-to-then, promise/catch-or-return -- only marks the rejection as handled
     result.catch(() => {});
-    await this.sendUpstream(
-      JSON.stringify({id, method, params, ...(channel === undefined ? {} : {'goog:channel': channel})}),
-    );
+    await this.sendUpstream(JSON.stringify(this.tag({id, method, params}, channel)));
     if (this.upstream.readyState !== WebSocket.OPEN) {
       this.terminate();
     }
     return await result;
+  }
+
+  /** @returns The channel that the client has put on a frame, if the driver declares channels */
+  channelOf(frame: unknown): string | undefined {
+    const value = this.channelKey && (frame as Record<string, unknown> | null)?.[this.channelKey];
+    return typeof value === 'string' ? value : undefined;
+  }
+
+  /** @returns The frame with the channel set on it (as is if there is no channel) */
+  tag<T extends object>(frame: T, channel: string | undefined): T {
+    return this.channelKey && channel !== undefined ? {...frame, [this.channelKey]: channel} : frame;
   }
 
   /** Release the idle timer guards of the client commands, e.g. when the client has gone */
@@ -160,7 +206,7 @@ export class BidiUpstreamChannel {
     }
   }
 
-  private releaseClientCommand(response: CommandResponse): void {
+  private releaseClientCommand(response: CommandResponse): number | undefined {
     const pending = this.clientCommands.get(response.id);
     const command = pending?.values().next().value;
     if (!pending || !command) {
@@ -178,6 +224,7 @@ export class BidiUpstreamChannel {
       // a failing observer must not break the handling of the upstream frames
     }
     command.finish();
+    return command.originalId;
   }
 
   private terminate(): void {

@@ -15,6 +15,7 @@ import {
   NoFreePortError,
   uploadFile,
 } from '../../lib/net.js';
+import {bypassProxyForLocalServers, setEnv} from '../helpers.js';
 
 const FILE_BYTES = 100;
 
@@ -56,6 +57,16 @@ async function receiveUpload(run: (url: string) => Promise<void>): Promise<{
 }
 
 describe('net', function () {
+  let restoreProxySettings: () => void;
+
+  before(function () {
+    restoreProxySettings = bypassProxyForLocalServers();
+  });
+
+  after(function () {
+    restoreProxySettings();
+  });
+
   describe('formatHostnameForUrl', function () {
     for (const [hostname, expected] of [
       ['::1', '[::1]'],
@@ -117,6 +128,19 @@ describe('net', function () {
         assert.match(String(contentType), /multipart\/form-data/i);
         assert.ok(received > FILE_BYTES);
         assert.strictEqual(headerLength, received);
+      });
+
+      it('should reach the local server even if a proxy is configured in the environment', async function () {
+        // nothing listens there, so a proxied request would fail
+        const restoreEnv = setEnv({http_proxy: 'http://127.0.0.1:1', HTTP_PROXY: 'http://127.0.0.1:1'});
+        try {
+          const {received} = await receiveUpload((url) =>
+            uploadFile(localPath, url, {isMetered: false, fileFieldName: ''}),
+          );
+          assert.strictEqual(received, FILE_BYTES);
+        } finally {
+          restoreEnv();
+        }
       });
 
       // any falsy fileFieldName is documented as a raw upload, so it must carry Content-Length
@@ -205,8 +229,8 @@ describe('net', function () {
         withServer(
           (res) => {
             res.writeHead(200, {'Content-Encoding': 'gzip', 'Content-Length': String(compressed.length)});
-            res.write(compressed.subarray(0, -4));
-            setTimeout(() => res.destroy(), 100);
+            // cut the connection once the partial body has been flushed
+            res.write(compressed.subarray(0, -4), () => res.destroy());
           },
           (url) => downloadFile(url, dstPath, {isMetered: false}),
         ),
@@ -245,8 +269,7 @@ describe('net', function () {
             (res) => {
               res.writeHead(200, {'Content-Type': 'application/octet-stream', 'Content-Length': '1000'});
               res.flushHeaders();
-              res.write(Buffer.alloc(20, 1));
-              setTimeout(() => res.destroy(), 100);
+              res.write(Buffer.alloc(20, 1), () => res.destroy());
             },
             (url) => downloadFile(url, dstPath, {isMetered: false}),
           ),

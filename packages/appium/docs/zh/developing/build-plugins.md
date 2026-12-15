@@ -318,7 +318,10 @@ async stopFrameCap(next: () => Promise<any>, driver: DriverClass): Promise<any>;
 
 与添加或重写现有的 HTTP 协议命令类似，这些方法在注入时会包含 `next` 和 `driver` 两个参数。 `driver` 对象代表当前拥有该会话的驱动程序；调用 `await next()` 则会执行（或返回）在插件未激活时本应执行的行为——即驱动程序自身对该方法的处理逻辑，或者是其他已激活插件中同名命令的执行链。
 
-请注意，目前如果启用了 BiDi 代理，插件将无法覆盖由该代理处理的 BiDi 方法。此外，由于这些属于自定义 BiDi 命令，我们的模块名称中应包含厂商前缀（我们选择了 `appium:`，您可以而且应该，根据您的扩​​展功能，选择一个合适的名称）。
+请注意，目前如果启用了 BiDi 代理，插件将无法覆盖由该代理处理的 BiDi 方法。 The only things that plugins still handle in that case are the
+events they emit themselves and the local part of `session.subscribe`/`session.unsubscribe` for these
+events; declare them in the static `newBidiEvents` of the plugin class, as described for
+[drivers](./build-drivers.md#proxy-bidi-commands-to-another-bidi-implementation). 此外，由于这些属于自定义 BiDi 命令，我们的模块名称中应包含厂商前缀（我们选择了 `appium:`，您可以而且应该，根据您的扩​​展功能，选择一个合适的名称）。
 
 #### 重载 Execute Script
 

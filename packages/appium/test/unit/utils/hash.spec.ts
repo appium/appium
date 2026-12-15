@@ -15,5 +15,9 @@ describe('utils/hash', function () {
       const seed = adler32('hello');
       assert.strictEqual(adler32(' world', seed), adler32('hello world'));
     });
+
+    it('should return an unsigned checksum when the high bit is set', function () {
+      assert.strictEqual(adler32('[AndroidUiautomator2Driver@1a2b]'), 3452111896);
+    });
   });
 });

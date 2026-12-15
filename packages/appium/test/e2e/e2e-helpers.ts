@@ -3,16 +3,31 @@ import path from 'node:path';
 /**
  * Helper functions for E2E tests to spawn an `appium` subprocess.
  */
-import {console as supportConsole, fs} from '@appium/support';
+import {console as supportConsole, fs, net} from '@appium/support';
 import type {DriverType, PluginType} from '@appium/types';
 import type {CliExtensionSubcommand, ExtRecord} from 'appium/types/index.js';
-import {exec} from 'teen_process';
+import {waitForCondition} from 'asyncbox';
+import {exec, SubProcess} from 'teen_process';
 import type {ExecError} from 'teen_process';
 
 import {APPIUM_VER} from '../../lib/helpers/build.js';
-import {APPIUM_ROOT, resolveFixture} from '../helpers.js';
+import {APPIUM_ROOT, resolveFixture, TEST_HOST} from '../helpers.js';
 
 export const EXECUTABLE = path.join(APPIUM_ROOT, 'build', 'lib', 'main.js');
+
+/**
+ * How long {@linkcode startAppiumServer} waits for the server's `/status` endpoint to answer.
+ */
+export const SERVER_START_TIMEOUT_MS = 20000;
+
+/**
+ * Timeout for a test that starts and stops one server: {@linkcode SERVER_START_TIMEOUT_MS}, plus up to
+ * 10 s for `SIGTERM` and 10 s for the `SIGKILL` fallback when stopping, plus 20 s of slack.
+ */
+export const SERVER_START_TEST_TIMEOUT_MS = SERVER_START_TIMEOUT_MS + 40000;
+
+const STATUS_REQUEST_TIMEOUT_MS = 1000;
+const STATUS_POLL_INTERVAL_MS = 250;
 
 export const log = new supportConsole.CliConsole();
 
@@ -187,4 +202,94 @@ export async function readAppiumArgErrorFixture(name: string): Promise<string> {
 
 export function formatAppiumArgErrorOutput(stderr: string): string {
   return stderr.replace(/^[\s\S]+\n\n([\s\S]+)/, '$1').trim() + '\n';
+}
+
+export interface AppiumServer {
+  /**
+   * Base URL of the server, including the base path (e.g. `http://127.0.0.1:4723/wd/hub`)
+   */
+  url: string;
+  /**
+   * Stops the server. Best-effort: it never rejects, so it cannot hide a test failure.
+   */
+  stop: () => Promise<void>;
+}
+
+/**
+ * Starts the server as a child process (`main.js <args> --port <free port>`) and resolves once its
+ * `/status` endpoint answers.
+ *
+ * Rejects if the process exits first or `/status` does not answer within
+ * {@linkcode SERVER_START_TIMEOUT_MS}; the error includes the output so far, and the process is stopped.
+ */
+export async function startAppiumServer(
+  appiumHome: string,
+  args: CliArgs,
+  opts: {basePath?: string} = {},
+): Promise<AppiumServer> {
+  // a fresh port per start (not the cached getTestPort()), so a server left over from an
+  // earlier start can never answer /status for this one
+  const port = await net.getFreePort();
+  const url = `http://${TEST_HOST}:${port}${opts.basePath ?? ''}`;
+  const statusUrl = `${url}/status`;
+  const proc = new SubProcess(process.execPath, [EXECUTABLE, ...args, '--port', String(port)], {
+    env: {APPIUM_HOME: appiumHome, PATH: process.env.PATH},
+    cwd: APPIUM_ROOT,
+  });
+  let output = '';
+  const onOutput = (stdout: string, stderr: string) => {
+    output += `${stdout}${stderr}`;
+  };
+  let exitError: Error | undefined;
+  const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+    exitError = new Error(`appium exited (code: ${code}, signal: ${signal}) before ${statusUrl} answered`);
+  };
+  proc.on('output', onOutput);
+  proc.once('exit', onExit);
+  try {
+    await proc.start(0);
+    await waitForCondition(
+      async () => {
+        if (exitError) {
+          throw exitError;
+        }
+        return isStatusOk(statusUrl);
+      },
+      {
+        waitMs: SERVER_START_TIMEOUT_MS,
+        intervalMs: STATUS_POLL_INTERVAL_MS,
+        error: `${statusUrl} did not answer within ${SERVER_START_TIMEOUT_MS}ms`,
+      },
+    );
+  } catch (err) {
+    await stopProcess(proc);
+    throw new Error(`${(err as Error).message}\nOutput so far:\n${output}`, {cause: err});
+  } finally {
+    proc.off('output', onOutput);
+    proc.off('exit', onExit);
+  }
+  return {url, stop: () => stopProcess(proc)};
+}
+
+async function isStatusOk(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, {signal: AbortSignal.timeout(STATUS_REQUEST_TIMEOUT_MS)});
+    return res.ok;
+  } catch {
+    // not listening yet
+    return false;
+  }
+}
+
+/**
+ * Stops the process with `SIGTERM`, falling back to `SIGKILL`. Never rejects.
+ */
+async function stopProcess(proc: SubProcess): Promise<void> {
+  if (!proc.isRunning) {
+    return;
+  }
+  await proc
+    .stop()
+    .catch(() => (proc.isRunning ? proc.stop('SIGKILL') : undefined))
+    .catch(() => {});
 }

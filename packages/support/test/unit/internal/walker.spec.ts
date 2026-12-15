@@ -235,49 +235,52 @@ describe('internal/walker', function () {
       }
     }
 
-    it('should still push the directory item and keep walking siblings when readdir fails', async function () {
-      const root = await mkdtemp(path.join(os.tmpdir(), 'walker-readdir-error-'));
-      try {
-        await mkdir(path.join(root, 'goodDir'));
-        await writeFile(path.join(root, 'goodDir', 'f.txt'), 'f');
-        await mkdir(path.join(root, 'badDir'));
-        await writeFile(path.join(root, 'badDir', 'f.txt'), 'f');
+    it(
+      'should still push the directory item and keep walking siblings when readdir fails',
+      {timeout: 5000},
+      async function () {
+        const root = await mkdtemp(path.join(os.tmpdir(), 'walker-readdir-error-'));
+        try {
+          await mkdir(path.join(root, 'goodDir'));
+          await writeFile(path.join(root, 'goodDir', 'f.txt'), 'f');
+          await mkdir(path.join(root, 'badDir'));
+          await writeFile(path.join(root, 'badDir', 'f.txt'), 'f');
 
-        const badDir = path.join(root, 'badDir');
-        const customFs = {
-          ...nodeFs,
-          readdir: (p: nodeFs.PathLike, cb: (err: NodeJS.ErrnoException | null, files: string[]) => void) => {
-            if (p === badDir) {
-              return cb(new Error('simulated readdir failure') as NodeJS.ErrnoException, []);
-            }
-            return nodeFs.readdir(p as string, cb);
-          },
-        } as typeof nodeFs;
+          const badDir = path.join(root, 'badDir');
+          const customFs = {
+            ...nodeFs,
+            readdir: (p: nodeFs.PathLike, cb: (err: NodeJS.ErrnoException | null, files: string[]) => void) => {
+              if (p === badDir) {
+                return cb(new Error('simulated readdir failure') as NodeJS.ErrnoException, []);
+              }
+              return nodeFs.readdir(p as string, cb);
+            },
+          } as typeof nodeFs;
 
-        const items: WalkItem[] = [];
-        const errors: Array<{err: Error; item?: WalkItem}> = [];
-        await new Promise<void>((resolve, reject) => {
-          const walker = walk(root, {fs: customFs});
-          walker.on('data', (item: WalkItem) => items.push(item));
-          walker.on('error', function (err: Error, item?: WalkItem) {
-            errors.push({err, item});
+          const items: WalkItem[] = [];
+          const errors: Array<{err: Error; item?: WalkItem}> = [];
+          await new Promise<void>((resolve) => {
+            const walker = walk(root, {fs: customFs});
+            walker.on('data', (item: WalkItem) => items.push(item));
+            walker.on('error', function (err: Error, item?: WalkItem) {
+              errors.push({err, item});
+            });
+            walker.on('end', () => resolve());
           });
-          walker.on('end', () => resolve());
-          setTimeout(() => reject(new Error('timed out waiting for end')), 2000);
-        });
 
-        assert.strictEqual(errors.length, 1);
-        assert.strictEqual(errors[0].err.message, 'simulated readdir failure');
-        assert.strictEqual(errors[0].item?.path, badDir);
+          assert.strictEqual(errors.length, 1);
+          assert.strictEqual(errors[0].err.message, 'simulated readdir failure');
+          assert.strictEqual(errors[0].item?.path, badDir);
 
-        const paths = items.map((item) => item.path);
-        assert.ok(paths.includes(badDir), 'badDir itself should still be reported');
-        assert.ok(!paths.includes(path.join(badDir, 'f.txt')), 'contents of badDir should never be discovered');
-        assert.ok(paths.includes(path.join(root, 'goodDir', 'f.txt')), 'sibling directory should still be walked');
-      } finally {
-        await rm(root, {recursive: true, force: true});
-      }
-    });
+          const paths = items.map((item) => item.path);
+          assert.ok(paths.includes(badDir), 'badDir itself should still be reported');
+          assert.ok(!paths.includes(path.join(badDir, 'f.txt')), 'contents of badDir should never be discovered');
+          assert.ok(paths.includes(path.join(root, 'goodDir', 'f.txt')), 'sibling directory should still be walked');
+        } finally {
+          await rm(root, {recursive: true, force: true});
+        }
+      },
+    );
   });
 
   describe('fs.walk()', function () {

@@ -559,6 +559,128 @@ describe('util', function () {
       assert.strictEqual(obj.fn(1), 'ctx:1');
       assert.strictEqual(obj.calls, 1);
     });
+
+    it('should cache resolved promises', async function () {
+      let callCount = 0;
+      const fn = util.memoize(async (value: number) => {
+        callCount += 1;
+        return value * 2;
+      });
+      assert.strictEqual(await fn(2), 4);
+      assert.strictEqual(await fn(2), 4);
+      assert.strictEqual(callCount, 1);
+    });
+
+    it('should return the same promise for concurrent calls', async function () {
+      let callCount = 0;
+      const fn = util.memoize(async (value: number) => {
+        callCount += 1;
+        return value;
+      });
+      assert.strictEqual(fn(1), fn(1));
+      await fn(1);
+      assert.strictEqual(callCount, 1);
+    });
+
+    it('should return the original promise, including its extra members', async function () {
+      const original = Object.assign(Promise.resolve(1), {cancel: () => 'cancelled'});
+      const fn = util.memoize(() => original);
+      assert.strictEqual(fn(), original);
+      assert.strictEqual(fn().cancel(), 'cancelled');
+      assert.strictEqual(await fn(), 1);
+    });
+
+    it('should not observe custom thenables', async function () {
+      let factoryCalls = 0;
+      let thenCalls = 0;
+      const fn = util.memoize(() => {
+        factoryCalls += 1;
+        return {
+          // oxlint-disable-next-line unicorn/no-thenable -- a thenable is exactly what is tested
+          then: (resolve: (v: number) => void) => {
+            thenCalls += 1;
+            resolve(7);
+          },
+        };
+      });
+      assert.strictEqual(await fn(), 7);
+      // a lazy thenable runs once per await: the cache must not trigger it additionally
+      assert.strictEqual(thenCalls, 1);
+      assert.strictEqual(await fn(), 7);
+      assert.strictEqual(thenCalls, 2);
+      assert.strictEqual(factoryCalls, 1);
+    });
+
+    it('should return the original rejected promise and still evict it', async function () {
+      const rejected = Object.assign(Promise.reject(new Error('boom')), {cancel: () => 'cancelled'});
+      const fn = util.memoize(() => rejected);
+      const first = fn();
+      assert.strictEqual(first, rejected);
+      await assert.rejects(first, /boom/);
+      assert.strictEqual(fn.cache.size, 0);
+    });
+
+    it('should not cache rejected promises', async function () {
+      let callCount = 0;
+      const fn = util.memoize(async (value: number) => {
+        callCount += 1;
+        if (callCount === 1) {
+          throw new Error('boom');
+        }
+        return value * 2;
+      });
+      await assert.rejects(fn(2), /boom/);
+      assert.strictEqual(fn.cache.size, 0);
+      assert.strictEqual(await fn(2), 4);
+      assert.strictEqual(callCount, 2);
+      assert.strictEqual(await fn(2), 4);
+      assert.strictEqual(callCount, 2);
+    });
+
+    it('should share a pending promise that later rejects with concurrent callers', async function () {
+      let callCount = 0;
+      const fn = util.memoize(async (_value: number) => {
+        callCount += 1;
+        throw new Error('boom');
+      });
+      const results = await Promise.allSettled([fn(1), fn(1)]);
+      assert.deepStrictEqual(
+        results.map((r) => r.status),
+        ['rejected', 'rejected'],
+      );
+      assert.strictEqual(callCount, 1);
+    });
+
+    it('should not evict a newer entry when an older rejected promise settles', async function () {
+      let rejectFirst: (err: Error) => void = () => {};
+      let callCount = 0;
+      const fn = util.memoize((_value: number) => {
+        callCount += 1;
+        return callCount === 1
+          ? new Promise<number>((_resolve, reject) => {
+              rejectFirst = reject;
+            })
+          : Promise.resolve(42);
+      });
+      const first = fn(1);
+      fn.cache.delete(1); // e.g. reset by a test or the caller
+      assert.strictEqual(await fn(1), 42);
+      rejectFirst(new Error('late'));
+      await assert.rejects(first, /late/);
+      assert.strictEqual(await fn(1), 42);
+      assert.strictEqual(callCount, 2);
+    });
+
+    it('should not cache errors thrown synchronously', function () {
+      let callCount = 0;
+      const fn = util.memoize((_value: number) => {
+        callCount += 1;
+        throw new Error('sync boom');
+      });
+      assert.throws(() => fn(1), /sync boom/);
+      assert.throws(() => fn(1), /sync boom/);
+      assert.strictEqual(callCount, 2);
+    });
   });
 
   describe('isPlainObject', function () {
@@ -707,6 +829,12 @@ describe('util', function () {
 
     it('should return omission if max length is too small', function () {
       assert.strictEqual(util.truncateString('hello world', 0), '…');
+    });
+
+    it('should not cut a surrogate pair in half', function () {
+      // '😀' takes two UTF-16 code units
+      assert.strictEqual(util.truncateString('ab😀cd', 4), 'ab…');
+      assert.strictEqual(util.truncateString('ab😀cd', 5), 'ab😀…');
     });
   });
 });

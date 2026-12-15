@@ -5,6 +5,11 @@ export {DriverCore} from './basedriver/core.js';
 export {DeviceSettings} from './basedriver/device-settings.js';
 export {AppiumIpc} from './basedriver/ipc.js';
 export {runWithCommandTimeout} from './basedriver/command-timeout.js';
+export {
+  MAX_BIDI_NAME_LENGTH,
+  MAX_BIDI_SUBSCRIPTION_ENTRIES,
+  MAX_BIDI_SUBSCRIPTIONS,
+} from './basedriver/commands/bidi.js';
 
 export {BaseDriver};
 export {

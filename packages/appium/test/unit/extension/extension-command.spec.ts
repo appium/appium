@@ -82,13 +82,11 @@ describe('ExtensionCommand', function () {
           });
         });
 
-        setTimeout(() => {
-          // TS does not understand that `proc.stdin` is not `null`, because it is only a `Writable`
-          // if STDIN is piped from the parent.
-          const stdin = proc.stdin as Writable;
-          stdin.write('\n');
-          stdin.end();
-        }, 200);
+        // TS does not understand that `proc.stdin` is not `null`, because it is only a `Writable`
+        // if STDIN is piped from the parent. The pipe buffers the input until the child reads it.
+        const stdin = proc.stdin as Writable;
+        stdin.write('\n');
+        stdin.end();
 
         await exitPromise;
       });

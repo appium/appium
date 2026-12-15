@@ -368,6 +368,11 @@ The corresponding property in a config file would be
 }
 ```
 
+Whether the value comes from the CLI or from the config file, the extension receives it in
+`cliArgs` under the same key: the camelCased `appiumCliDest` of the property, or the camelCased
+property name when it is not set. An argument of an extension with no registered schema keeps its
+raw key.
+
 The naming convention described above avoids problems of one extension type having a name conflict
 with a different extension type.
 
@@ -461,7 +466,7 @@ schema:
 Keywords are defined in `lib/schema/keywords.js`.
 
 - `appiumCliAliases`: allows a schema to express aliases (e.g., a CLI argument can be `--verbose` or `-v`). This is an array of strings. Strings shorter than three (3) characters will begin with a single dash (`-`) instead of a double-dash (`--`). Note that any argument provided by an extension will begin with a double-dash, because these are required to have the `--<extension-type>-<extension-name>-` prefix.
-- `appiumCliDest`: allows a schema to specify a custom property name in the post-`argprase` arguments objects. If not set, this becomes a camelCased string.
+- `appiumCliDest`: allows a schema to specify a custom property name in the post-`argprase` arguments objects. If not set, this becomes a camelCased string. The value of `appiumCliDest` is camelCased too. Extension arguments set under `server.<extension-type>.<extension-name>` in a config file are stored under the same name.
 - `appiumCliDescription`: allows a schema to override the description of the argument when displayed on the command-line. This is useful paired with `appiumCliTransformer` (or `array`/`object`-typed properties), since there's a substantial difference between what a CLI-using user can provide vs. what a config-file-using user can provide.
 - `appiumCliTransformer`: currently a choice between `csv` and `json`. These are custom functions which post-process a value. They are not used when loading & validating config files, but the idea should be that they result in the same object you'd get if you used whatever the config file wanted (e.g., an array of strings). `csv` is for comma-delimited strings and CSV files; `json` is for raw JSON strings and `.json` files.
 - `appiumCliIgnore`: If `true`, do not support this property on the CLI.

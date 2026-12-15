@@ -8,6 +8,10 @@ The strategy will be made available differently for each Appium client, for exam
 
 In conjunction with any locator strategy, you need to use a "selector" which details the specific nature of your find request. In the case of the `-image` strategy, the selector must be a string which is a base64-encoded image file representing the template you want to use for matching.
 
+### Finding Inside an Element
+
+The `-image` strategy can also be used with the "find element from element" commands (for example, `element.findElement(AppiumBy.image(...))`). The search is limited to the screen area of the container element, which is obtained via the driver's `getElementRect` command. The container can be either a regular element or another image element.
+
 ### Image Elements
 
 If the image match is successful, Appium will cache information about the match and create a standard response for your client to consume, resulting in the instantiation of a standard element object in your test script. Using this element object, you are able to call a small number of methods on the "Image Element", as if it were a bona-fide `WebElement`:

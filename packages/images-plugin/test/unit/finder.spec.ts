@@ -328,6 +328,185 @@ describe('finding elements by image', function () {
       basicImgElVerify(imgElProto, f);
       assert.strictEqual(compareStub.calledTwice, true);
     });
+    it('should resolve the native container bounds again on every lookup attempt', async function () {
+      (d as any).setImplicitWait(2000);
+      useScreenshot(await screenImage());
+      const bounds = [
+        {x: 0, y: 0, width: 100, height: 50},
+        {x: 0, y: 100, width: 100, height: 50},
+      ];
+      const getContainerRect = sandbox.stub();
+      getContainerRect.onFirstCall().resolves(bounds[0]);
+      getContainerRect.onSecondCall().resolves(bounds[1]);
+      compareStub.reset();
+      compareStub.onFirstCall().throws(new NoImageOccurrencesError('Cannot find any occurrences'));
+      compareStub.onSecondCall().resolves({rect, score});
+      const el = (await f.findByImage(template, d as any, {multiple: false, getContainerRect})) as Element;
+      assert.strictEqual(getContainerRect.callCount, 2);
+      assert.deepStrictEqual(f.getImageElement(util.unwrapElement(el))!.rect, {...rect, y: rect.y + 100});
+    });
+    it('should resolve the native container bounds again when checking staleness before a click', async function () {
+      useScreenshot(await screenImage());
+      (d as any).performActions = async () => {};
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 0, width: 100, height: 100});
+      const el = (await f.findByImage(template, d as any, {multiple: false, getContainerRect})) as Element;
+      await f.getImageElement(util.unwrapElement(el))!.click(d as any);
+      // once for the find and once for the staleness check
+      assert.strictEqual(getContainerRect.callCount, 2);
+    });
+    it('should size the template against the pixel crop of a native container', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false, fixImageTemplateSize: true});
+      const png = (width: number, height: number) =>
+        sharp({create: {width, height, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer();
+      // 3x screenshot of a 100x200 point screen
+      useScreenshot(await png(size.width * 3, size.height * 3));
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 0, width: 100, height: 50});
+      await f.findByImage(await png(240, 100), d as any, {multiple: false, getContainerRect});
+      const {width, height} = await sharp(compareStub.lastCall.args[2]).metadata();
+      assert.deepStrictEqual({width, height}, {width: 240, height: 100});
+    });
+    it('should shrink a template larger than the pixel crop of a native container', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false, fixImageTemplateSize: true});
+      const png = (width: number, height: number) =>
+        sharp({create: {width, height, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer();
+      useScreenshot(await png(size.width * 3, size.height * 3));
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 0, width: 100, height: 50});
+      await f.findByImage(await png(600, 100), d as any, {multiple: false, getContainerRect});
+      const {width} = await sharp(compareStub.lastCall.args[2]).metadata();
+      assert.strictEqual(width, 300);
+    });
+    it('should size the template again when the visible part of a native container changes', async function () {
+      (d as any).setImplicitWait(2000);
+      await (d as any).settings.update({fixImageFindScreenshotDims: false, fixImageTemplateSize: true});
+      const png = (width: number, height: number) =>
+        sharp({create: {width, height, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer();
+      useScreenshot(await png(size.width * 3, size.height * 3));
+      // first only 20 of 100 points (60px) are visible, then the whole container
+      const getContainerRect = sandbox.stub();
+      getContainerRect.onFirstCall().resolves({x: 80, y: 0, width: 100, height: 50});
+      getContainerRect.resolves({x: 0, y: 0, width: 100, height: 50});
+      compareStub.reset();
+      compareStub.onFirstCall().throws(new NoImageOccurrencesError('Cannot find any occurrences'));
+      compareStub.onSecondCall().resolves({rect, score});
+      await f.findByImage(await png(240, 100), d as any, {multiple: false, getContainerRect});
+      const widths = await Promise.all(
+        compareStub.getCalls().map(async (c) => (await sharp(c.args[2]).metadata()).width),
+      );
+      assert.deepStrictEqual(widths, [60, 240]);
+    });
+    it('should tap a native container match at device points on a 3x screenshot', async function () {
+      await (d as any).settings.update({
+        fixImageFindScreenshotDims: false,
+        checkForImageElementStaleness: false,
+      });
+      useScreenshot(
+        await sharp({create: {width: 300, height: 600, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer(),
+      );
+      const actions: any[] = [];
+      (d as any).performActions = async (a: any) => actions.push(...a);
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 0, width: 100, height: 200});
+      // the match is centered at 110 points, which is pixel 330
+      compareStub.resolves({rect: {x: 30, y: 300, width: 60, height: 60}, score});
+      const el = (await f.findByImage(template, d as any, {multiple: false, getContainerRect})) as Element;
+      const imgEl = f.getImageElement(util.unwrapElement(el))!;
+      assert.deepStrictEqual(imgEl.rect, {x: 30, y: 300, width: 60, height: 60});
+      await imgEl.click(d as any);
+      const move = actions[0].actions.find((a: any) => a.type === 'pointerMove');
+      assert.deepStrictEqual({x: move.x, y: move.y}, {x: 20, y: 110});
+    });
+    it('should keep the pixel scale for elements found inside a native container match', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false});
+      useScreenshot(
+        await sharp({create: {width: 300, height: 600, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer(),
+      );
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 0, width: 100, height: 200});
+      compareStub.resolves({rect: {x: 30, y: 300, width: 60, height: 60}, score});
+      const parent = (await f.findByImage(template, d as any, {multiple: false, getContainerRect})) as Element;
+      const parentImgEl = f.getImageElement(util.unwrapElement(parent))!;
+      assert.deepStrictEqual(parentImgEl.pixelScale, {xScale: 3, yScale: 3});
+      compareStub.resolves({rect: {x: 0, y: 0, width: 30, height: 30}, score});
+      const child = (await parentImgEl.find(false, d as any, IMAGE_STRATEGY, template.toString('base64'))) as Element;
+      const childImgEl = f.getImageElement(util.unwrapElement(child))!;
+      assert.deepStrictEqual(childImgEl.pixelScale, {xScale: 3, yScale: 3});
+      assert.deepStrictEqual(childImgEl.center, {x: 15, y: 105});
+    });
+    it('should keep the pixel scale and the unit of the rect when the screenshot is normalized', async function () {
+      useScreenshot(
+        await sharp({create: {width: 100, height: 200, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer(),
+      );
+      const el = (await f.findByImage(template, d as any, {
+        multiple: false,
+        containerRect: {x: 0, y: 0, width: 300, height: 600},
+        pixelScale: {xScale: 3, yScale: 3},
+        containerRectInPixels: true,
+      })) as Element;
+      const imgEl = f.getImageElement(util.unwrapElement(el))!;
+      assert.deepStrictEqual(imgEl.pixelScale, {xScale: 3, yScale: 3});
+      assert.strictEqual(imgEl.rectInPixels, false);
+      assert.deepStrictEqual(imgEl.deviceRect, imgEl.rect);
+    });
+    it('should crop a parent found in points once the screenshot is not normalized', async function () {
+      // 3x screenshot of a 100x200 point screen
+      useScreenshot(
+        await sharp({create: {width: 300, height: 600, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer(),
+      );
+      const getContainerRect = sandbox.stub().resolves({x: 0, y: 100, width: 100, height: 50});
+      compareStub.resolves({rect: {x: 10, y: 5, width: 20, height: 10}, score});
+      const parent = (await f.findByImage(template, d as any, {multiple: false, getContainerRect})) as Element;
+      const parentImgEl = f.getImageElement(util.unwrapElement(parent))!;
+      assert.deepStrictEqual(parentImgEl.rect, {x: 10, y: 105, width: 20, height: 10});
+      assert.deepStrictEqual(parentImgEl.pixelScale, {xScale: 3, yScale: 3});
+      assert.strictEqual(parentImgEl.rectInPixels, false);
+
+      await (d as any).settings.update({fixImageFindScreenshotDims: false});
+      compareStub.reset();
+      compareStub.callsFake(async (...args: any[]) => {
+        const {width, height} = await sharp(args[1]).metadata();
+        // the parent starts at pixel 315, not at 105
+        assert.deepStrictEqual({width, height}, {width: 60, height: 30});
+        return {rect: {x: 1, y: 2, width: 3, height: 4}, score};
+      });
+      const child = (await parentImgEl.find(false, d as any, IMAGE_STRATEGY, template.toString('base64'))) as Element;
+      const childImgEl = f.getImageElement(util.unwrapElement(child))!;
+      assert.deepStrictEqual(childImgEl.rect, {x: 31, y: 317, width: 3, height: 4});
+      assert.strictEqual(childImgEl.rectInPixels, true);
+      const {x, y} = childImgEl.center;
+      assert.ok(Math.abs(x - (31 + 1.5) / 3) < 1e-9 && Math.abs(y - (317 + 2) / 3) < 1e-9);
+    });
+    it('should crop a parent found in pixels once the screenshot is normalized', async function () {
+      useScreenshot(
+        await sharp({create: {width: 100, height: 200, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer(),
+      );
+      compareStub.callsFake(async (...args: any[]) => {
+        const {width, height} = await sharp(args[1]).metadata();
+        assert.deepStrictEqual({width, height}, {width: 20, height: 20});
+        return {rect: {x: 1, y: 2, width: 3, height: 4}, score};
+      });
+      // the parent was found at y=300 on a 3x screenshot, so it is at y=100 in points
+      const el = (await f.findByImage(template, d as any, {
+        multiple: false,
+        containerRect: {x: 30, y: 300, width: 60, height: 60},
+        pixelScale: {xScale: 3, yScale: 3},
+        containerRectInPixels: true,
+      })) as Element;
+      assert.deepStrictEqual(f.getImageElement(util.unwrapElement(el))!.rect, {x: 11, y: 102, width: 3, height: 4});
+    });
     it('should not add element to cache and return it directly when checking staleness', async function () {
       const imgEl = (await f.findByImage(template, d as any, {
         multiple: false,
@@ -530,6 +709,50 @@ describe('finding elements by image', function () {
       assert.deepStrictEqual(crop, containerRect);
       assert.deepStrictEqual({width, height, format}, {width: 4, height: 4, format: 'png'});
       assert.deepStrictEqual(scale, {xScale: 2, yScale: 2});
+    });
+    it('should convert a container in points to screenshot pixels when verification is off', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false});
+      const png = await sharp({create: {width: 12, height: 12, channels: 3, background: '#fff'}})
+        .png()
+        .toBuffer();
+      (d.getScreenshot as any).resolves(png.toString('base64'));
+      const {screenshot, crop} = await f.getScreenshotForImageFind(
+        d as any,
+        {width: 4, height: 4} as any,
+        {x: 1, y: 0, width: 2, height: 2},
+        true,
+      );
+      const {width, height} = await sharp(screenshot).metadata();
+      assert.deepStrictEqual(crop, {x: 3, y: 0, width: 6, height: 6});
+      assert.deepStrictEqual({width, height}, {width: 6, height: 6});
+    });
+    it('should not scale a container in points if the screenshot has extra areas', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false});
+      const png = await sharp({create: {width: 12, height: 16, channels: 3, background: '#fff'}})
+        .png()
+        .toBuffer();
+      (d.getScreenshot as any).resolves(png.toString('base64'));
+      const {crop} = await f.getScreenshotForImageFind(
+        d as any,
+        {width: 12, height: 14} as any,
+        {x: 3, y: 2, width: 6, height: 6},
+        true,
+      );
+      assert.deepStrictEqual(crop, {x: 3, y: 2, width: 6, height: 6});
+    });
+    it('should not convert a container in pixels when verification is off', async function () {
+      await (d as any).settings.update({fixImageFindScreenshotDims: false});
+      const png = await sharp({create: {width: 12, height: 12, channels: 3, background: '#fff'}})
+        .png()
+        .toBuffer();
+      (d.getScreenshot as any).resolves(png.toString('base64'));
+      const {crop} = await f.getScreenshotForImageFind(d as any, {width: 4, height: 4} as any, {
+        x: 3,
+        y: 0,
+        width: 6,
+        height: 6,
+      });
+      assert.deepStrictEqual(crop, {x: 3, y: 0, width: 6, height: 6});
     });
     it('should return no crop when the container is outside the screenshot', async function () {
       const {crop} = await f.getScreenshotForImageFind(d as any, {width: 4, height: 4} as any, {

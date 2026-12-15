@@ -48,6 +48,11 @@ labels:
     matcher:
       files: ['packages/http-server/**']
 
+  - label: '@appium/archward'
+    sync: true
+    matcher:
+      files: ['packages/archward/**']
+
   - label: '@appium/base-driver'
     sync: true
     matcher:

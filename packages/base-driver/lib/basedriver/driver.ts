@@ -204,7 +204,7 @@ export class BaseDriver<
     if (cmd === 'execute') {
       const firstArg = args?.[0];
       if (typeof firstArg === 'string' && firstArg.trim().length > 0) {
-        return resolveExecuteExtensionName.call(this as BaseDriver<Constraints>, firstArg);
+        return resolveExecuteExtensionName.call(this as Driver<Constraints>, firstArg);
       }
     }
 

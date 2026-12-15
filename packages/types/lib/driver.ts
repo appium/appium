@@ -2,7 +2,7 @@ import type {EventEmitter} from 'node:events';
 import type internal from 'node:stream';
 
 import type {Capabilities, DriverCaps, W3CCapabilities} from './capabilities.js';
-import type {BidiModuleMap, BiDiResultData, ExecuteMethodMap, MethodMap} from './command-maps.js';
+import type {BidiEventMap, BidiModuleMap, BiDiResultData, ExecuteMethodMap, MethodMap} from './command-maps.js';
 import type {
   DefaultCreateSessionResult,
   DefaultDeleteSessionResult,
@@ -124,6 +124,8 @@ export interface Core<C extends Constraints, Settings extends StringRecord = Str
   validateLocatorStrategy(strategy: string, webContext?: boolean): void;
   proxyActive(sessionId?: string): boolean;
   get bidiProxyUrl(): string | null;
+  /** The BiDi frame field that carries a channel of the proxied protocol, if it has one */
+  readonly bidiProxyChannelKey?: string | null;
   getProxyAvoidList(sessionId?: string): RouteMatcher[];
   canProxy(sessionId?: string): boolean;
   proxyRouteIsAvoided(sessionId: string, method: string, url: string, body?: any): boolean;
@@ -331,6 +333,7 @@ export interface DriverStatic<T extends Driver> {
    * (see {@linkcode AppiumServer.frontRouter}).
    */
   updateServer?: UpdateServerCallback;
+  /** Drivers can define new methods mapped to command names; see {@linkcode MethodMap} (use `as const satisfies MethodMap<MyDriver>`). */
   newMethodMap?: MethodMap<T>;
   /**
    * Drivers can define new custom bidi commands and map them to driver methods. The format must
@@ -349,6 +352,18 @@ export interface DriverStatic<T extends Driver> {
    * }
    */
   newBidiCommands?: BidiModuleMap;
+  /**
+   * The BiDi events that the driver emits itself. Appium uses their names to handle the subscriptions
+   * to them when the BiDi connection of the session is proxied to an upstream server. Events of the
+   * `appium:` module don't need to be listed. For example:
+   * @example
+   * static newBidiEvents = {
+   *   'appium:mediaStream': {
+   *     started: {params: {required: ['streamId']}},
+   *   },
+   * }
+   */
+  newBidiEvents?: BidiEventMap;
   executeMethodMap?: ExecuteMethodMap<T>;
 }
 

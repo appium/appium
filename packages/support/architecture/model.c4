@@ -1,0 +1,106 @@
+// Architecture of @appium/support.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  appium-support = container '@appium/support' {
+    internal = component 'internal' {
+      description 'Private building blocks (zip engine, walker, write queue, units, plist buffers) that are not part of the public API.'
+      metadata { paths 'lib/internal/**' }
+    }
+    console = component 'console.ts' {
+      description 'Styled CLI console output.'
+      metadata { paths 'lib/console.ts' }
+    }
+    doctor = component 'doctor.ts' {
+      description 'Result helpers and error type for `appium doctor` checks.'
+      metadata { paths 'lib/doctor.ts' }
+    }
+    fs = component 'fs.ts' {
+      description 'Promise-based file system helpers, including glob, recursive removal and directory walking.'
+      metadata { paths 'lib/fs.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point: re-exports every public module.'
+      metadata { paths 'lib/index.ts' }
+    }
+    logger = component 'logger.ts' {
+      description 'The default shared logger instance for the package.'
+      metadata { paths 'lib/logger.ts' }
+    }
+    logging = component 'logging.ts' {
+      description 'Logger factory, log levels and sensitive-value masking.'
+      metadata { paths 'lib/logging.ts' }
+    }
+    net = component 'net.ts' {
+      description 'Network helpers: port checks and discovery, file upload and download, WebSocket close codes.'
+      metadata { paths 'lib/net.ts' }
+    }
+    node = component 'node.ts' {
+      description 'Node.js object helpers: size, identity, deep freeze and module root lookup.'
+      metadata { paths 'lib/node.ts' }
+    }
+    plist = component 'plist.ts' {
+      description 'Reading, updating and creating XML and binary plist files.'
+      metadata { paths 'lib/plist.ts' }
+    }
+    system = component 'system.ts' {
+      description 'Operating system and architecture detection.'
+      metadata { paths 'lib/system.ts' }
+    }
+    tempdir = component 'tempdir.ts' {
+      description 'Temporary file and directory creation with automatic cleanup.'
+      metadata { paths 'lib/tempdir.ts' }
+    }
+    timing = component 'timing.ts' {
+      description 'Duration and timer primitives for measuring elapsed time.'
+      metadata { paths 'lib/timing.ts' }
+    }
+    util = component 'util.ts' {
+      description 'General purpose helpers: type checks, string escaping, JSON parsing, memoization and W3C element wrapping.'
+      metadata { paths 'lib/util.ts' }
+    }
+    zip = component 'zip.ts' {
+      description 'Zip creation, extraction and validation built on the internal zip engine.'
+      metadata { paths 'lib/zip.ts' }
+    }
+  }
+
+  appium-support.console -> appium-support.internal
+  appium-support.fs -> appium-support.internal
+  appium-support.fs -> appium-support.logger
+  appium-support.fs -> appium-support.system
+  appium-support.fs -> appium-support.timing
+  appium-support.index -> appium-support.console
+  appium-support.index -> appium-support.doctor
+  appium-support.index -> appium-support.fs
+  appium-support.index -> appium-support.logging
+  appium-support.index -> appium-support.net
+  appium-support.index -> appium-support.node
+  appium-support.index -> appium-support.plist
+  appium-support.index -> appium-support.system
+  appium-support.index -> appium-support.tempdir
+  appium-support.index -> appium-support.timing
+  appium-support.index -> appium-support.util
+  appium-support.index -> appium-support.zip
+  appium-support.logger -> appium-support.logging
+  appium-support.net -> appium-support.fs
+  appium-support.net -> appium-support.internal
+  appium-support.net -> appium-support.logger
+  appium-support.net -> appium-support.timing
+  appium-support.net -> appium-support.util
+  appium-support.node -> appium-support.internal
+  appium-support.plist -> appium-support.fs
+  appium-support.plist -> appium-support.internal
+  appium-support.plist -> appium-support.logger
+  appium-support.plist -> appium-support.util
+  appium-support.system -> appium-support.internal
+  appium-support.tempdir -> appium-support.fs
+  appium-support.tempdir -> appium-support.logger
+  appium-support.tempdir -> appium-support.util
+  appium-support.util -> appium-support.fs
+  appium-support.util -> appium-support.internal
+  appium-support.zip -> appium-support.fs
+  appium-support.zip -> appium-support.internal
+  appium-support.zip -> appium-support.logger
+  appium-support.zip -> appium-support.timing
+  appium-support.zip -> appium-support.util
+}

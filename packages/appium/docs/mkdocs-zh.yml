@@ -77,6 +77,7 @@ nav:
           - guides/gestures.md
           - guides/context.md
           - guides/event-timing.md
+          - guides/bidi.md
   - 更多资源:
       - resources/index.md
   - 开发:

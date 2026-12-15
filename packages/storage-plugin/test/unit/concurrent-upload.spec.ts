@@ -18,17 +18,21 @@ describe('concurrent storage uploads', function () {
       const als = new AsyncLocalStorage<string>();
       const seen: Record<string, string | undefined> = {};
       let calls = 0;
+      const finishFirst = Promise.withResolvers<void>();
       t.mock.method(storage as any, '_addFromStream', async () => {
         const id = ['first', 'second'][calls++];
         seen[id] = als.getStore();
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        if (id === 'first') {
+          await finishFirst.promise;
+        }
       });
       const sha1 = 'a'.repeat(40);
       const upload = (id: string) => als.run(id, () => storage.add({name: 'app.apk', sha1}, new PassThrough()));
 
       const first = upload('first');
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      await Promise.all([first, upload('second')]);
+      const second = upload('second');
+      finishFirst.resolve();
+      await Promise.all([first, second]);
 
       assert.deepEqual(seen, {first: 'first', second: 'second'});
     } finally {

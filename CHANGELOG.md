@@ -20,6 +20,7 @@ to driver/client documentation
 * [universal-xml-plugin](packages/universal-xml-plugin/CHANGELOG.md)
 
 ## Other Modules
+* [archward](packages/archward/CHANGELOG.md)
 * [base-driver](packages/base-driver/CHANGELOG.md)
 * [base-plugin](packages/base-plugin/CHANGELOG.md)
 * [docutils](packages/docutils/CHANGELOG.md)

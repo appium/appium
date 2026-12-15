@@ -1,0 +1,50 @@
+// Architecture of @appium/base-driver.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  appium-base-driver = container '@appium/base-driver' {
+    basedriver = component 'basedriver' {
+      description 'BaseDriver and its core: session and capability handling, timeouts, settings and the command mixins that every driver inherits.'
+      metadata { paths 'lib/basedriver/**' }
+    }
+    helpers = component 'helpers' {
+      description 'Small shared helpers for names, logging prefixes, status codes and capability lookups; they know nothing about the driver class.'
+      metadata { paths 'lib/helpers/**' }
+    }
+    protocol = component 'protocol' {
+      description 'The WebDriver protocol layer: routes, error types, parameter checks, request routing and proxying to a driver.'
+      metadata { paths 'lib/protocol/**' }
+    }
+    wd-proxy = component 'wd-proxy' {
+      description 'HTTP client that proxies WebDriver commands to another server, used by drivers that wrap one.'
+      metadata { paths 'lib/wd-proxy/**' }
+    }
+    constants = component 'constants.ts' {
+      description 'Protocol names, default paths and timeouts shared by all components.'
+      metadata { paths 'lib/constants.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point of the package: re-exports what other packages are allowed to import.'
+      metadata { paths 'lib/index.ts' }
+    }
+    utils = component 'utils.ts' {
+      description 'Generic data helpers (e.g. merging plain objects) with no package-internal dependencies.'
+      metadata { paths 'lib/utils.ts' }
+    }
+  }
+
+  appium-base-driver.basedriver -> appium-base-driver.constants
+  appium-base-driver.basedriver -> appium-base-driver.helpers
+  appium-base-driver.basedriver -> appium-base-driver.protocol
+  appium-base-driver.basedriver -> appium-base-driver.utils
+  appium-base-driver.index -> appium-base-driver.basedriver
+  appium-base-driver.index -> appium-base-driver.constants
+  appium-base-driver.index -> appium-base-driver.helpers
+  appium-base-driver.index -> appium-base-driver.protocol
+  appium-base-driver.index -> appium-base-driver.wd-proxy
+  appium-base-driver.protocol -> appium-base-driver.constants
+  appium-base-driver.protocol -> appium-base-driver.helpers
+  appium-base-driver.protocol -> appium-base-driver.utils
+  appium-base-driver.wd-proxy -> appium-base-driver.constants
+  appium-base-driver.wd-proxy -> appium-base-driver.protocol
+  appium-base-driver.wd-proxy -> appium-base-driver.utils
+}

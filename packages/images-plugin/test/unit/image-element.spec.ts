@@ -105,6 +105,25 @@ describe('ImageElement', function () {
     });
   });
 
+  describe('geometry in device points', function () {
+    const el = new ImageElement({
+      template: defTemplate,
+      rect: {x: 60, y: 330, width: 60, height: 30},
+      score: 1.0,
+      pixelScale: {xScale: 3, yScale: 3},
+      rectInPixels: true,
+    });
+    it('should expose device points to clients and keep the pixel rect internally', async function () {
+      const d = new BaseDriver<Constraints>({} as any);
+      const rect = {x: 20, y: 110, width: 20, height: 10};
+      assert.deepStrictEqual(await ImageElement.execute(d as any, el, 'getElementRect'), rect);
+      assert.deepStrictEqual(await ImageElement.execute(d as any, el, 'getSize'), {width: 20, height: 10});
+      assert.deepStrictEqual(await ImageElement.execute(d as any, el, 'getLocation'), {x: 20, y: 110});
+      assert.deepStrictEqual(el.center, {x: 30, y: 115});
+      assert.deepStrictEqual(el.rect, {x: 60, y: 330, width: 60, height: 30});
+    });
+  });
+
   describe('.click', function () {
     it('should reject an invalid tap strategy', async function () {
       const d = new BaseDriver<Constraints>({} as any);
@@ -165,6 +184,61 @@ describe('ImageElement', function () {
       assert.notDeepStrictEqual(el.rect, newRect);
       await el.click(d as any);
       assert.deepStrictEqual(el.rect, newRect);
+    });
+    it('should update the pixel scale together with the position', async function () {
+      const d = new BaseDriver<Constraints>({} as any);
+      (d as any).performActions = () => {};
+      const f = new ImageElementFinder();
+      const el = new ImageElement({
+        template: defTemplate,
+        rect: {x: 60, y: 330, width: 60, height: 60},
+        score: 1.0,
+        finder: f,
+        pixelScale: {xScale: 3, yScale: 3},
+        rectInPixels: true,
+      });
+      // the screenshot is normalized now, so the new rect is in device points
+      const moved = new ImageElement({
+        template: defTemplate,
+        rect: {x: 20, y: 110, width: 20, height: 20},
+        score: 1.0,
+        finder: f,
+      });
+      sandbox.stub(f, 'findByImage').returns(moved as any);
+      await d.settings.update({autoUpdateImageElementPosition: true});
+      await el.click(d as any);
+      assert.strictEqual(el.pixelScale, null);
+      assert.deepStrictEqual(el.center, {x: 30, y: 120});
+    });
+    it('should keep the container crop in the units of the rect after an update', async function () {
+      const d = new BaseDriver<Constraints>({} as any);
+      (d as any).performActions = () => {};
+      const f = new ImageElementFinder();
+      const el = new ImageElement({
+        template: defTemplate,
+        rect: {x: 60, y: 330, width: 60, height: 60},
+        score: 1.0,
+        finder: f,
+        containerRect: {x: 30, y: 300, width: 60, height: 60},
+        pixelScale: {xScale: 3, yScale: 3},
+        rectInPixels: true,
+      });
+      // found again after the screenshot got normalized, so the crop is in points now
+      const moved = new ImageElement({
+        template: defTemplate,
+        rect: {x: 20, y: 110, width: 20, height: 20},
+        score: 1.0,
+        finder: f,
+        containerRect: {x: 10, y: 100, width: 20, height: 20},
+        pixelScale: {xScale: 3, yScale: 3},
+      });
+      const findStub = sandbox.stub(f, 'findByImage').returns(moved as any);
+      await d.settings.update({autoUpdateImageElementPosition: true});
+      await el.click(d as any);
+      await el.click(d as any);
+      const second = findStub.secondCall.args[2] as any;
+      assert.deepStrictEqual(second.containerRect, {x: 10, y: 100, width: 20, height: 20});
+      assert.strictEqual(second.containerRectInPixels, false);
     });
     it('should tap the center of an element using w3c actions by default', async function () {
       const d = new BaseDriver<Constraints>({} as any);

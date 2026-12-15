@@ -87,6 +87,16 @@ Supported by: `@AppiumTestDistribution`
 appium plugin install --source=npm appium-device-farm
 ```
 
+### [DevTools](https://github.com/mykola-mokhnach/appium-devtools-plugin)
+
+Expose Chromium DevTools from Android devices
+
+Supported by: `@mykola-mokhnach`
+
+```sh title="Install This Plugin"
+appium plugin install --source=npm appium-devtools-plugin
+```
+
 ### [Gestures](https://github.com/AppiumTestDistribution/appium-gestures-plugin)
 
 Perform basic gestures using W3C Actions
@@ -97,6 +107,16 @@ Supported by: `@AppiumTestDistribution`
 appium plugin install --source=npm appium-gestures-plugin
 ```
 
+### [Grid Node](https://github.com/mykola-mokhnach/appium-grid-node-plugin)
+
+Register the Appium server as a native Selenium Grid 4 node, without a separate relay process
+
+Supported by: `@mykola-mokhnach`
+
+```sh title="Install This Plugin"
+appium plugin install --source=npm @appium/grid-node-plugin
+```
+
 ### [Interceptor](https://github.com/AppiumTestDistribution/appium-interceptor-plugin)
 
 Intercept and mock API requests and responses
@@ -105,6 +125,16 @@ Supported by: `@AppiumTestDistribution`
 
 ```sh title="Install This Plugin"
 appium plugin install --source=npm appium-interceptor
+```
+
+### [Manina](https://github.com/Manina-AI/appium-manina-plugin)
+
+Find elements by a plain-language description, located on a screenshot by a vision model
+
+Supported by: `@Manina-AI`
+
+```sh title="Install This Plugin"
+appium plugin install --source=npm appium-manina-plugin
 ```
 
 ### [OCR](https://github.com/jlipps/appium-ocr-plugin)

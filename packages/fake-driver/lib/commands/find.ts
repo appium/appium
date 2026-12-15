@@ -3,12 +3,13 @@ import {errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 
 import type {FakeDriver} from '../driver.js';
+import type {FakeApp} from '../fake-app.js';
 import {FakeElement, type XmlNodeLike} from '../fake-element.js';
 
 const {W3C_WEB_ELEMENT_IDENTIFIER} = util;
 
 /** Find an existing element id in elMap for the same underlying node (reference equality). */
-export function getExistingElementForNode(this: FakeDriver, node: FakeElement): string | null {
+export function getExistingElementForNode(this: FakeDriver, node: FakeElement<FakeApp>): string | null {
   for (const [id, el] of Object.entries(this.elMap)) {
     if (el.node === node.node) {
       return id;
@@ -18,7 +19,7 @@ export function getExistingElementForNode(this: FakeDriver, node: FakeElement): 
 }
 
 /** Accepts either a FakeElement (reuse existing id) or a raw XmlNodeLike from xpath. */
-export function wrapNewEl(this: FakeDriver, obj: FakeElement | XmlNodeLike): Element {
+export function wrapNewEl(this: FakeDriver, obj: FakeElement<FakeApp> | XmlNodeLike): Element {
   const node: XmlNodeLike = obj instanceof FakeElement ? obj.node : obj;
 
   if (obj instanceof FakeElement) {

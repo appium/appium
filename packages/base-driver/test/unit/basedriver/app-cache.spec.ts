@@ -25,17 +25,19 @@ describe('configureApp', function () {
     const storage = new AsyncLocalStorage<string>();
     const seen: Record<string, string | undefined> = {};
     // onPostProcess runs inside the app cache lock
-    const probe = (id: string, delayMs: number) => async () => {
+    const finishFirst = Promise.withResolvers<void>();
+    const probe = (id: string, gate?: Promise<void>) => async () => {
       seen[id] = storage.getStore();
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      await gate;
       return undefined;
     };
-    const configure = (id: string, delayMs: number) =>
-      storage.run(id, () => configureApp(appPath, {supportedExtensions: ['.apk'], onPostProcess: probe(id, delayMs)}));
+    const configure = (id: string, gate?: Promise<void>) =>
+      storage.run(id, () => configureApp(appPath, {supportedExtensions: ['.apk'], onPostProcess: probe(id, gate)}));
 
-    const first = configure('first', 50);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    await Promise.all([first, configure('second', 0)]);
+    const first = configure('first', finishFirst.promise);
+    const second = configure('second');
+    finishFirst.resolve();
+    await Promise.all([first, second]);
 
     assert.deepEqual(seen, {first: 'first', second: 'second'});
   });

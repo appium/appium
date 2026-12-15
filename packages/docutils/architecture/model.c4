@@ -1,0 +1,95 @@
+// Architecture of @appium/docutils.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  appium-docutils = container '@appium/docutils' {
+    builder = component 'builder' {
+      description 'Builds the MkDocs site and deploys it.'
+      metadata { paths 'lib/builder/**' }
+    }
+    cli = component 'cli' {
+      description 'The `appium-docs` command line: argument parsing and the build, init and validate commands.'
+      metadata { paths 'lib/cli/**' }
+    }
+    utils = component 'utils' {
+      description 'Generic helpers for CLI output, objects, package.json, paths, processes and timing; they depend on nothing else in the package.'
+      metadata { paths 'lib/utils/**' }
+    }
+    constants = component 'constants.ts' {
+      description 'Names, paths, defaults and log levels shared across the package.'
+      metadata { paths 'lib/constants.ts' }
+    }
+    error = component 'error.ts' {
+      description 'The `DocutilsError` type.'
+      metadata { paths 'lib/error.ts' }
+    }
+    fs = component 'fs.ts' {
+      description 'Reading and writing YAML, JSON, package.json and mkdocs.yml files.'
+      metadata { paths 'lib/fs.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point of the package.'
+      metadata { paths 'lib/index.ts' }
+    }
+    init = component 'init.ts' {
+      description 'Initializes MkDocs and the Python environment for a documentation project.'
+      metadata { paths 'lib/init.ts' }
+    }
+    logger = component 'logger.ts' {
+      description 'The package logger and log level handling.'
+      metadata { paths 'lib/logger.ts' }
+    }
+    model = component 'model.ts' {
+      description 'Types for mkdocs.yml and pip packages.'
+      metadata { paths 'lib/model.ts' }
+    }
+    scaffold = component 'scaffold.ts' {
+      description 'Scaffold tasks that create and update the files of a documentation project.'
+      metadata { paths 'lib/scaffold.ts' }
+    }
+    validate = component 'validate.ts' {
+      description 'Checks that Python, MkDocs and mkdocs.yml are set up before building.'
+      metadata { paths 'lib/validate.ts' }
+    }
+  }
+
+  appium-docutils.builder -> appium-docutils.constants
+  appium-docutils.builder -> appium-docutils.error
+  appium-docutils.builder -> appium-docutils.fs
+  appium-docutils.builder -> appium-docutils.logger
+  appium-docutils.builder -> appium-docutils.utils
+  appium-docutils.cli -> appium-docutils.builder
+  appium-docutils.cli -> appium-docutils.constants
+  appium-docutils.cli -> appium-docutils.error
+  appium-docutils.cli -> appium-docutils.init
+  appium-docutils.cli -> appium-docutils.logger
+  appium-docutils.cli -> appium-docutils.utils
+  appium-docutils.cli -> appium-docutils.validate
+  appium-docutils.constants -> appium-docutils.utils
+  appium-docutils.fs -> appium-docutils.constants
+  appium-docutils.fs -> appium-docutils.error
+  appium-docutils.fs -> appium-docutils.logger
+  appium-docutils.fs -> appium-docutils.model
+  appium-docutils.fs -> appium-docutils.utils
+  appium-docutils.index -> appium-docutils.builder
+  appium-docutils.index -> appium-docutils.constants
+  appium-docutils.index -> appium-docutils.logger
+  appium-docutils.index -> appium-docutils.scaffold
+  appium-docutils.index -> appium-docutils.validate
+  appium-docutils.init -> appium-docutils.constants
+  appium-docutils.init -> appium-docutils.error
+  appium-docutils.init -> appium-docutils.fs
+  appium-docutils.init -> appium-docutils.logger
+  appium-docutils.init -> appium-docutils.model
+  appium-docutils.init -> appium-docutils.scaffold
+  appium-docutils.logger -> appium-docutils.constants
+  appium-docutils.scaffold -> appium-docutils.constants
+  appium-docutils.scaffold -> appium-docutils.error
+  appium-docutils.scaffold -> appium-docutils.fs
+  appium-docutils.scaffold -> appium-docutils.logger
+  appium-docutils.scaffold -> appium-docutils.utils
+  appium-docutils.validate -> appium-docutils.constants
+  appium-docutils.validate -> appium-docutils.error
+  appium-docutils.validate -> appium-docutils.fs
+  appium-docutils.validate -> appium-docutils.logger
+  appium-docutils.validate -> appium-docutils.model
+}

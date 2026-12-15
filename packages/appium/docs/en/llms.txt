@@ -88,6 +88,7 @@ documentation is the authoritative source for its capabilities and commands.
 - [Managing Contexts](https://appium.io/docs/en/latest/guides/context/): switching between native and webview modes with the Get Contexts, Get Current Context and Set Context commands.
 - [Caching of Application Bundles](https://appium.io/docs/en/latest/guides/caching/): how the base driver caches application builds, and how to use it for faster suite execution.
 - [Retrieving Event Timings](https://appium.io/docs/en/latest/guides/event-timing/): startup and command timing information, retrieved from the `POST /session/:sessionId/appium/events` endpoint.
+- [BiDi Subscriptions on Forwarded Connections](https://appium.io/docs/en/latest/guides/bidi/): how `session.subscribe` and `session.unsubscribe` split between Appium and a downstream server such as Chromedriver.
 
 ## Server configuration and the command line
 

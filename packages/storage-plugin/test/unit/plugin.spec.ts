@@ -87,17 +87,21 @@ describe('StoragePlugin routes', function () {
     const als = new AsyncLocalStorage<string>();
     const seen: string[] = [];
     const getHandlers = server.getWebSocketHandlers.bind(server);
+    const finishFirst = Promise.withResolvers<void>();
     server.getWebSocketHandlers = async (path: string) => {
       seen.push(als.getStore() as string);
-      await new Promise((resolve) => setTimeout(resolve, 30));
+      if (seen.length === 1) {
+        await finishFirst.promise;
+      }
       return await getHandlers(path);
     };
     const callRoute = await routeCaller('/appium/storage/add', '', server);
     const opts = {name: 'test.apk', sha1: 'a'.repeat(40)};
     try {
       const first = als.run('first', () => callRoute(opts));
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      await Promise.all([first, als.run('second', () => callRoute(opts))]);
+      const second = als.run('second', () => callRoute(opts));
+      finishFirst.resolve();
+      await Promise.all([first, second]);
       assert.deepEqual(seen, ['first', 'second']);
     } finally {
       await closeSockets(server);

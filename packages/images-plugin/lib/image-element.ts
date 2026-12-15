@@ -9,11 +9,44 @@ import {
   IMAGE_STRATEGY,
   IMAGE_TAP_STRATEGIES,
 } from './constants.js';
-import type {ImageElementFinder} from './finder.js';
 import {log} from './logger.js';
-import type {Dimension, ImageElementOpts, ImageSettings, Position} from './types.js';
+import type {Dimension, FindByImageOptions, ImageSettings, Position, ScreenshotScale} from './types.js';
 
 const TAP_DURATION_MS = 125;
+
+/** The part of the finder that an image element needs to re-check itself and to look up nested elements */
+export interface ImageFinder {
+  findByImage(
+    template: Buffer,
+    driver: ExternalDriver,
+    opts?: FindByImageOptions,
+  ): Promise<Element | Element[] | ImageElement>;
+}
+
+/**
+ * Options for creating an ImageElement
+ */
+export interface ImageElementOpts {
+  /** the image which was used to find this ImageElement */
+  template: Buffer;
+  /** bounds of matched image element */
+  rect: Rect;
+  /** The similarity score as a float number in range [0.0, 1.0]. 1.0 is the highest
+   * score (means both images are totally equal). */
+  score: number;
+  /** the image which has matched marks. Defaults to null. */
+  match?: Buffer | null;
+  /** the finder we can use to re-check stale elements */
+  finder?: ImageFinder | null;
+  /** The bounding rectangle to limit the search in (screenshot coordinates) */
+  containerRect?: Rect | null;
+  /** Resolves the bounds of a native container in device points */
+  getContainerRect?: (() => Promise<Rect>) | null;
+  /** Screenshot pixels per device point, if known */
+  pixelScale?: ScreenshotScale | null;
+  /** Whether `rect` is in screenshot pixels (otherwise in normalized device points) */
+  rectInPixels?: boolean;
+}
 
 /**
  * Representation of an "image element", which is simply a set of coordinates
@@ -25,10 +58,23 @@ export class ImageElement {
   readonly id: string;
   readonly match: Buffer | null;
   readonly score: number;
-  readonly finder: ImageElementFinder | null;
-  readonly containerRect: Rect | null;
+  readonly finder: ImageFinder | null;
+  containerRect: Rect | null;
+  readonly getContainerRect: (() => Promise<Rect>) | null;
+  pixelScale: ScreenshotScale | null;
+  rectInPixels: boolean;
 
-  constructor({template, rect, score, match = null, finder = null, containerRect = null}: ImageElementOpts) {
+  constructor({
+    template,
+    rect,
+    score,
+    match = null,
+    finder = null,
+    containerRect = null,
+    getContainerRect = null,
+    pixelScale = null,
+    rectInPixels = false,
+  }: ImageElementOpts) {
     this.template = template;
     this.rect = rect;
     this.id = `${IMAGE_ELEMENT_PREFIX}${util.uuidV4()}`;
@@ -36,30 +82,47 @@ export class ImageElement {
     this.score = score;
     this.finder = finder;
     this.containerRect = containerRect;
+    this.getContainerRect = getContainerRect;
+    this.pixelScale = pixelScale;
+    this.rectInPixels = rectInPixels;
   }
 
   /**
-   * @returns dimension of element
+   * @returns bounds of the element in device points, as exposed to clients.
+   * `rect` stays in screenshot pixels, since nested lookups crop the screenshot with it.
+   */
+  get deviceRect(): Rect {
+    const {xScale, yScale} = (this.rectInPixels && this.pixelScale) || {xScale: 1, yScale: 1};
+    return {
+      x: this.rect.x / xScale,
+      y: this.rect.y / yScale,
+      width: this.rect.width / xScale,
+      height: this.rect.height / yScale,
+    };
+  }
+
+  /**
+   * @returns dimension of element in device points
    */
   get size(): Dimension {
-    return {width: this.rect.width, height: this.rect.height};
+    const {width, height} = this.deviceRect;
+    return {width, height};
   }
 
   /**
-   * @returns coordinates of top-left corner of element
+   * @returns coordinates of top-left corner of element in device points
    */
   get location(): Position {
-    return {x: this.rect.x, y: this.rect.y};
+    const {x, y} = this.deviceRect;
+    return {x, y};
   }
 
   /**
-   * @returns coordinates of center of element
+   * @returns coordinates of center of element in device points, as expected by actions
    */
   get center(): Position {
-    return {
-      x: this.rect.x + this.rect.width / 2,
-      y: this.rect.y + this.rect.height / 2,
-    };
+    const {x, y, width, height} = this.deviceRect;
+    return {x: x + width / 2, y: y + height / 2};
   }
 
   /**
@@ -102,7 +165,7 @@ export class ImageElement {
       case 'getLocationInView':
         return imgEl.location;
       case 'getElementRect':
-        return imgEl.rect;
+        return imgEl.deviceRect;
       case 'getElementScreenshot':
         return imgEl.originalImage;
       case 'getAttribute':
@@ -181,6 +244,9 @@ export class ImageElement {
           // managed inside Appium after finidng image by template which managed by a user
           ignoreDefaultImageTemplateScale: true,
           containerRect: this.containerRect,
+          getContainerRect: this.getContainerRect,
+          pixelScale: this.pixelScale,
+          containerRectInPixels: this.rectInPixels,
         })) as ImageElement;
       } catch {
         throw new errors.StaleElementReferenceError();
@@ -196,6 +262,10 @@ export class ImageElement {
         if (updatePos) {
           log.warn('Click will proceed at new coordinates');
           this.rect = {...newImgEl.rect};
+          this.pixelScale = newImgEl.pixelScale;
+          this.rectInPixels = newImgEl.rectInPixels;
+          // the crop is kept in the same units as the rect
+          this.containerRect = newImgEl.containerRect;
         } else {
           log.warn(
             'Click will take place at original coordinates. If you ' +
@@ -272,6 +342,8 @@ export class ImageElement {
     return await this.finder.findByImage(Buffer.from(selector, 'base64'), driver, {
       multiple,
       containerRect: this.rect,
+      pixelScale: this.pixelScale,
+      containerRectInPixels: this.rectInPixels,
     });
   }
 }

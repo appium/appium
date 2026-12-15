@@ -7,7 +7,6 @@ import {errors, runWithCommandTimeout} from '@appium/base-driver';
 import {fetchInterfaces, isBroadcastIp, V4_BROADCAST_IP} from '@appium/http-server';
 import {net, util} from '@appium/support';
 import type {
-  BiDiEvent,
   BiDiResultData,
   ErrorBiDiCommandResponse,
   ExternalDriver,
@@ -17,33 +16,42 @@ import type {
 } from '@appium/types';
 import {WebSocket} from 'ws';
 
-import type {AppiumDriver} from '../appium.js';
-import {BIDI_BASE_PATH, BIDI_EVENT_NAME} from '../constants.js';
-import {capitalize} from '../utils/index.js';
-import {
-  BiDiConnectionGuard,
-  BiDiDeliveryGate,
-  resolveFlowOptions,
-  serializeBiDiEvent,
-  trackBiDiEvent,
-} from './flow-control.js';
+import {BIDI_BASE_PATH} from '../constants.js';
+import {MAX_LOGGED_DATA_LENGTH, type SendData} from './common.js';
+import {eventCountsOf, startEventDelivery} from './event-delivery.js';
+import {BiDiConnectionGuard, resolveFlowOptions} from './flow-control.js';
+import {ForwardedSubscriptions} from './forwarded-subscriptions.js';
+import {BidiUpstreamChannel, channelKeyOf} from './upstream.js';
 
 type ExtensionPlugin = Plugin & ExtensionCore;
-type AnyDriver = ExternalDriver | AppiumDriver;
-type SendData = (data: string | Buffer, options?: {binary?: boolean}) => Promise<void>;
-type LogSocketError = (err: Error) => void;
-type PendingProxyCommands = Map<number, Set<() => void>>;
-interface EventRegistration {
-  emitter: ExtensionCore['eventEmitter'];
-  eventListener: (event: BiDiEvent) => Promise<void>;
-  gate: BiDiDeliveryGate;
+/** What the BiDi handlers need from the umbrella driver (`AppiumDriver`), which provides it. */
+export interface BidiHost extends ExtensionCore {
+  readonly args: Parameters<typeof resolveFlowOptions>[0];
+  readonly sessions: Record<string, ExternalDriver>;
+  readonly bidiSockets: Record<string, WebSocket[]>;
+  readonly bidiProxyClients: Record<string, WebSocket>;
+  pluginsForSession(sessionId?: string | null): Plugin[];
+  onBidiMessage: typeof onBidiMessage;
 }
+type AnyDriver = ExternalDriver | BidiHost;
+type LogSocketError = (err: Error) => void;
 interface InitBiDiSocketResult {
-  bidiHandlerDriver: AnyDriver;
-  bidiHandlerPlugins: ExtensionPlugin[];
+  driver: AnyDriver;
+  plugins: ExtensionPlugin[];
   proxyClient: WebSocket | null;
   send: SendData;
   sendToProxy: SendData | null;
+  logSocketErr: LogSocketError;
+}
+/** What the handlers of a client connection work with */
+interface BidiConnection {
+  ws: WebSocket;
+  // the connection to the upstream server, if the connection is forwarded
+  proxyClient: WebSocket | null;
+  upstream: BidiUpstreamChannel | null;
+  send: SendData;
+  driver: AnyDriver;
+  plugins: ExtensionPlugin[];
   logSocketErr: LogSocketError;
 }
 
@@ -53,9 +61,9 @@ const RESERVED_CLOSE_CODES: readonly number[] = [
   WebSocketCloseCode.NO_STATUS_RECEIVED,
   WebSocketCloseCode.ABNORMAL_CLOSURE,
 ];
-const BIDI_EVENTS_MAP: WeakMap<AnyDriver, Record<string, number>> = new WeakMap();
 const BIDI_CONNECTION_CLEANUPS: WeakMap<WebSocket, () => void> = new WeakMap();
-const MAX_LOGGED_DATA_LENGTH = 300;
+// the session removes all its subscriptions itself, so these connections need no cleanup of their own
+const SESSION_CLOSED_SOCKETS: WeakSet<WebSocket> = new WeakSet();
 
 /**
  * Clients cannot use broadcast addresses, like 0.0.0.0 or ::
@@ -80,33 +88,50 @@ export function determineBiDiHost(address: string): string {
  * @param ws The websocket connection object
  * @param req The connection pathname, which might include the session id
  */
-export function onBidiConnection(this: AppiumDriver, ws: WebSocket, req: IncomingMessage): void {
+export function onBidiConnection(this: BidiHost, ws: WebSocket, req: IncomingMessage): void {
   try {
-    const initBiDiSocketFunc: OmitThisParameter<typeof initBidiSocket> = initBidiSocket.bind(this);
     const {
-      bidiHandlerDriver,
-      bidiHandlerPlugins,
+      driver,
+      plugins,
       proxyClient,
       send: unguardedSend,
       sendToProxy,
       logSocketErr,
-    } = initBiDiSocketFunc(ws, req);
+    } = initBidiSocket(this, ws, req);
 
-    const guard = new BiDiConnectionGuard(ws, resolveFlowOptions(this.args), bidiHandlerDriver.log);
+    const guard = new BiDiConnectionGuard(ws, resolveFlowOptions(this.args), driver.log);
     // every write to the client (responses, events, proxied messages) is subject to the buffer limits
     const send = guardSend(unguardedSend, guard);
 
-    const initBidiSocketHandlersFunc: OmitThisParameter<typeof initBidiSocketHandlers> =
-      initBidiSocketHandlers.bind(this);
-    initBidiSocketHandlersFunc(ws, proxyClient, send, sendToProxy, bidiHandlerDriver, bidiHandlerPlugins, logSocketErr);
+    const upstream =
+      proxyClient && sendToProxy
+        ? new BidiUpstreamChannel(proxyClient, sendToProxy, send, driver as ExternalDriver, channelKeyOf(driver))
+        : null;
+    const subscriptions = initBidiSocketHandlers(this, {
+      ws,
+      proxyClient,
+      upstream,
+      send,
+      driver,
+      plugins,
+      logSocketErr,
+    });
     if (proxyClient) {
-      const initBidiProxyHandlersFunc: OmitThisParameter<typeof initBidiProxyHandlers> =
-        initBidiProxyHandlers.bind(bidiHandlerDriver);
-      initBidiProxyHandlersFunc(proxyClient, ws, send);
+      initBidiProxyHandlers(proxyClient, ws, driver.log);
     }
-    const initBidiEventListenersFunc: OmitThisParameter<typeof initBidiEventListeners> =
-      initBidiEventListeners.bind(this);
-    initBidiEventListenersFunc(ws, bidiHandlerDriver, bidiHandlerPlugins, send, guard);
+    const dispose = startEventDelivery({
+      ws,
+      driver,
+      plugins,
+      send,
+      guard,
+      subscriptions,
+      onDispose: () => {
+        BIDI_CONNECTION_CLEANUPS.delete(ws);
+        void subscriptions?.dispose(SESSION_CLOSED_SOCKETS.has(ws));
+      },
+    });
+    BIDI_CONNECTION_CLEANUPS.set(ws, dispose);
   } catch (err) {
     this.log.error(err);
     try {
@@ -124,7 +149,7 @@ export function onBidiConnection(this: AppiumDriver, ws: WebSocket, req: Incomin
  * @returns The success or the error response, never throws
  */
 export async function onBidiMessage(
-  this: AppiumDriver,
+  this: BidiHost,
   data: Buffer,
   driver: AnyDriver,
   plugins: ExtensionPlugin[],
@@ -185,7 +210,7 @@ export async function onBidiMessage(
  * Log a bidi server error
  * @param err The error reported by the WebSocket server
  */
-export function onBidiServerError(this: AppiumDriver, err: Error): void {
+export function onBidiServerError(this: BidiHost, err: Error): void {
   this.log.warn(`Error from bidi websocket server: ${err}`);
 }
 
@@ -194,13 +219,14 @@ export function onBidiServerError(this: AppiumDriver, err: Error): void {
  *
  * @param sessionId The id of the session that has ended
  */
-export function cleanupBidiSockets(this: AppiumDriver, sessionId: string): void {
+export function cleanupBidiSockets(this: BidiHost, sessionId: string): void {
   if (!this.bidiSockets[sessionId]) {
     return;
   }
   try {
     this.log.debug(`Closing bidi socket(s) associated with session ${sessionId}`);
     for (const ws of this.bidiSockets[sessionId]) {
+      SESSION_CLOSED_SOCKETS.add(ws);
       BIDI_CONNECTION_CLEANUPS.get(ws)?.();
       ws.close(WebSocketCloseCode.GOING_AWAY);
     }
@@ -240,38 +266,27 @@ function wrapCommandWithPlugins(
 
 /**
  * Initialize a new bidi connection
+ * @param host The umbrella driver
  * @param ws The websocket connection object
  * @param req The connection pathname, which might include the session id
  */
-function initBidiSocket(this: AppiumDriver, ws: WebSocket, req: IncomingMessage): InitBiDiSocketResult {
+function initBidiSocket(host: BidiHost, ws: WebSocket, req: IncomingMessage): InitBiDiSocketResult {
   const pathname = req.url;
   if (!pathname) {
     throw new Error('Invalid connection request: pathname missing from request');
   }
-  const bidiSessionRe = new RegExp(`${BIDI_BASE_PATH}/([^/]+)$`);
-  const bidiNoSessionRe = new RegExp(`${BIDI_BASE_PATH}/?$`);
-  const sessionMatch = bidiSessionRe.exec(pathname);
-  const noSessionMatch = bidiNoSessionRe.exec(pathname);
-
-  if (!sessionMatch && !noSessionMatch) {
-    throw new Error(
-      `Got websocket connection for path ${pathname} but didn't know what to do with it. ` +
-        `Ignoring and will close the connection`,
-    );
-  }
+  const sessionId = parseSessionId(pathname);
 
   // Let's figure out which driver is going to handle this socket connection. It's either going
   // to be a driver matching a session id appended to the bidi base path, or this umbrella driver
   // (if no session id is included in the bidi connection request)
-
-  let bidiHandlerDriver: AnyDriver;
+  let driver: AnyDriver;
   let proxyClient: WebSocket | null = null;
-  const bidiHandlerPlugins: ExtensionPlugin[] = [];
-  if (sessionMatch) {
+  const plugins: ExtensionPlugin[] = [];
+  if (sessionId) {
     // If we found a session id, see if it matches an active session
-    const sessionId = sessionMatch[1];
-    bidiHandlerDriver = this.sessions[sessionId];
-    if (!bidiHandlerDriver) {
+    driver = host.sessions[sessionId];
+    if (!driver) {
       // The session ID sent in doesn't match an active session; just ignore this socket
       // connection in that case
       throw new Error(
@@ -279,96 +294,103 @@ function initBidiSocket(this: AppiumDriver, ws: WebSocket, req: IncomingMessage)
           `or does not exist. Closing the socket connection.`,
       );
     }
-    const driverName = bidiHandlerDriver.constructor.name;
-    this.log.info(`Bidi websocket connection made for session ${sessionId}`);
+    host.log.info(`Bidi websocket connection made for session ${sessionId}`);
     // store this socket connection for later removal on session deletion. theoretically there
     // can be multiple sockets per session
-    if (!this.bidiSockets[sessionId]) {
-      this.bidiSockets[sessionId] = [];
-    }
-    this.bidiSockets[sessionId].push(ws);
-
-    const bidiProxyUrl = bidiHandlerDriver.bidiProxyUrl;
-    if (bidiProxyUrl) {
-      try {
-        new URL(bidiProxyUrl);
-      } catch (e) {
-        throw new Error(
-          `Got request for ${driverName} to proxy bidi connections to upstream socket with ` +
-            `url ${bidiProxyUrl}, but this was not a valid url`,
-          {cause: e},
-        );
-      }
-      this.log.info(
-        `Bidi connection for ${driverName} will be proxied to ${bidiProxyUrl}. ` +
-          `Plugins will not handle bidi commands`,
-      );
-      proxyClient = new WebSocket(bidiProxyUrl);
-      this.bidiProxyClients[sessionId] = proxyClient;
-    } else {
-      bidiHandlerPlugins.push(...(this.pluginsForSession(sessionId) as ExtensionPlugin[]));
-    }
+    (host.bidiSockets[sessionId] ??= []).push(ws);
+    proxyClient = connectToProxy(host, driver, sessionId);
+    plugins.push(...(host.pluginsForSession(sessionId) as ExtensionPlugin[]));
   } else {
-    this.log.info('Bidi websocket connection made to main server');
+    host.log.info('Bidi websocket connection made to main server');
     // no need to store the socket connection if it's to the main server since it will just
     // stay open as long as the server itself is and will close when the server closes.
-    bidiHandlerDriver = this; // eslint-disable-line @typescript-eslint/no-this-alias
-    bidiHandlerPlugins.push(...(this.pluginsForSession() as ExtensionPlugin[]));
+    driver = host;
+    plugins.push(...(host.pluginsForSession() as ExtensionPlugin[]));
   }
 
-  const driverLog = bidiHandlerDriver.log;
   const logSocketErr: LogSocketError = (err: Error) => {
-    driverLog.warn(err.message);
+    driver.log.warn(err.message);
   };
+  return {
+    driver,
+    plugins,
+    proxyClient,
+    send: createSender(ws, logSocketErr),
+    // a conditional send method for proxying messages from the client to an upstream
+    // bidi socket server (e.g. on a browser)
+    sendToProxy: proxyClient ? createSender(proxyClient, logSocketErr) : null,
+    logSocketErr,
+  };
+}
 
-  // This is a function which wraps the 'send' method on a web socket for two reasons:
-  // 1. Make it async-await friendly
-  // 2. Do some logging if there's a send error
-  const sendFactory = (socket: WebSocket) => {
-    const socketSend = promisify(socket.send.bind(socket)) as SendData;
-    return async (data: string | Buffer, options?: {binary?: boolean}) => {
-      try {
-        // no yielding for an open socket: the buffer checks of the caller must see this write
-        if (socket.readyState !== WebSocket.OPEN) {
-          await assertIsOpen(socket);
-        }
-        await socketSend(data, options);
-      } catch (err) {
-        logSocketErr(err instanceof Error ? err : new Error(String(err)));
+/** @returns The id of the session that the connection is made to, or null for the main server */
+function parseSessionId(pathname: string): string | null {
+  const sessionMatch = new RegExp(`${BIDI_BASE_PATH}/([^/]+)$`).exec(pathname);
+  if (sessionMatch) {
+    return sessionMatch[1];
+  }
+  if (new RegExp(`${BIDI_BASE_PATH}/?$`).test(pathname)) {
+    return null;
+  }
+  throw new Error(
+    `Got websocket connection for path ${pathname} but didn't know what to do with it. ` +
+      `Ignoring and will close the connection`,
+  );
+}
+
+/** @returns The connection to the upstream server if the driver wants its BiDi connections proxied */
+function connectToProxy(host: BidiHost, driver: ExternalDriver, sessionId: string): WebSocket | null {
+  const bidiProxyUrl = driver.bidiProxyUrl;
+  if (!bidiProxyUrl) {
+    return null;
+  }
+  const driverName = driver.constructor.name;
+  try {
+    new URL(bidiProxyUrl);
+  } catch (e) {
+    throw new Error(
+      `Got request for ${driverName} to proxy bidi connections to upstream socket with ` +
+        `url ${bidiProxyUrl}, but this was not a valid url`,
+      {cause: e},
+    );
+  }
+  host.log.info(
+    `Bidi connection for ${driverName} will be proxied to ${bidiProxyUrl}. ` +
+      `Plugins will only handle the events and the subscriptions of Appium itself`,
+  );
+  const proxyClient = new WebSocket(bidiProxyUrl);
+  host.bidiProxyClients[sessionId] = proxyClient;
+  return proxyClient;
+}
+
+/**
+ * Wrap the `send` method of a web socket for two reasons:
+ * 1. Make it async-await friendly
+ * 2. Do some logging if there's a send error
+ */
+function createSender(socket: WebSocket, logSocketErr: LogSocketError): SendData {
+  const socketSend = promisify(socket.send.bind(socket)) as SendData;
+  return async (data, options) => {
+    try {
+      // no yielding for an open socket: the buffer checks of the caller must see this write
+      if (socket.readyState !== WebSocket.OPEN) {
+        await assertIsOpen(socket);
       }
-    };
+      await socketSend(data, options);
+    } catch (err) {
+      logSocketErr(err instanceof Error ? err : new Error(String(err)));
+    }
   };
-
-  // Construct our send method for sending messages to the client
-  const send: SendData = sendFactory(ws);
-
-  // Construct a conditional send method for proxying messages from the client to an upstream
-  // bidi socket server (e.g. on a browser)
-  const sendToProxy: SendData | null = proxyClient ? sendFactory(proxyClient) : null;
-
-  return {bidiHandlerDriver, bidiHandlerPlugins, proxyClient, send, sendToProxy, logSocketErr};
 }
 
 /**
  * Set up handlers on upstream bidi socket we are proxying to/from
  *
- * @param proxyClient - the websocket connection to/from the
- * upstream socket (the one we're proxying to/from)
+ * @param proxyClient - the websocket connection to/from the upstream socket
  * @param ws - the websocket connection to/from the client
- * @param send - a method used to send data to the
- * client
+ * @param driverLog - the logger of the driver
  */
-function initBidiProxyHandlers(this: AnyDriver, proxyClient: WebSocket, ws: WebSocket, send: SendData): void {
-  // Set up handlers for events that might come from the upstream bidi socket connection if
-  // we're in proxy mode
-  const driverLog = this.log;
-
-  // Here we're receiving a message from the upstream socket server. We want to pass it on to
-  // the client
-  proxyClient.on('message', async (data, isBinary) => {
-    await send(data as Buffer, {binary: isBinary});
-  });
-
+function initBidiProxyHandlers(proxyClient: WebSocket, ws: WebSocket, driverLog: AnyDriver['log']): void {
   // If the upstream socket server closes the connection, should close the connection to the
   // client as well
   proxyClient.on('close', (code, reason) => {
@@ -394,276 +416,74 @@ function initBidiProxyHandlers(this: AnyDriver, proxyClient: WebSocket, ws: WebS
 /**
  * Set up handlers on the bidi socket connection to the client
  *
- * @param ws - the websocket connection to/from the client
- * @param proxyClient - the websocket connection to/from the
- * upstream socket (the one we're proxying to/from, if we're proxying)
- * @param send - a method used to send data to the
- * client
- * @param sendToProxy - a method used to send data to the
- * upstream socket
- * @param bidiHandlerDriver - the driver
- * handling the bidi commands
- * @param bidiHandlerPlugins - plugins that might also handle bidi commands
- * @param logSocketErr - a special prefixed logger
+ * @param host - the umbrella driver
+ * @param connection - the connection to set up
+ * @returns The subscriptions of the connection, if it is forwarded
  */
-function initBidiSocketHandlers(
-  this: AppiumDriver,
-  ws: WebSocket,
-  proxyClient: WebSocket | null,
-  send: SendData,
-  sendToProxy: SendData | null,
-  bidiHandlerDriver: AnyDriver,
-  bidiHandlerPlugins: ExtensionPlugin[],
-  logSocketErr: LogSocketError,
-): void {
-  const driverLog = bidiHandlerDriver.log;
-  const pendingProxyCommands = trackBidiProxyCommands(proxyClient);
+function initBidiSocketHandlers(host: BidiHost, connection: BidiConnection): ForwardedSubscriptions | null {
+  const {ws, upstream, send, driver, plugins, logSocketErr} = connection;
+  const subscriptions = upstream
+    ? new ForwardedSubscriptions(
+        upstream,
+        (command) => host.onBidiMessage(Buffer.from(JSON.stringify(command)), driver, plugins),
+        send,
+        () => [driver as ExtensionCore, ...plugins],
+        driver.log,
+      )
+    : null;
   // Can't do much with random errors on the connection other than log them
   ws.on('error', logSocketErr);
-
   ws.on('open', () => {
-    driverLog.info('BiDi websocket connection is now open');
+    driver.log.info('BiDi websocket connection is now open');
   });
-
-  // Now set up handlers for the various events that might happen on the websocket connection
-  // coming from the client
-  // First is incoming messages from the client
   ws.on('message', async (data: Buffer) => {
     try {
-      if (proxyClient && sendToProxy) {
-        // if we're meant to proxy to an upstream bidi socket, just do that
-        // TODO trying to determine how this proxying behaviour would interface with plugins is too
-        // complex for now, so just ignore plugins in this case
-        await sendBidiProxyCommand(data, bidiHandlerDriver, proxyClient, sendToProxy, pendingProxyCommands);
-      } else {
-        const res = await this.onBidiMessage(data, bidiHandlerDriver, bidiHandlerPlugins);
-        await send(JSON.stringify(res));
-      }
+      await handleClientMessage(host, connection, subscriptions, data);
     } catch (err) {
       logSocketErr(err instanceof Error ? err : new Error(String(err)));
     }
   });
-
-  // Next consider if the client closes the socket connection on us
-  ws.on('close', (code, reason) => {
-    finishBidiProxyCommands(pendingProxyCommands);
-    // Not sure if we need to do anything here if the client closes the websocket connection.
-    // Probably if a session was started via the socket, and the socket closes, we should end the
-    // associated session to free up resources. But otherwise, for sockets attached to existing
-    // sessions, doing nothing is probably right.
-    driverLog.debug(`BiDi socket connection closed (code ${code}, reason: '${reason?.toString()}')`);
-
-    // If we're proxying, might as well close the upstream connection and clean it up
-    if (proxyClient) {
-      driverLog.debug('Also closing BiDi proxy socket connection');
-      proxyClient.close(toSendableCloseCode(code), reason);
-    }
-
-    const eventLogCounts = BIDI_EVENTS_MAP.get(bidiHandlerDriver);
-    if (!util.isEmpty(eventLogCounts)) {
-      driverLog.debug(`BiDi events statistics: ${JSON.stringify(eventLogCounts, null, 2)}`);
-    }
-  });
+  ws.on('close', (code, reason) => handleClientClose(connection, code, reason));
+  return subscriptions;
 }
 
-/** Track proxied commands until an upstream response or socket termination. */
-function trackBidiProxyCommands(proxyClient: WebSocket | null): PendingProxyCommands {
-  const pendingCommands: PendingProxyCommands = new Map();
-  if (!proxyClient) {
-    return pendingCommands;
-  }
-
-  // Sending a frame is not command completion. Events do not complete commands either.
-  proxyClient.on('message', (data) => {
-    try {
-      let payload: Buffer;
-      if (Array.isArray(data)) {
-        payload = Buffer.concat(data);
-      } else if (Buffer.isBuffer(data)) {
-        payload = data;
-      } else {
-        payload = Buffer.from(data);
-      }
-      const response = JSON.parse(payload.toString());
-      if (typeof response.id === 'number' && ['success', 'error'].includes(response.type)) {
-        finishBidiProxyCommands(pendingCommands, response.id);
-      }
-    } catch {
-      // Preserve opaque upstream messages; this observer only manages command activity.
-    }
-  });
-  proxyClient.once('close', () => finishBidiProxyCommands(pendingCommands));
-  proxyClient.on('error', () => finishBidiProxyCommands(pendingCommands));
-  return pendingCommands;
-}
-
-/** Forward a command while keeping the idle timer suspended until its response arrives. */
-async function sendBidiProxyCommand(
+async function handleClientMessage(
+  host: BidiHost,
+  {upstream, send, driver, plugins}: BidiConnection,
+  subscriptions: ForwardedSubscriptions | null,
   data: Buffer,
-  driver: AnyDriver,
-  proxyClient: WebSocket,
-  sendToProxy: SendData,
-  pendingCommands: PendingProxyCommands,
 ): Promise<void> {
-  await runWithCommandTimeout(driver as ExternalDriver, async () => {
-    let id: number | undefined;
-    try {
-      const command = JSON.parse(data.toString());
-      if (typeof command.id === 'number') {
-        id = command.id;
-      }
-    } catch {
-      // The upstream server is responsible for rejecting malformed commands.
-    }
-    let response: Promise<void> | undefined;
-    if (id !== undefined) {
-      response = new Promise<void>((resolve) => {
-        const pending = pendingCommands.get(id) ?? new Set();
-        pending.add(resolve);
-        pendingCommands.set(id, pending);
-      });
-    }
-    await sendToProxy(data.toString('utf8'));
-    if (proxyClient.readyState !== WebSocket.OPEN) {
-      finishBidiProxyCommands(pendingCommands);
-    }
-    await response;
-  });
-}
-
-/** Release one activity guard per response, or every guard on a terminated connection. */
-function finishBidiProxyCommands(pendingCommands: PendingProxyCommands, id?: number): void {
-  if (id !== undefined) {
-    const pending = pendingCommands.get(id);
-    const finish = pending?.values().next().value;
-    if (pending && finish) {
-      // BiDi IDs are not necessarily unique. One response completes only one command.
-      pending.delete(finish);
-      if (pending.size === 0) {
-        pendingCommands.delete(id);
-      }
-      finish();
-    }
+  if (!upstream || !subscriptions) {
+    await send(JSON.stringify(await host.onBidiMessage(data, driver, plugins)));
     return;
   }
-  for (const key of pendingCommands.keys()) {
-    for (const finish of pendingCommands.get(key) ?? []) {
-      finish();
-    }
-    pendingCommands.delete(key);
+  // Only the subscriptions to the events of Appium itself are handled here, the rest goes upstream as is
+  const handle = subscriptions.plan(data);
+  if (handle) {
+    await runWithCommandTimeout(driver as ExternalDriver, handle);
+  } else {
+    await upstream.forward(data, subscriptions.observe(data));
   }
 }
 
-/**
- * Set up bidi event listeners
- *
- * @param ws - the websocket connection to/from the client
- * @param bidiHandlerDriver - the driver
- * handling the bidi commands
- * @param send - a method used to send data to the
- * client
- * @param guard - enforces the send buffer limits of the connection
- */
-function initBidiEventListeners(
-  this: AppiumDriver,
-  ws: WebSocket,
-  bidiHandlerDriver: AnyDriver,
-  bidiHandlerPlugins: ExtensionPlugin[],
-  send: SendData,
-  guard: BiDiConnectionGuard,
-): void {
-  // If the driver emits a bidi event that should maybe get sent to the client, check to make
-  // sure the client is subscribed and then pass it on
-  const eventLogCounts: Record<string, number> = BIDI_EVENTS_MAP.get(bidiHandlerDriver) ?? {};
-  BIDI_EVENTS_MAP.set(bidiHandlerDriver, eventLogCounts);
-  const registrations: EventRegistration[] = [];
-  const disposeConnection = () => {
-    for (const {emitter, eventListener, gate} of registrations.splice(0)) {
-      emitter.removeListener(BIDI_EVENT_NAME, eventListener);
-      gate.release();
-    }
-    guard.dispose();
-    BIDI_CONNECTION_CLEANUPS.delete(ws);
-  };
-  const eventListenerFactory = (extType: 'driver' | 'plugin', ext: ExtensionCore) => {
-    const gate = new BiDiDeliveryGate(guard, ext.eventEmitter, ext.log);
-    const eventListener = async (event: BiDiEvent) => {
-      const emitRecord = trackBiDiEvent(event, gate);
-      let {context, method, params = {}} = event;
-      // if the driver didn't specify a context, use the empty context
-      if (!context) {
-        context = '';
-      }
-      if (!method || !params) {
-        ext.log?.warn(
-          // some old plugins might not have the `log` property
-          `${capitalize(extType)} emitted a bidi event that was malformed. Require method and params keys ` +
-            `(with optional context). But instead received: ${util.truncateString(
-              JSON.stringify({
-                context,
-                method,
-                params,
-              }),
-              {length: MAX_LOGGED_DATA_LENGTH},
-            )}`,
-        );
-        return;
-      }
-      if (ws.readyState !== WebSocket.OPEN) {
-        // if the websocket is not still 'open', then we can ignore sending these events
-        if (ws.readyState > WebSocket.OPEN) {
-          // if the websocket is closed or closing, we can remove the listeners as well to avoid leaks
-          disposeConnection();
-        }
-        return;
-      }
+function handleClientClose({proxyClient, upstream, driver}: BidiConnection, code: number, reason: Buffer): void {
+  upstream?.releaseClientCommands();
+  // Not sure if we need to do anything here if the client closes the websocket connection.
+  // Probably if a session was started via the socket, and the socket closes, we should end the
+  // associated session to free up resources. But otherwise, for sockets attached to existing
+  // sessions, doing nothing is probably right.
+  driver.log.debug(`BiDi socket connection closed (code ${code}, reason: '${reason?.toString()}')`);
 
-      const moduleName = method.split('.')[0];
-      const isSubscribed = [method, moduleName].some((event) => {
-        const contexts = bidiHandlerDriver.bidiEventSubs[event];
-        return Array.isArray(contexts) && (contexts.includes('') || contexts.includes(context));
-      });
-      if (!isSubscribed) {
-        // other contexts of the method may still be subscribed
-        if (!hasSubscription(bidiHandlerDriver, method, moduleName)) {
-          gate.forget(method);
-        }
-      } else {
-        if (!guard.checkBuffer() || !gate.admit(method, event.delivery)) {
-          return;
-        }
-        if (method in eventLogCounts) {
-          ++eventLogCounts[method];
-        } else {
-          // must be set before logging: the log line may synchronously come back here as another event
-          // of the same method (e.g. drivers forward server logs as log.entryAdded with get_server_logs)
-          eventLogCounts[method] = 1;
-          ext.log?.debug(
-            // some old plugins might not have the `log` property
-            `<-- BIDI EVENT ${method} (context: '${context}', ` +
-              `params: ${util.truncateString(JSON.stringify(params), {length: MAX_LOGGED_DATA_LENGTH})}). ` +
-              `All further similar events won't be logged.`,
-          );
-        }
-        // now we can send the event onto the socket
-        // serialized once for all connections; sent as a text frame
-        const ev = {type: 'event', context, method, params};
-        await send(serializeBiDiEvent(emitRecord, ev), {binary: false});
-      }
-    };
-    registrations.push({emitter: ext.eventEmitter, eventListener, gate});
-    return eventListener;
-  };
-  bidiHandlerDriver.eventEmitter.on(
-    BIDI_EVENT_NAME,
-    eventListenerFactory('driver', bidiHandlerDriver as ExtensionCore),
-  );
-  for (const plugin of bidiHandlerPlugins) {
-    // some old plugins might not have the eventEmitter property
-    plugin.eventEmitter?.on(BIDI_EVENT_NAME, eventListenerFactory('plugin', plugin));
+  // If we're proxying, might as well close the upstream connection and clean it up
+  if (proxyClient) {
+    driver.log.debug('Also closing BiDi proxy socket connection');
+    proxyClient.close(toSendableCloseCode(code), reason);
   }
-  ws.once('close', disposeConnection);
-  BIDI_CONNECTION_CLEANUPS.set(ws, disposeConnection);
+
+  const eventCounts = eventCountsOf(driver);
+  if (!util.isEmpty(eventCounts)) {
+    driver.log.debug(`BiDi events statistics: ${JSON.stringify(eventCounts, null, 2)}`);
+  }
 }
 
 /**
@@ -681,10 +501,6 @@ function guardSend(send: SendData, guard: BiDiConnectionGuard): SendData {
   };
 }
 
-function hasSubscription(driver: AnyDriver, method: string, moduleName: string): boolean {
-  return [method, moduleName].some((event) => (driver.bidiEventSubs[event]?.length ?? 0) > 0);
-}
-
 async function assertIsOpen(ws: WebSocket, timeoutMs: number = 5000): Promise<WebSocket> {
   if (ws.readyState === ws.OPEN) {
     return ws;
@@ -695,10 +511,11 @@ async function assertIsOpen(ws: WebSocket, timeoutMs: number = 5000): Promise<We
 
   let errorListener;
   let openListener;
+  let timer: NodeJS.Timeout | undefined;
   // The socket is in CONNECTING state. Wait up to `timeoutMs` until it is open
   try {
     await new Promise((resolve, reject) => {
-      setTimeout(
+      timer = setTimeout(
         () => reject(new Error(`The BiDi web socket at ${ws.url} did not ` + `open after ${timeoutMs}ms timeout`)),
         timeoutMs,
       );
@@ -708,6 +525,7 @@ async function assertIsOpen(ws: WebSocket, timeoutMs: number = 5000): Promise<We
       openListener = resolve;
     });
   } finally {
+    clearTimeout(timer);
     if (errorListener) {
       ws.off('error', errorListener);
     }

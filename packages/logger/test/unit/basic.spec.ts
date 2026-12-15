@@ -198,18 +198,17 @@ describe('basic', function () {
     });
 
     it('emits error on bad loglevel', async function () {
-      await new Promise<void>((resolve, reject) => {
+      await new Promise<void>((resolve) => {
         log.once('error', (err: Error) => {
           assert.strictEqual(/Undefined log level: "asdf"/.test(String(err)), true);
           resolve();
         });
         log.log('asdf', '', 'bad loglevel');
-        setTimeout(() => reject(new Error('timeout')), 1000);
       });
     });
 
     it('resolves stack traces to a plain string', async function () {
-      await new Promise<void>((resolve, reject) => {
+      await new Promise<void>((resolve) => {
         log.once('log', (m: {message: string}) => {
           assert.strictEqual(/Error: with a stack trace/.test(m.message), true);
           assert.strictEqual(/at Test/.test(m.message), true);
@@ -217,7 +216,6 @@ describe('basic', function () {
         });
         const err = new Error('with a stack trace');
         log.log('verbose', 'oops', err);
-        setTimeout(() => reject(new Error('timeout')), 1000);
       });
     });
 

@@ -4,6 +4,14 @@ export interface NodesAndAttributes {
 }
 
 /**
+ * Unknown node and attribute names collected while a source tree is transformed
+ */
+export interface UnknownNames {
+  nodes: Set<string>;
+  attrs: Set<string>;
+}
+
+/**
  * Metadata used for XML transformations
  */
 export interface TransformMetadata {

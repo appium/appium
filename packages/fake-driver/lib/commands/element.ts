@@ -2,10 +2,11 @@ import type {Position, Rect, Size} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
 import type {FakeDriver} from '../driver.js';
+import type {FakeApp} from '../fake-app.js';
 import type {FakeElement} from '../fake-element.js';
 
 /** Resolve element ids to FakeElements; throws StaleElementReferenceError if any id is missing. */
-export function getElements(this: FakeDriver, elementIds: string[]): FakeElement[] {
+export function getElements(this: FakeDriver, elementIds: string[]): FakeElement<FakeApp>[] {
   for (const elId of elementIds) {
     if (!(elId in this.elMap)) {
       throw new errors.StaleElementReferenceError();
@@ -15,7 +16,7 @@ export function getElements(this: FakeDriver, elementIds: string[]): FakeElement
 }
 
 /** getElement. */
-export function getElement(this: FakeDriver, elementId: string): FakeElement {
+export function getElement(this: FakeDriver, elementId: string): FakeElement<FakeApp> {
   return this.getElements([elementId])[0];
 }
 

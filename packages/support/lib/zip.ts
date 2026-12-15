@@ -350,20 +350,24 @@ export async function toArchive(
 ): Promise<void> {
   const {level = 9} = opts;
   const dstPath = typeof dst === 'string' ? dst : (dst as {path?: unknown}).path;
-  const exclude = typeof dstPath === 'string' ? dstPath : undefined;
+  const exclude = Buffer.isBuffer(dstPath) ? dstPath.toString() : typeof dstPath === 'string' ? dstPath : undefined;
   let archive: stream.Readable;
-  if ('stream' in src) {
-    archive = createZipStreamFromReadable(src.stream, src.name, {level});
-  } else {
-    const {pattern = '**/*', cwd = exclude && path.dirname(exclude), ignore = []} = src;
-    if (!cwd) {
-      // Takes ownership of the destination, like on any other failure
-      if (typeof dst !== 'string') {
-        dst.destroy();
+  try {
+    if ('stream' in src) {
+      archive = createZipStreamFromReadable(src.stream, src.name, {level});
+    } else {
+      const {pattern = '**/*', cwd = exclude && path.dirname(exclude), ignore = []} = src;
+      if (!cwd) {
+        throw new Error('The source folder must be set if the destination is not a file path');
       }
-      throw new Error('The source folder must be set if the destination is not a file path');
+      archive = createZipStream(cwd, {level, pattern, ignore, exclude});
     }
-    archive = createZipStream(cwd, {level, pattern, ignore, exclude});
+  } catch (err) {
+    // Takes ownership of the destination, like on any other failure
+    if (typeof dst !== 'string') {
+      dst.destroy();
+    }
+    throw err;
   }
   // The destination is opened last, so invalid arguments do not leave an empty file behind
   await pipeline(archive, typeof dst === 'string' ? fs.createWriteStream(dst) : dst);

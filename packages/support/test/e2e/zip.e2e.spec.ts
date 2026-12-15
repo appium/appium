@@ -1191,11 +1191,24 @@ describe('#zip', function () {
       assert.deepEqual(await fs.readdir(path.resolve(tmpRoot, 'self-out')), ['a.txt']);
     });
 
+    it('should exclude a destination stream created from a Buffer path', async function () {
+      const folder = path.resolve(tmpRoot, 'buf-src');
+      await fs.mkdir(folder, {recursive: true});
+      await fs.writeFile(path.resolve(folder, 'a.txt'), 'a');
+      const dstPath = path.resolve(folder, 'buf.zip');
+      await zip.toArchive(fsSync.createWriteStream(Buffer.from(dstPath)), {cwd: folder});
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'buf-out'));
+      assert.deepEqual(await fs.readdir(path.resolve(tmpRoot, 'buf-out')), ['a.txt']);
+    });
+
     it('should not create the destination or leak the input if the entry name is invalid', async function () {
       const dstPath = path.resolve(tmpRoot, 'invalid-name.zip');
       const input = new Readable({read() {}});
       await assert.rejects(zip.toArchive(dstPath, {stream: input, name: '../x'}), /invalid relative path/);
       assert.ok(input.destroyed);
+      const dst = new Writable({write: (_c, _e, n) => n()});
+      await assert.rejects(zip.toArchive(dst, {stream: new Readable({read() {}}), name: '/abs'}), /absolute path/);
+      assert.ok(dst.destroyed);
       assert.ok(!(await fs.exists(dstPath)));
     });
 

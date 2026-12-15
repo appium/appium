@@ -62,7 +62,12 @@ export function createZipStreamFromReadable(input: Readable, name: string, opts:
   }
   zip.on('error', (err) => output.destroy(err));
   // Also reports a premature close, e.g. the input being destroyed without an error
-  finished(input, {writable: false}, (err) => err && output.destroy(err));
+  const stopWatching = finished(input, {writable: false}, (err) => {
+    stopWatching();
+    if (err) {
+      output.destroy(err);
+    }
+  });
   output.once('close', () => input.destroy());
   zip.end();
   return output;

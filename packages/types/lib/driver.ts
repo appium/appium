@@ -307,6 +307,13 @@ export interface ExternalDriver<
     IMJSONWPCommands<Ctx>,
     IOtherProtocolCommands {
   /**
+   * Receives a copy of the selected initial settings before createSession so a driver
+   * can configure its backend before startup. Appium still calls updateSettings after
+   * session creation. Implementations should tolerate the same value being applied twice.
+   */
+  onInitialSettings?(settings: Readonly<StringRecord>): void | Promise<void>;
+
+  /**
    * Proxy a command to a connected WebDriver server
    *
    * @typeParam TReq - the type of the incoming body

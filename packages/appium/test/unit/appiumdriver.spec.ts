@@ -243,6 +243,31 @@ describe('AppiumDriver', function () {
         });
       }
 
+      it('exposes selected settings before startup without changing the later update', async function () {
+        fakeDriver.setProtocolW3C();
+        fakeDriver.sessionId = SESSION_ID;
+        const events: string[] = [];
+        const initial = sandbox.stub().callsFake(async (settings) => {
+          await Promise.resolve();
+          events.push('initial');
+          assert.deepEqual(settings, {filter: 'sheet', nested: {value: 1}});
+          settings.nested.value = 2;
+        });
+        Object.assign(fakeDriver, {onInitialSettings: initial});
+        sandbox.stub(fakeDriver, 'createSession').callsFake(async () => {
+          events.push('create');
+          return [SESSION_ID, {...BASE_CAPS}] as any;
+        });
+        const update = sandbox.stub(fakeDriver, 'updateSettings').resolves();
+        const {error} = await appium.createSession({
+          alwaysMatch: {...W3C_CAPS.alwaysMatch, 'appium:settings[filter]': 'sheet'},
+          firstMatch: [{'appium:settings': {nested: {value: 1}}}, {'appium:settings': {unused: true}}],
+        } as any);
+        assert.equal(error, undefined);
+        assert.deepEqual(events, ['initial', 'create']);
+        assert.ok(update.calledOnceWithExactly({filter: 'sheet', nested: {value: 1}}));
+      });
+
       it('should start the idle timeout after applying initial settings', async function () {
         const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
         fakeDriver.setProtocolW3C();

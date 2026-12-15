@@ -361,6 +361,11 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       driverInstance.serverPort = this.args.port;
       driverInstance.serverPath = this.args.basePath;
 
+      // Some backends start acting on the app during createSession, before updateSettings can run.
+      if (typeof driverInstance.onInitialSettings === 'function' && !util.isEmpty(w3cSettings)) {
+        await driverInstance.onInitialSettings(structuredClone(w3cSettings));
+      }
+
       [innerSessionId, dCaps] = (await driverInstance.createSession(processedW3CCapabilities as never)) as [
         string,
         DriverCapsWithBidiUrl,

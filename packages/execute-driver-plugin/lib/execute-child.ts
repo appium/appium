@@ -32,7 +32,8 @@ function connectedSocket(message: unknown): unknown {
 
 /**
  * Closes every connection made by undici, which webdriverio sends its requests through, unless the
- * peer presents the certificate with the given fingerprint. undici publishes the connection after
+ * peer presents the certificate with the given fingerprint. A resumed session is accepted only when
+ * that session was stored from a socket that presented it. undici publishes the connection after
  * the TLS handshake and before it writes any request to the socket.
  * @param fingerprint256 - SHA-256 fingerprint of the expected certificate
  * @returns a function that removes the check
@@ -40,6 +41,13 @@ function connectedSocket(message: unknown): unknown {
  */
 export function pinServerCertificate(fingerprint256: string): CertificatePin {
   let pinned = false;
+  // Sessions stored from a socket that presented the right certificate. A resumed handshake omits it.
+  const trustedSessions = new Set<string>();
+  const remember = (session: Buffer | undefined) => {
+    if (session?.length) {
+      trustedSessions.add(session.toString('base64'));
+    }
+  };
   const onConnected = (message: unknown) => {
     const socket = connectedSocket(message);
     // A throw here becomes an uncaught exception in the child. A missing socket is not a match.
@@ -47,12 +55,21 @@ export function pinServerCertificate(fingerprint256: string): CertificatePin {
       return;
     }
     const actual = socket.getPeerCertificate().fingerprint256;
-    // A resumed session does not send the certificate again. Only a presented certificate can be rejected.
     if (!actual) {
+      const resumed = socket.getSession();
+      const resumedId = resumed?.length ? resumed.toString('base64') : undefined;
+      // Accept a missing certificate only when this session was stored from a match.
+      if (resumedId && trustedSessions.has(resumedId)) {
+        return;
+      }
+      socket.destroy(new Error(CERT_MISMATCH));
       return;
     }
     if (actual === fingerprint256) {
       pinned = true;
+      remember(socket.getSession());
+      // TLS 1.3 tickets can arrive after the handshake.
+      socket.on('session', remember);
       return;
     }
     socket.destroy(new Error(CERT_MISMATCH));
@@ -74,67 +91,64 @@ async function runScript(eventParams: DriverScriptMessageEvent): Promise<RunScri
   if (typeof timeoutMs !== 'number' || Number.isNaN(timeoutMs)) {
     throw new TypeError('Timeout parameter must be a number');
   }
-  // strictSSL is off for this child. If the connection event never arrives, nothing else checks the cert.
+  // strictSSL is off for this child. The check stays until this process exits, so a request
+  // still open while the result is sent stays checked.
   const pin = certFingerprint ? pinServerCertificate(certFingerprint) : undefined;
-  try {
-    /**
-     * set up fake logger
-     */
-    const logs: {error: any[]; warn: any[]; log: any[]} = {
-      error: [],
-      warn: [],
-      log: [],
-    };
-    const consoleFns: {
-      error: (...args: any[]) => void;
-      warn: (...args: any[]) => void;
-      log: (...args: any[]) => void;
-    } = {
-      error: wrapHostBindingForVmContext((...logMsgs) => logs.error.push(...logMsgs)),
-      warn: wrapHostBindingForVmContext((...logMsgs) => logs.warn.push(...logMsgs)),
-      log: wrapHostBindingForVmContext((...logMsgs) => logs.log.push(...logMsgs)),
-    };
+  /**
+   * set up fake logger
+   */
+  const logs: {error: any[]; warn: any[]; log: any[]} = {
+    error: [],
+    warn: [],
+    log: [],
+  };
+  const consoleFns: {
+    error: (...args: any[]) => void;
+    warn: (...args: any[]) => void;
+    log: (...args: any[]) => void;
+  } = {
+    error: wrapHostBindingForVmContext((...logMsgs) => logs.error.push(...logMsgs)),
+    warn: wrapHostBindingForVmContext((...logMsgs) => logs.warn.push(...logMsgs)),
+    log: wrapHostBindingForVmContext((...logMsgs) => logs.log.push(...logMsgs)),
+  };
 
-    const {attach} = await import('webdriverio');
+  const {attach} = await import('webdriverio');
 
-    const driver = await attach(driverOpts);
-    // attach() does not connect when the session already exists. The first request has to be checked
-    // before the script runs, or a missing connection event would leave strictSSL off.
-    if (pin) {
-      await driver.status();
-      if (!pin.sawPinnedConnection()) {
-        throw new Error('The execute-driver child did not check the server certificate');
-      }
+  const driver = await attach(driverOpts);
+  // attach() does not connect when the session already exists. The first request has to be checked
+  // before the script runs, or a missing connection event would leave strictSSL off.
+  if (pin) {
+    await driver.status();
+    if (!pin.sawPinnedConnection()) {
+      throw new Error('The execute-driver child did not check the server certificate');
     }
-    const sandboxDriver = wrapHostBindingForVmContext(driver);
-    const sandboxConsole = wrapHostBindingForVmContext(consoleFns);
-    const sandboxSetTimeout = wrapHostBindingForVmContext(setTimeout);
-    const sandboxClearTimeout = wrapHostBindingForVmContext(clearTimeout);
-
-    const fullScript = `(async () => {${script}})();`;
-
-    log.info('Running driver script in Node vm');
-
-    // run the driver script, giving user access to the driver object, a fake console logger,
-    // and standard setTimeout/clearTimeout functions. Each host value is proxied so
-    // main-realm prototype metadata cannot be used to obtain the host `Function` (VM escape).
-    let result = await vm.runInNewContext(
-      fullScript,
-      {
-        driver: sandboxDriver,
-        console: sandboxConsole,
-        setTimeout: sandboxSetTimeout,
-        clearTimeout: sandboxClearTimeout,
-      },
-      {timeout: timeoutMs, breakOnSigint: true},
-    );
-
-    result = coerceScriptResult(result);
-    log.info('Successfully ensured driver script result is appropriate type for return');
-    return {result, logs};
-  } finally {
-    pin?.();
   }
+  const sandboxDriver = wrapHostBindingForVmContext(driver);
+  const sandboxConsole = wrapHostBindingForVmContext(consoleFns);
+  const sandboxSetTimeout = wrapHostBindingForVmContext(setTimeout);
+  const sandboxClearTimeout = wrapHostBindingForVmContext(clearTimeout);
+
+  const fullScript = `(async () => {${script}})();`;
+
+  log.info('Running driver script in Node vm');
+
+  // run the driver script, giving user access to the driver object, a fake console logger,
+  // and standard setTimeout/clearTimeout functions. Each host value is proxied so
+  // main-realm prototype metadata cannot be used to obtain the host `Function` (VM escape).
+  let result = await vm.runInNewContext(
+    fullScript,
+    {
+      driver: sandboxDriver,
+      console: sandboxConsole,
+      setTimeout: sandboxSetTimeout,
+      clearTimeout: sandboxClearTimeout,
+    },
+    {timeout: timeoutMs, breakOnSigint: true},
+  );
+
+  result = coerceScriptResult(result);
+  log.info('Successfully ensured driver script result is appropriate type for return');
+  return {result, logs};
 }
 
 /**

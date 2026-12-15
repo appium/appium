@@ -187,7 +187,16 @@ describe('ExecuteDriverPlugin', function () {
   });
 
   describe('over TLS with a self-signed certificate', function () {
-    const PROXY_ENV_NAMES = ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'NODE_USE_ENV_PROXY', 'NODE_OPTIONS'] as const;
+    const PROXY_ENV_NAMES = [
+      'HTTP_PROXY',
+      'HTTPS_PROXY',
+      'NO_PROXY',
+      'http_proxy',
+      'https_proxy',
+      'no_proxy',
+      'NODE_USE_ENV_PROXY',
+      'NODE_OPTIONS',
+    ] as const;
     let certDir: string;
     let port: number;
     let proxy: net.Server;
@@ -226,7 +235,11 @@ describe('ExecuteDriverPlugin', function () {
       });
       await new Promise<void>((resolve) => proxy.listen(0, TEST_HOST, resolve));
       const proxyUrl = `http://${TEST_HOST}:${(proxy.address() as AddressInfo).port}`;
-      // webdriver and Node read these when a process starts, so only the script child picks them up
+      // webdriver and Node read these when a process starts, so only the script child picks them up.
+      // A lowercase name on the runner would bypass the proxy this test is watching.
+      delete process.env.http_proxy;
+      delete process.env.https_proxy;
+      delete process.env.no_proxy;
       process.env.HTTP_PROXY = proxyUrl;
       process.env.HTTPS_PROXY = proxyUrl;
       delete process.env.NO_PROXY;
@@ -369,6 +382,76 @@ describe('ExecuteDriverPlugin', function () {
         assert.equal(requests, 0);
       } finally {
         unpin();
+        impostor.close();
+      }
+    });
+
+    it('should not resume a TLS 1.2 session from another certificate after the real server was checked', async function () {
+      const otherKeyPath = path.join(certDir, 'resume.key');
+      const otherCertPath = path.join(certDir, 'resume.cert');
+      await exec('openssl', [
+        'req',
+        '-nodes',
+        '-new',
+        '-x509',
+        '-keyout',
+        otherKeyPath,
+        '-out',
+        otherCertPath,
+        '-subj',
+        '/CN=appium-e2e',
+      ]);
+      let requests = 0;
+      // TLS 1.2 sends the session ticket before the handshake ends, so undici caches it
+      // even though the pin then closes that connection.
+      const impostor = https.createServer(
+        {cert: await fs.readFile(otherCertPath), key: await fs.readFile(otherKeyPath), maxVersion: 'TLSv1.2'},
+        (_req, res) => {
+          requests++;
+          res.end(JSON.stringify({value: {}}));
+        },
+      );
+      // The first connection reaches Appium, every later one reaches the impostor on the same port
+      let firstConnection: net.Socket | undefined;
+      let upstream: net.Socket | undefined;
+      const front = net.createServer((socket) => {
+        if (firstConnection) {
+          impostor.emit('connection', socket);
+          return;
+        }
+        firstConnection = socket;
+        upstream = net.connect(port, TEST_HOST);
+        socket.pipe(upstream).pipe(socket);
+      });
+      await new Promise<void>((resolve) => front.listen(0, TEST_HOST, resolve));
+      const appiumCert = new X509Certificate(await fs.readFile(serverArgs.sslCertificatePath as string));
+      const pin = pinServerCertificate(appiumCert.fingerprint256);
+      try {
+        const checked = await attach({
+          sessionId: driver.sessionId,
+          options: {
+            protocol: 'https',
+            hostname: TEST_HOST,
+            port: (front.address() as AddressInfo).port,
+            strictSSL: false,
+            connectionRetryCount: 0,
+          },
+          capabilities: {},
+        });
+        assert.equal(pin.sawPinnedConnection(), true);
+        // the next request has to open a new connection
+        const closed = new Promise((resolve) => firstConnection!.once('close', resolve));
+        upstream!.destroy();
+        firstConnection!.destroy();
+        await closed;
+        // The first attempt meets the impostor certificate, the second one offers its cached session
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await assert.rejects(checked.status());
+        }
+        assert.equal(requests, 0);
+      } finally {
+        pin();
+        front.close();
         impostor.close();
       }
     });

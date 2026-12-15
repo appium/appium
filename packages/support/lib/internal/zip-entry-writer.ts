@@ -266,17 +266,12 @@ export class ZipEntryWriter {
    */
   listAncestorFileKeys(fileName: string, isDir: boolean): string[] {
     const segments = path.relative(this.opts.dir, this.resolveWithinRoot(fileName)).split(path.sep).filter(Boolean);
-    const count = isDir ? segments.length : segments.length - 1;
-    const keys: string[] = [];
-    for (let i = 1; i <= count; i++) {
-      keys.push(
-        path
-          .join(this.opts.dir, ...segments.slice(0, i))
-          .normalize('NFD')
-          .toLowerCase(),
-      );
-    }
-    return keys;
+    return segments.slice(0, isDir ? segments.length : -1).map((_, i) =>
+      path
+        .join(this.opts.dir, ...segments.slice(0, i + 1))
+        .normalize('NFD')
+        .toLowerCase(),
+    );
   }
 
   /**

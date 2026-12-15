@@ -16,7 +16,7 @@ import {ArgParser, getParser} from '../cli/parser.js';
 import {runSetupCommand} from '../cli/setup-command.js';
 import {SERVER_SUBCOMMAND} from '../constants.js';
 import {type ExtensionConfigs, loadExtensions} from '../extension/index.js';
-import {log as logger} from '../logger.js';
+import {type DeferredLogMessage, log as logger} from '../logger.js';
 import {init as logsinkInit} from '../logsink.js';
 import type {ErrorObject} from '../schema/ajv.js';
 import {
@@ -26,7 +26,6 @@ import {
   isServerCommandArgs,
   isSetupCommandArgs,
 } from '../schema/cli-args-guards.js';
-import type {DeferredLogMessage} from '../schema/cli-args.js';
 import {getDefaultsForSchema} from '../schema/schema.js';
 import {defaultsDeep, resolveAppiumHome} from '../utils/index.js';
 import {readConfigFile} from './config-file.js';
@@ -170,10 +169,9 @@ export class AppiumInitializer {
     // Deferred from loadExtensions() so these render through the now-active (Winston-backed) logger.
     this.printValidationSummaries(driverConfig, pluginConfig);
     await this.applyLogFilters(serverArgs);
-    // after the filters load, so the value can be redacted
-    for (const message of warnings) {
-      logger.warn(message.text);
-    }
+    // after the filters load, so the shared logger can redact the line. The filter config is not
+    // passed in: a bad rule still throws from applyLogFilters.
+    await emitDeferredLogWarnings(warnings);
 
     if (!serverArgs.noPermsCheck) {
       await requireDir(appiumHome, true, appiumHomeSourceName);

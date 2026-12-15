@@ -5,7 +5,8 @@ import type {ExtensionType} from '@appium/types';
 import type {ArgumentOptions} from 'argparse';
 
 import {PLUGIN_TYPE} from '../../../lib/constants.js';
-import {type DeferredLogMessage, toParserArgs} from '../../../lib/schema/cli-args.js';
+import type {DeferredLogMessage} from '../../../lib/logger.js';
+import {toParserArgs} from '../../../lib/schema/cli-args.js';
 import {finalizeSchema, registerSchema, resetSchema} from '../../../lib/schema/index.js';
 
 type ParserArgSpec = ArgumentOptions & {
@@ -14,9 +15,9 @@ type ParserArgSpec = ArgumentOptions & {
 
 type ParserArgsMap = Record<string, ParserArgSpec>;
 
-function numberWarning(value: string, flag: string, parsed: number): DeferredLogMessage {
+function numberWarning(value: string, flag: string): DeferredLogMessage {
   const fallback = `The value of ${flag} was coerced`;
-  return {text: `The value '${value}' of ${flag} was coerced to ${parsed}`, fallback};
+  return {text: `The value '${value}' of ${flag} was coerced`, fallback};
 }
 
 function withheldWarning(flag: string): DeferredLogMessage {
@@ -121,7 +122,7 @@ describe('cli-args', function () {
 
           it('should report the value when it is coerced', function () {
             assert.strictEqual(result['--plugin-blob-foo'].type!('7abc'), 7);
-            assert.deepStrictEqual(coerced, [numberWarning('7abc', '--plugin-blob-foo', 7)]);
+            assert.deepStrictEqual(coerced, [numberWarning('7abc', '--plugin-blob-foo')]);
           });
 
           it('should contain a SCREAMING_SNAKE_CASE `metavar` prop', function () {
@@ -149,14 +150,23 @@ describe('cli-args', function () {
             assert.strictEqual(result['--plugin-blob-foo'].type!('4723abc'), 4723);
             assert.strictEqual(result['--plugin-blob-foo'].type!('0x10'), 0);
             assert.deepStrictEqual(coerced, [
-              numberWarning('10.5', '--plugin-blob-foo', 10),
-              numberWarning('4723abc', '--plugin-blob-foo', 4723),
-              numberWarning('0x10', '--plugin-blob-foo', 0),
+              numberWarning('10.5', '--plugin-blob-foo'),
+              numberWarning('4723abc', '--plugin-blob-foo'),
+              numberWarning('0x10', '--plugin-blob-foo'),
             ]);
           });
 
-          for (const value of ['4723\nWARN forged', '4723\u001b[2Kforged', '4723\u009b2Kforged']) {
-            it(`should leave out a coerced value with a control character: ${JSON.stringify(value)}`, function () {
+          for (const value of [
+            '4723\nWARN forged',
+            '4723\u001b[2Kforged',
+            '4723\u009b2Kforged',
+            '4723\u2028WARN forged',
+            '4723\u2029WARN forged',
+            '4723\u202eforged',
+            '4723\u200bforged',
+            '4723\u2066forged',
+          ]) {
+            it(`should leave out a coerced value that could forge the log line: ${JSON.stringify(value)}`, function () {
               assert.strictEqual(result['--plugin-blob-foo'].type!(value), 4723);
               assert.deepStrictEqual(coerced, [withheldWarning('--plugin-blob-foo')]);
             });

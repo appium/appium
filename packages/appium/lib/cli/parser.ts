@@ -18,7 +18,7 @@ import {
   SETUP_SUBCOMMAND,
 } from '../constants.js';
 import {APPIUM_VER} from '../helpers/build.js';
-import type {DeferredLogMessage} from '../schema/cli-args.js';
+import type {DeferredLogMessage} from '../logger.js';
 import type {ArgumentDefinitions} from '../schema/index.js';
 import {finalizeSchema, getAllArgSpecs, getArgSpec, hasArgSpec} from '../schema/index.js';
 import {setPath} from '../utils/index.js';
@@ -163,7 +163,7 @@ export class ArgParser {
    */
   private static _addServerToParser(
     subParser: SubparsersAction,
-    onCoerced: (message: DeferredLogMessage) => void,
+    onWarning: (message: DeferredLogMessage) => void,
   ): ArgumentDefinitions {
     const serverParser = subParser.add_parser('server', {
       add_help: true,
@@ -173,7 +173,7 @@ export class ArgParser {
 
     ArgParser._patchExit(serverParser);
 
-    const serverArgs = getServerArgs(onCoerced);
+    const serverArgs = getServerArgs(onWarning);
     for (const [flagsOrNames, opts] of serverArgs) {
       // @ts-ignore TS doesn't like the spread operator here.
       serverParser.add_argument(...flagsOrNames, {...opts});
@@ -311,6 +311,7 @@ export class ArgParser {
    *
    * If no explicit subcommand is provided, this injects `server`.
    * `parse_args` is a backwards-compatible alias of this method.
+   * Warnings produced while parsing are discarded. {@link ArgParser.parseArgsWithWarnings} returns them.
    */
   parseArgs(args: string[] = process.argv.slice(2)): TransformedArgsMap {
     return this.parseArgsWithWarnings(args).args;

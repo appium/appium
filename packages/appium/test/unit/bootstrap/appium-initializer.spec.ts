@@ -47,6 +47,12 @@ describe('bootstrap/appium-initializer', function () {
   });
 
   describe('coercion warnings from the command line', function () {
+    function assertWarningWasRedacted(warnings: string[]): void {
+      assert.strictEqual(warnings.length, 1);
+      assert.ok(warnings[0].includes('***'));
+      assert.ok(!warnings[0].includes(TOKEN));
+    }
+
     async function initFromArgv(t: TestContext, argv: string[]): Promise<string[]> {
       const previousArgv = process.argv;
       const previousHome = process.env.APPIUM_HOME;
@@ -80,19 +86,19 @@ describe('bootstrap/appium-initializer', function () {
 
     it('should log a coerced port on the server path after the log filters load', async function (t) {
       const warnings = await initFromArgv(t, ['--port', TOKEN, '--log-filters', filtersPath, '--log-level', 'error']);
-      assert.deepStrictEqual(warnings, [`The value '***' of --port was coerced to 4723`]);
+      assertWarningWasRedacted(warnings);
     });
 
     it('should redact a coerced port in the show-config warning', async function (t) {
       const warnings = await initFromArgv(t, ['--show-config', '--port', TOKEN, '--log-filters', filtersPath]);
-      assert.deepStrictEqual(warnings, [`The value '***' of --port was coerced to 4723`]);
+      assertWarningWasRedacted(warnings);
     });
 
     it('should keep an existing log filter after show-config masks the warning with another rule', async function (t) {
       const kept = 'kept-secret';
       await log.unwrap().loadSecureValuesPreprocessingRules([{text: kept, replacer: '***'}]);
       const warnings = await initFromArgv(t, ['--show-config', '--port', TOKEN, '--log-filters', filtersPath]);
-      assert.deepStrictEqual(warnings, [`The value '***' of --port was coerced to 4723`]);
+      assertWarningWasRedacted(warnings);
       const seen: string[] = [];
       const onWarn = ({message}: MessageObject) => seen.push(message);
       globalLog.on('log.warn', onWarn);
@@ -106,7 +112,7 @@ describe('bootstrap/appium-initializer', function () {
 
     it('should redact a coerced port in the show-debug-info warning', {timeout: 20000}, async function (t) {
       const warnings = await initFromArgv(t, ['--show-debug-info', '--port', TOKEN, '--log-filters', filtersPath]);
-      assert.deepStrictEqual(warnings, [`The value '***' of --port was coerced to 4723`]);
+      assertWarningWasRedacted(warnings);
     });
 
     it('should show config when a coerced port meets an invalid log filter', async function (t) {

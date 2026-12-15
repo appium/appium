@@ -11,14 +11,14 @@ import {ArgParser, getParser} from '../../lib/cli/parser.js';
 import {DRIVER_TYPE, PLUGIN_TYPE, SETUP_SUBCOMMAND} from '../../lib/constants.js';
 import {INSTALL_TYPES} from '../../lib/extension/manifest/index.js';
 import {log} from '../../lib/logger.js';
+import type {DeferredLogMessage} from '../../lib/logger.js';
 import {stripColorCodes} from '../../lib/logsink.js';
-import type {DeferredLogMessage} from '../../lib/schema/cli-args.js';
 import * as schema from '../../lib/schema/schema.js';
 import {resolveFixture} from '../helpers.js';
 
-function numberWarning(value: string, flag: string, parsed: number): DeferredLogMessage {
+function numberWarning(value: string, flag: string): DeferredLogMessage {
   const fallback = `The value of ${flag} was coerced`;
-  return {text: `The value '${value}' of ${flag} was coerced to ${parsed}`, fallback};
+  return {text: `The value '${value}' of ${flag} was coerced`, fallback};
 }
 
 // these paths should not make assumptions about the current working directory
@@ -236,28 +236,38 @@ describe('parser', function () {
         const warn = t.mock.method(log, 'warn');
         const {args, warnings} = p.parseArgsWithWarnings(['--port', '4723abc']);
         assert.strictEqual(args.port, 4723);
-        assert.deepStrictEqual(warnings, [numberWarning('4723abc', '--port', 4723)]);
+        assert.deepStrictEqual(warnings, [numberWarning('4723abc', '--port')]);
         assert.strictEqual(warn.mock.callCount(), 0);
       });
 
       it('should return a warning for every coerced server argument', function () {
         const {warnings} = p.parseArgsWithWarnings(['--port', '4723abc', '--keep-alive-timeout', '9abc']);
         assert.deepStrictEqual(warnings, [
-          numberWarning('4723abc', '--port', 4723),
-          numberWarning('9abc', '--keep-alive-timeout', 9),
+          numberWarning('4723abc', '--port'),
+          numberWarning('9abc', '--keep-alive-timeout'),
         ]);
       });
 
       it('should keep coercion warnings with the parse that found them', function () {
         const first = p.parseArgsWithWarnings(['--port', '4723abc']);
         const second = p.parseArgsWithWarnings(['--port', '4723']);
-        assert.deepStrictEqual(first.warnings, [numberWarning('4723abc', '--port', 4723)]);
+        assert.deepStrictEqual(first.warnings, [numberWarning('4723abc', '--port')]);
         assert.deepStrictEqual(second.warnings, []);
       });
 
       it('should not carry warnings from a failed parse into the next one', function () {
         assert.throws(() => p.parseArgsWithWarnings(['--port', '4723abc', '--address', '-42']));
         assert.deepStrictEqual(p.parseArgsWithWarnings(['--port', '4723']).warnings, []);
+      });
+
+      it('should not queue a coercion after the parse has finished', function () {
+        const first = p.parseArgsWithWarnings(['--port', '4723']);
+        const coerce = [...p.rawArgs.values()].find((opts) => opts.dest === 'port')?.type;
+        if (typeof coerce !== 'function') {
+          throw new TypeError('port type should be a function');
+        }
+        assert.strictEqual((coerce as (value: string) => unknown)('4723abc'), 4723);
+        assert.deepStrictEqual(first.warnings, []);
       });
 
       it('should not log when parseArgs coerces a value', function (t) {

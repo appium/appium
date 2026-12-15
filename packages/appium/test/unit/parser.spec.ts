@@ -11,9 +11,9 @@ import {ArgParser, getParser} from '../../lib/cli/parser.js';
 import {DRIVER_TYPE, PLUGIN_TYPE, SETUP_SUBCOMMAND} from '../../lib/constants.js';
 import {INSTALL_TYPES} from '../../lib/extension/manifest/index.js';
 import {log} from '../../lib/logger.js';
-import type {DeferredLogMessage} from '../../lib/logger.js';
 import {stripColorCodes} from '../../lib/logsink.js';
 import * as schema from '../../lib/schema/schema.js';
+import type {DeferredLogMessage} from '../../lib/utils/deferred-log.js';
 import {resolveFixture} from '../helpers.js';
 
 function numberWarning(value: string, flag: string): DeferredLogMessage {

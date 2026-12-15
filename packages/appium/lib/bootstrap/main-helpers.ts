@@ -13,8 +13,9 @@ import type {AppiumDriver} from '../appium.js';
 import {BIDI_BASE_PATH, CORS_FEATURE, LONG_STACKTRACE_LIMIT} from '../constants.js';
 import type {DriverNameMap, PluginNameMap} from '../extension/index.js';
 import {APPIUM_VER, getBuildInfo, getGitRev, updateBuildInfo} from '../helpers/build.js';
-import {type DeferredLogMessage, log as logger} from '../logger.js';
+import {log as logger} from '../logger.js';
 import {validate as validateSchema} from '../schema/schema.js';
+import type {DeferredLogMessage} from '../utils/deferred-log.js';
 import {checkNodeOk, requireDir} from './node-helpers.js';
 import {getNonDefaultServerArgs} from './startup-config.js';
 
@@ -59,16 +60,16 @@ export function determineAppiumHomeSource(appiumHomeFromArgs?: string | null): s
 }
 
 /**
- * Logs lines that were produced before the log sink existed.
- * The rules are applied to the lines only, so rules already on the shared logger stay in place.
+ * Logs lines produced before the log sink existed.
+ * Applies the rules to those lines only, so rules already on the shared logger stay put.
  * A bad rule logs each line's fallback.
  *
- * @param messages - Lines to log, each with a fallback that does not quote the original value
- * @param logFilters - Rules to apply to the lines. When omitted, the lines are logged as they are
+ * @param messages - Lines to log
+ * @param logFilters - Rules to apply. When omitted, the lines are logged as they are
  */
 export async function emitDeferredLogWarnings(
   messages: readonly DeferredLogMessage[],
-  logFilters?: Parameters<typeof maskSecureValues>[0],
+  logFilters?: ParsedArgs<CliCommandServer>['logFilters'],
 ): Promise<void> {
   if (!messages.length) {
     return;

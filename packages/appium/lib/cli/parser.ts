@@ -18,9 +18,9 @@ import {
   SETUP_SUBCOMMAND,
 } from '../constants.js';
 import {APPIUM_VER} from '../helpers/build.js';
-import type {DeferredLogMessage} from '../logger.js';
 import type {ArgumentDefinitions} from '../schema/index.js';
 import {finalizeSchema, getAllArgSpecs, getArgSpec, hasArgSpec} from '../schema/index.js';
+import type {DeferredLogMessage} from '../utils/deferred-log.js';
 import {setPath} from '../utils/index.js';
 import {getExtensionArgs, getServerArgs} from './args.js';
 import {

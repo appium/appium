@@ -5,9 +5,9 @@ import type {ExtensionType} from '@appium/types';
 import type {ArgumentOptions} from 'argparse';
 
 import {PLUGIN_TYPE} from '../../../lib/constants.js';
-import type {DeferredLogMessage} from '../../../lib/logger.js';
 import {toParserArgs} from '../../../lib/schema/cli-args.js';
 import {finalizeSchema, registerSchema, resetSchema} from '../../../lib/schema/index.js';
+import type {DeferredLogMessage} from '../../../lib/utils/deferred-log.js';
 
 type ParserArgSpec = ArgumentOptions & {
   type?: (v: string) => unknown;

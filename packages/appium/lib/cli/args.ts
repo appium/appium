@@ -13,8 +13,8 @@ import {
   PLUGIN_TYPE,
 } from '../constants.js';
 import {INSTALL_TYPES} from '../extension/manifest/index.js';
-import type {DeferredLogMessage} from '../logger.js';
 import {type ArgumentDefinitions, toParserArgs} from '../schema/cli-args.js';
+import type {DeferredLogMessage} from '../utils/deferred-log.js';
 
 const DRIVER_EXAMPLE = 'xcuitest';
 const PLUGIN_EXAMPLE = 'images';

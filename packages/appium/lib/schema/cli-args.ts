@@ -2,7 +2,7 @@ import {util} from '@appium/support';
 import {type ArgumentOptions, ArgumentTypeError} from 'argparse';
 import type {JSONSchema7, JSONSchema7TypeName} from 'json-schema';
 
-import type {DeferredLogMessage} from '../logger.js';
+import type {DeferredLogMessage} from '../utils/deferred-log.js';
 import {kebabCase} from '../utils/index.js';
 import type {ArgSpec} from './arg-spec.js';
 import {
@@ -83,10 +83,8 @@ function getSchemaValidator<Coerced>(
   };
 }
 
-// A control character, line separator, or bidi mark could forge or reorder a log line, and
-// escaping it would change the text a log filter has to match. Such a value is withheld like
-// a long one. The parsed number is left out of every line, since it is a prefix of the token
-// a filter may mask.
+// A long value, or one that could forge or reorder a log line, is withheld. Escaping it
+// would change what a filter matches. The parsed digits are a prefix of the value.
 // oxlint-disable-next-line no-control-regex
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/;
 

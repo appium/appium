@@ -351,6 +351,8 @@ describe('utils/npm', function () {
         await fs.writeFile(path.join(cwd, 'package.json'), '{}');
         const npm = new NPM();
         const seenByB: any[] = [];
+        let aHasTheLock!: () => void;
+        const aIsInstalling = new Promise<void>((resolve) => (aHasTheLock = resolve));
         t.mock.method(npm, 'exec', async (command: string, args: string[]) => {
           const isA = args.some((arg) => arg.startsWith('driverA'));
           if (command === 'pack') {
@@ -361,6 +363,7 @@ describe('utils/npm', function () {
           }
           if (command === 'install' && isA) {
             // npm registers driverA in the home and installs its dependency
+            aHasTheLock();
             await new Promise((resolve) => setTimeout(resolve, 50));
             await writePkg(path.join(cwd, 'node_modules', 'driverA', 'node_modules', 'addon'), {
               name: 'addon',
@@ -384,7 +387,8 @@ describe('utils/npm', function () {
         const installA = npm
           .installPackage(cwd, 'driverA', {pkgName: 'driverA', installType: 'npm', hasAppiumDependency: false})
           .catch(() => {});
-        // B starts before A is registered anywhere
+        // B starts while A is being installed, so B has to wait for the lock
+        await aIsInstalling;
         const installB = install(npm, cwd, pkgName);
         await Promise.all([installA, installB]);
 
@@ -818,6 +822,7 @@ describe('utils/npm', function () {
   describe('registry lookups', function () {
     const notFound = new Error('npm error code E404');
     const noMatch = new Error('npm error code ETARGET\nnpm error notarget No matching version found');
+    const noVersions = new Error('npm error code ENOVERSIONS\nnpm error No versions available for pkg');
     const unrelated = new Error('npm error code ECONNREFUSED');
     const packed = (version: string) => ({json: [{name: 'pkg', version}]});
 
@@ -839,7 +844,7 @@ describe('utils/npm', function () {
         assert.strictEqual(await npm.resolveVersion(process.cwd(), 'pkg'), null);
       });
 
-      for (const error of [notFound, noMatch]) {
+      for (const error of [notFound, noMatch, noVersions]) {
         it(`returns null for ${error.message.split('\n')[0]}`, async function (t) {
           const npm = new NPM();
           t.mock.method(npm, 'exec', async () => {

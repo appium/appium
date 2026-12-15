@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {createServer} from 'node:http';
+import type {Server} from 'node:http';
+import path from 'node:path';
+import {after, before, describe, it} from 'node:test';
+import {gzipSync} from 'node:zlib';
+
+import {fs, tempDir} from '@appium/support';
+
+import {NPM} from '../../../lib/utils/npm.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const RECENT = new Date(Date.now() - DAY_MS).toISOString();
+// version -> publish time; the newest releases are younger than a day
+const RELEASES: Record<string, string> = {
+  '1.0.0': '2020-01-01T00:00:00.000Z',
+  '1.1.0': '2021-01-01T00:00:00.000Z',
+  '1.2.0': RECENT,
+  '2.0.0': RECENT,
+};
+
+/** Minimal ustar archive with a single file */
+function tar(name: string, content: string): Buffer {
+  const data = Buffer.from(content);
+  const header = Buffer.alloc(512);
+  header.write(name, 0);
+  header.write('0000644\0', 100);
+  header.write('0000000\0', 108);
+  header.write('0000000\0', 116);
+  header.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124);
+  header.write('00000000000\0', 136);
+  header.write('        ', 148);
+  header.write('0', 156);
+  header.write('ustar\0' + '00', 257);
+  const checksum = header.reduce((sum, byte) => sum + byte, 0);
+  header.write(`${checksum.toString(8).padStart(6, '0')}\0 `, 148);
+  const padding = Buffer.alloc((512 - (data.length % 512)) % 512);
+  return Buffer.concat([header, data, padding, Buffer.alloc(1024)]);
+}
+
+/** A registry that serves a single package, with the publish time of each version */
+async function startRegistry(): Promise<{server: Server; url: string}> {
+  const tarballs = new Map<string, Buffer>();
+  for (const version of Object.keys(RELEASES)) {
+    tarballs.set(`pkg-${version}.tgz`, gzipSync(tar('package/package.json', JSON.stringify({name: 'pkg', version}))));
+  }
+  const server = createServer((req, res) => {
+    const send = (code: number, body: Buffer | string, type: string) => {
+      res.writeHead(code, {'content-type': type});
+      res.end(body);
+    };
+    const tarball = tarballs.get(path.posix.basename(req.url ?? ''));
+    if (req.url === '/pkg') {
+      const base = `http://127.0.0.1:${(server.address() as {port: number}).port}`;
+      send(
+        200,
+        JSON.stringify({
+          name: 'pkg',
+          'dist-tags': {latest: '2.0.0'},
+          versions: Object.fromEntries(
+            Object.keys(RELEASES).map((version) => {
+              const data = tarballs.get(`pkg-${version}.tgz`) as Buffer;
+              return [
+                version,
+                {
+                  name: 'pkg',
+                  version,
+                  dist: {
+                    tarball: `${base}/pkg/-/pkg-${version}.tgz`,
+                    shasum: createHash('sha1').update(data).digest('hex'),
+                    integrity: `sha512-${createHash('sha512').update(data).digest('base64')}`,
+                  },
+                },
+              ];
+            }),
+          ),
+          time: {created: RELEASES['1.0.0'], modified: RECENT, ...RELEASES},
+        }),
+        'application/json',
+      );
+    } else if (tarball) {
+      send(200, tarball, 'application/octet-stream');
+    } else {
+      send(404, '{"error":"not found"}', 'application/json');
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {server, url: `http://127.0.0.1:${(server.address() as {port: number}).port}/`};
+}
+
+// Runs the real npm against a controlled registry, so the release settings are really applied
+describe('utils/npm release settings', function () {
+  const npm = new NPM();
+  const savedEnv: Record<string, string | undefined> = {};
+  let server: Server;
+  let registry: string;
+  let root: string;
+  let supportsMinReleaseAge = false;
+
+  /** A project folder whose `.npmrc` points to the registry and has the given settings */
+  async function createProject(settings: string): Promise<string> {
+    const cwd = await tempDir.openDir();
+    await fs.writeFile(path.join(cwd, 'package.json'), '{}');
+    await fs.writeFile(path.join(cwd, '.npmrc'), `registry=${registry}\n${settings}\n`);
+    return cwd;
+  }
+
+  before(async function () {
+    ({server, url: registry} = await startRegistry());
+    root = await tempDir.openDir();
+    // keep the user and global npm configuration and cache out of the test
+    for (const [key, value] of Object.entries({
+      npm_config_userconfig: path.join(root, 'user.npmrc'),
+      npm_config_globalconfig: path.join(root, 'global.npmrc'),
+      npm_config_cache: path.join(root, 'cache'),
+      npm_config_update_notifier: 'false',
+    })) {
+      savedEnv[key] = process.env[key];
+      process.env[key] = value;
+    }
+    // older npm versions do not know the setting and silently ignore it
+    const cwd = await createProject('');
+    const {stdout} = await npm.exec('config', ['get', 'min-release-age'], {cwd});
+    supportsMinReleaseAge = stdout.trim() !== 'undefined';
+    await fs.rimraf(cwd);
+  });
+
+  after(async function () {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+    await new Promise((resolve) => server.close(resolve));
+    await fs.rimraf(root);
+  });
+
+  const lookups = async (settings: string) => {
+    const cwd = await createProject(settings);
+    try {
+      return {
+        latest: await npm.getLatestVersion(cwd, 'pkg'),
+        safeFrom100: await npm.getLatestSafeUpgradeVersion(cwd, 'pkg', '1.0.0'),
+        safeFrom110: await npm.getLatestSafeUpgradeVersion(cwd, 'pkg', '1.1.0'),
+        safeFrom120: await npm.getLatestSafeUpgradeVersion(cwd, 'pkg', '1.2.0'),
+      };
+    } finally {
+      await fs.rimraf(cwd);
+    }
+  };
+
+  it('picks the newest versions without release settings', async function () {
+    assert.deepStrictEqual(await lookups(''), {
+      latest: '2.0.0',
+      safeFrom100: '1.2.0',
+      safeFrom110: '1.2.0',
+      safeFrom120: '1.2.0',
+    });
+  });
+
+  it('respects `before`', async function () {
+    assert.deepStrictEqual(await lookups('before=2021-06-01'), {
+      latest: '1.1.0',
+      safeFrom100: '1.1.0',
+      safeFrom110: '1.1.0',
+      // no allowed upgrade remains: the installed version is newer than the cutoff
+      safeFrom120: null,
+    });
+  });
+
+  it('respects `min-release-age`', async function (t) {
+    if (!supportsMinReleaseAge) {
+      return t.skip('npm does not support min-release-age');
+    }
+    assert.deepStrictEqual(await lookups('min-release-age=30'), {
+      latest: '1.1.0',
+      safeFrom100: '1.1.0',
+      safeFrom110: '1.1.0',
+      safeFrom120: null,
+    });
+  });
+
+  it('resolves with null if nothing is old enough', async function () {
+    assert.deepStrictEqual(await lookups('before=2019-01-01'), {
+      latest: null,
+      safeFrom100: null,
+      safeFrom110: null,
+      safeFrom120: null,
+    });
+  });
+
+  it('resolves with null for an unpublished package', async function () {
+    const cwd = await createProject('');
+    try {
+      assert.strictEqual(await npm.getLatestVersion(cwd, 'missing'), null);
+    } finally {
+      await fs.rimraf(cwd);
+    }
+  });
+});

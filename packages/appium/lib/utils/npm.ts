@@ -137,7 +137,7 @@ export class NPM {
       const first = (Array.isArray(packed) ? packed[0] : packed) as {version?: unknown} | undefined;
       return typeof first?.version === 'string' ? semver.valid(first.version) : null;
     } catch (err) {
-      if (!(err instanceof Error) || !/\b(E404|ETARGET)\b/.test(err.message)) {
+      if (!(err instanceof Error) || !/\b(E404|ETARGET|ENOVERSIONS)\b/.test(err.message)) {
         throw err;
       }
       return null;

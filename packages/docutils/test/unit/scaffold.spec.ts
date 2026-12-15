@@ -130,5 +130,48 @@ describe('scaffold', function () {
         ].join('\n'),
       );
     });
+
+    it('should keep the YAML 1.1 booleans and the strings of an existing mkdocs.yml', async function () {
+      const dest = path.join(cwd, NAME_MKDOCS_YML);
+      await fs.writeFile(
+        dest,
+        [
+          'strict: yes',
+          'use_directory_urls: no',
+          'copyright: "no"',
+          'markdown_extensions:',
+          '  - pymdownx.snippets:',
+          '      base_path: .',
+          'nav:',
+          '  - No: no.md',
+          'extra:',
+          '  answer: y',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      await initMkDocs({cwd, overwrite: true});
+      assert.equal(
+        await fs.readFile(dest, 'utf8'),
+        [
+          'strict: true',
+          'use_directory_urls: false',
+          'copyright: "no"',
+          'markdown_extensions:',
+          '  - pymdownx.snippets:',
+          '      base_path: "."',
+          'nav:',
+          '  - "No": no.md',
+          'extra:',
+          '  answer: "y"',
+          'INHERIT: ./node_modules/@appium/docutils/base-mkdocs.yml',
+          'docs_dir: docs',
+          'site_dir: site',
+          'site_name: demo',
+          'site_description: Demo docs',
+          '',
+        ].join('\n'),
+      );
+    });
   });
 });

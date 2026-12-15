@@ -33,6 +33,28 @@ const log = getLogger('fs');
 const findPkgDir = util.memoize(findPackageRoot);
 
 /**
+ * Booleans of YAML 1.1 which YAML 1.2 reads as strings. MkDocs reads them as booleans.
+ */
+const YAML_1_1_BOOLEAN: YAML.ScalarTag = {
+  tag: 'tag:yaml.org,2002:bool',
+  default: true,
+  test: /^(?:yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF)$/,
+  resolve: (value) => /^(?:yes|on)$/i.test(value),
+};
+
+/**
+ * Parses the content of a MkDocs config file
+ *
+ * Only the booleans of YAML 1.1 are added. The complete 1.1 schema of `yaml` would also read
+ * strings such as `.` (as in `base_path: .`) as numbers, which MkDocs does not. Keys always stay
+ * strings, so a page title such as `No` in `nav` is kept.
+ * @param content YAML string
+ * @returns Parsed value
+ */
+export const parseYaml = <T extends JsonValue>(content: string): T =>
+  YAML.parse(content, {customTags: [YAML_1_1_BOOLEAN], stringKeys: true});
+
+/**
  * Stringifies a thing into a YAML
  *
  * Strings which a YAML 1.1 parser (like the one of MkDocs) would read as another type are quoted.

@@ -6,11 +6,10 @@
 
 import type {Simplify} from '@appium/types';
 import {exec} from 'teen_process';
-import * as YAML from 'yaml';
 
 import {NAME_MKDOCS_YML, PIP_ENV_VARS, REQUIREMENTS_TXT_PATH} from './constants.js';
 import {DocutilsError} from './error.js';
-import {requirePython, stringifyYaml} from './fs.js';
+import {parseYaml, requirePython, stringifyYaml} from './fs.js';
 import {getLogger} from './logger.js';
 import type {MkDocsYml} from './model.js';
 import {createScaffoldTask} from './scaffold.js';
@@ -36,7 +35,7 @@ export const initMkDocs: ScaffoldTask<InitMkDocsOptions, MkDocsYml> = createScaf
   BASE_MKDOCS_YML,
   'MkDocs configuration',
   {
-    deserialize: YAML.parse,
+    deserialize: parseYaml,
     serialize: stringifyYaml,
     transform: (content, opts, pkg) => {
       let siteName = opts.siteName ?? content.site_name;

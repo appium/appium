@@ -246,9 +246,9 @@ describe('AppiumDriver', function () {
       it('exposes selected settings before startup without changing the later update', async function () {
         fakeDriver.setProtocolW3C();
         fakeDriver.sessionId = SESSION_ID;
-        let snapshot: unknown;
+        let snapshot: typeof fakeDriver.initialSettings;
         sandbox.stub(fakeDriver, 'createSession').callsFake(async () => {
-          snapshot = Reflect.get(fakeDriver, 'initialSettings');
+          snapshot = fakeDriver.initialSettings;
           return [SESSION_ID, {...BASE_CAPS}] as any;
         });
         const update = sandbox.stub(fakeDriver, 'updateSettings').resolves();
@@ -257,6 +257,7 @@ describe('AppiumDriver', function () {
           firstMatch: [{'appium:settings': {nested: {value: 1}}}, {'appium:settings': {unused: true}}],
         } as any);
         assert.equal(error, undefined);
+        assert.ok(snapshot);
         assert.deepEqual(snapshot, {filter: 'sheet', nested: {value: 1}});
         assert.ok(Object.isFrozen(snapshot));
         assert.ok(Object.isFrozen(snapshot.nested));
@@ -269,7 +270,7 @@ describe('AppiumDriver', function () {
         fakeDriver.setProtocolW3C();
         fakeDriver.sessionId = SESSION_ID;
         sandbox.stub(fakeDriver, 'createSession').callsFake(async () => {
-          assert.equal(Reflect.get(fakeDriver, 'initialSettings'), undefined);
+          assert.equal(fakeDriver.initialSettings, undefined);
           return [SESSION_ID, {...BASE_CAPS}] as any;
         });
         const update = sandbox.stub(fakeDriver, 'updateSettings').resolves();

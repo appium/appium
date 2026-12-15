@@ -205,7 +205,7 @@ export interface Driver<
    * during startup must validate them and handle failures within createSession.
    * Appium still calls updateSettings after creation, which may reject the values.
    */
-  initialSettings?: Readonly<StringRecord>;
+  initialSettings?: Readonly<Partial<Settings>>;
 
   // The following methods are implemented by `BaseDriver`.
 

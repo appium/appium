@@ -34,10 +34,13 @@ const findPkgDir = util.memoize(findPackageRoot);
 
 /**
  * Stringifies a thing into a YAML
+ *
+ * Strings which a YAML 1.1 parser (like the one of MkDocs) would read as another type are quoted.
  * @param value Something to yamlify
  * @returns Some nice YAML 4 u
  */
-export const stringifyYaml = (value: JsonValue): string => YAML.stringify(value, undefined, {indent: 2});
+export const stringifyYaml = (value: JsonValue): string =>
+  YAML.stringify(value, undefined, {indent: 2, compat: 'yaml-1.1'});
 
 /**
  * Pretty-stringifies a JSON value

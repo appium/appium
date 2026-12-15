@@ -392,13 +392,19 @@ async function readLocalHeader(reader: ByteReader, opts: ZipStreamOptions): Prom
 }
 
 async function extractEntry(context: EntryContext, header: LocalHeader): Promise<WrittenEntry> {
-  const {reader, writer} = context;
+  const {reader, writer, queue} = context;
   const {fileName, flags, method} = header;
   assertSupportedEntry(fileName, flags, method);
 
   const hasDescriptor = Boolean(flags & FLAG_DESCRIPTOR);
   const isDir = fileName.endsWith('/');
   const ignored = isIgnoredEntry(fileName);
+  if (!ignored) {
+    // A file that is still being written must not be turned into a folder by an entry below it
+    for (const key of writer.ancestorFileKeys(fileName, isDir)) {
+      await queue.waitForKey(key);
+    }
+  }
   if (isDir && !ignored) {
     // Unix mode is only stored in the central directory
     await writer.write({fileName, mode: 0, isDir: true, isSymlink: false, openBody: async () => noContent()});

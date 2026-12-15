@@ -259,6 +259,27 @@ export class ZipEntryWriter {
   }
 
   /**
+   * The {@link fileKey}s of the files that would be in the way of the folders the entry needs,
+   * so that the ones still being written can be waited for before the folders are created.
+   *
+   * @param isDir Whether the entry is a folder itself
+   */
+  ancestorFileKeys(fileName: string, isDir: boolean): string[] {
+    const segments = path.relative(this.opts.dir, this.resolveWithinRoot(fileName)).split(path.sep).filter(Boolean);
+    const count = isDir ? segments.length : segments.length - 1;
+    const keys: string[] = [];
+    for (let i = 1; i <= count; i++) {
+      keys.push(
+        path
+          .join(this.opts.dir, ...segments.slice(0, i))
+          .normalize('NFD')
+          .toLowerCase(),
+      );
+    }
+    return keys;
+  }
+
+  /**
    * Finds out which spellings of a name the filesystem of the root treats as the same one, so that
    * {@link pathKey} neither merges distinct files nor misses aliases. Call it once before using the keys.
    */

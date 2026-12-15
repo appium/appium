@@ -264,6 +264,11 @@ _扩展应能够向 Appium 注册自定义 CLI 参数，而用户应能像使用
 }
 ```
 
+Whether the value comes from the CLI or from the config file, the extension receives it in
+`cliArgs` under the same key: the camelCased `appiumCliDest` of the property, or the camelCased
+property name when it is not set. An argument of an extension with no registered schema keeps its
+raw key.
+
 上面描述的命名约定避免了某一类扩展的名称与另一类扩展发生冲突的问题。
 
 !!! 注意
@@ -334,7 +339,7 @@ schema 对象看起来会与 Appium 的基础 schema 很像，但它只有顶层
 关键字定义在 `lib/schema/keywords.js` 中。
 
 - `appiumCliAliases`：允许 schema 表达别名（例如某个 CLI 参数可以写成 `--verbose` 或 `-v`）。它是一个字符串数组，长度小于三个字符的项会以单短横线（`-`）而非双短横线（`--`）开头。注意，扩展提供的任何参数都会以双短横线开头，因为它们必须带 `--<extension-type>-<extension-name>-` 前缀。
-- `appiumCliDest`：允许 schema 指定 `argparse` 解析后参数对象中的自定义属性名。若不设置，则是一个 camelCase 字符串。
+- `appiumCliDest`：允许 schema 指定 `argparse` 解析后参数对象中的自定义属性名。若不设置，则是一个 camelCase 字符串。 The value of `appiumCliDest` is camelCased too. Extension arguments set under `server.<extension-type>.<extension-name>` in a config file are stored under the same name.
 - `appiumCliDescription`：允许 schema 覆盖参数在命令行帮助中展示的描述。它与 `appiumCliTransformer`（或 `array`/`object` 类型的属性）配合使用很有价值，因为"用命令行的用户能提供什么"与"用配置文件的用户能提供什么"之间存在显著差别。
 - `appiumCliTransformer`：目前可选 `csv` 或 `json`。它们是自定义函数，用于对值做后处理。加载和校验配置文件时不会用到它们；其设计目标是让处理结果与直接使用配置文件时得到的对象一致（例如字符串数组）。 `csv` 用于逗号分隔字符串和 CSV 文件；`json` 用于原始 JSON 字符串和 `.json` 文件。
 - `appiumCliIgnore`：若为 `true`，则该属性不支持通过 CLI 提供。

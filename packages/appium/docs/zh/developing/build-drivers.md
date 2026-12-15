@@ -469,8 +469,10 @@ When your driver is running under the main Appium server, Appium assigns a small
 server-related properties on your driver instance when a session is created:
 
 - `cliArgs`: Driver-specific configuration derived from the Appium server’s CLI flags and/or
-  configuration files (for example via the `server.driver.<your-driver-name>` section). These
-  options are **not** user capabilities and cannot be influenced directly by test code.
+  configuration files (for example via the `server.driver.<your-driver-name>` section). The keys
+  are the same for both sources: the camelCased `appiumCliDest` of the schema property, or the
+  camelCased property name when it is not set. These options are **not** user capabilities and
+  cannot be influenced directly by test code.
 - `server`, `serverHost`, `serverPort`, `serverPath`: Information about the HTTP server that is
   hosting your driver. These values reflect how the Appium server was started (for example the
   `--address`, `--port`, and `--base-path` flags) and are useful when your driver needs to construct

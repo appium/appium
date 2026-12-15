@@ -264,7 +264,7 @@ export class ZipEntryWriter {
    *
    * @param isDir Whether the entry is a folder itself
    */
-  getAncestorFileKeys(fileName: string, isDir: boolean): string[] {
+  listAncestorFileKeys(fileName: string, isDir: boolean): string[] {
     const segments = path.relative(this.opts.dir, this.resolveWithinRoot(fileName)).split(path.sep).filter(Boolean);
     const count = isDir ? segments.length : segments.length - 1;
     const keys: string[] = [];

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import {readdirSync} from 'node:fs';
+import fsSync, {readdirSync} from 'node:fs';
 import {utimes} from 'node:fs/promises';
 import path from 'node:path';
-import {Readable} from 'node:stream';
+import {Readable, Writable} from 'node:stream';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 import zlib from 'node:zlib';
 
@@ -1137,6 +1137,33 @@ describe('#zip', function () {
       });
       await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'stream-out'));
       assert.strictEqual(await fs.readFile(path.resolve(tmpRoot, 'stream-out', 'a', 'b.txt'), 'utf8'), 'Hello Stream');
+    });
+
+    it('should write into a writable stream', async function () {
+      const chunks: Buffer[] = [];
+      const dst = new Writable({
+        write(chunk: Buffer, _enc, next) {
+          chunks.push(chunk);
+          next();
+        },
+      });
+      await zip.toArchive(dst, {stream: Readable.from([Buffer.from('Hi')]), name: 'x.txt'});
+      const dstPath = path.resolve(tmpRoot, 'from-writable.zip');
+      await fs.writeFile(dstPath, Buffer.concat(chunks));
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'writable-out'));
+      assert.strictEqual(await fs.readFile(path.resolve(tmpRoot, 'writable-out', 'x.txt'), 'utf8'), 'Hi');
+    });
+
+    it('should archive a folder into a writable stream and require the folder', async function () {
+      const folder = path.resolve(assetsPath, 'unzipped');
+      const dstPath = path.resolve(tmpRoot, 'folder-to-writable.zip');
+      await zip.toArchive(fsSync.createWriteStream(dstPath), {cwd: folder});
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'folder-out'));
+      assert.strictEqual(
+        await fs.readFile(path.resolve(tmpRoot, 'folder-out', 'test-dir', 'a.txt'), 'utf8'),
+        'Hello World',
+      );
+      await assert.rejects(zip.toArchive(new Writable({write: (_c, _e, n) => n()})), /must be set/);
     });
 
     it('should be rejected and destroy the output if the stream fails', async function () {

@@ -336,23 +336,30 @@ export async function assertValidZip(filePath: string): Promise<boolean> {
 /**
  * Creates an archive based on the given glob pattern, or from a single readable stream
  *
- * @param dstPath - The resulting archive path
- * @param src - Source options, or a stream with the name of the only archive entry
+ * @param dst - The resulting archive path or a writable stream (it is ended when the archive is complete)
+ * @param src - Source options, or a stream with the name of the only archive entry.
+ * `cwd` is required for a folder source if `dst` is a stream.
  * @param opts - Compression options
  * @throws {Error} If there was an error while creating the archive
  */
 export async function toArchive(
-  dstPath: string,
+  dst: string | stream.Writable,
   src: ZipSourceOptions | ZipStreamSource = {},
   opts: ZipCompressionOptions = {},
 ): Promise<void> {
   const {level = 9} = opts;
+  const dstPath = typeof dst === 'string' ? dst : undefined;
+  const output = typeof dst === 'string' ? fs.createWriteStream(dst) : dst;
   if ('stream' in src) {
-    await pipeline(createZipStreamFromReadable(src.stream, src.name, {level}), fs.createWriteStream(dstPath));
+    await pipeline(createZipStreamFromReadable(src.stream, src.name, {level}), output);
     return;
   }
-  const {pattern = '**/*', cwd = path.dirname(dstPath), ignore = []} = src;
-  await pipeline(createZipStream(cwd, {level, pattern, ignore, exclude: dstPath}), fs.createWriteStream(dstPath));
+  const {pattern = '**/*', cwd = dstPath && path.dirname(dstPath), ignore = []} = src;
+  if (!cwd) {
+    output.destroy();
+    throw new Error('The source folder must be set if the destination is a stream');
+  }
+  await pipeline(createZipStream(cwd, {level, pattern, ignore, exclude: dstPath}), output);
 }
 
 export default {

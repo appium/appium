@@ -196,6 +196,15 @@ export interface Driver<
    */
   serverPath?: string;
 
+  /**
+   * Deeply frozen copy of the selected settings, absent when none were supplied.
+   * Appium assigns it before createSession, when the session ID, protocol, opts,
+   * capabilities and backend may not be initialized. Drivers using these values
+   * during startup must validate them and handle failures within createSession.
+   * Appium still calls updateSettings after creation, which may reject the values.
+   */
+  initialSettings?: Readonly<StringRecord>;
+
   // The following methods are implemented by `BaseDriver`.
 
   /**
@@ -306,13 +315,6 @@ export interface ExternalDriver<
     IJSONWPCommands,
     IMJSONWPCommands<Ctx>,
     IOtherProtocolCommands {
-  /**
-   * Receives a copy of the selected initial settings before createSession so a driver
-   * can configure its backend before startup. Appium still calls updateSettings after
-   * session creation. Implementations should tolerate the same value being applied twice.
-   */
-  onInitialSettings?(settings: Readonly<StringRecord>): void | Promise<void>;
-
   /**
    * Proxy a command to a connected WebDriver server
    *

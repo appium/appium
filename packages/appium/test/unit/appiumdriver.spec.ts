@@ -246,16 +246,9 @@ describe('AppiumDriver', function () {
       it('exposes selected settings before startup without changing the later update', async function () {
         fakeDriver.setProtocolW3C();
         fakeDriver.sessionId = SESSION_ID;
-        const events: string[] = [];
-        const initial = sandbox.stub().callsFake(async (settings) => {
-          await Promise.resolve();
-          events.push('initial');
-          assert.deepEqual(settings, {filter: 'sheet', nested: {value: 1}});
-          settings.nested.value = 2;
-        });
-        Object.assign(fakeDriver, {onInitialSettings: initial});
+        let snapshot: unknown;
         sandbox.stub(fakeDriver, 'createSession').callsFake(async () => {
-          events.push('create');
+          snapshot = Reflect.get(fakeDriver, 'initialSettings');
           return [SESSION_ID, {...BASE_CAPS}] as any;
         });
         const update = sandbox.stub(fakeDriver, 'updateSettings').resolves();
@@ -264,8 +257,38 @@ describe('AppiumDriver', function () {
           firstMatch: [{'appium:settings': {nested: {value: 1}}}, {'appium:settings': {unused: true}}],
         } as any);
         assert.equal(error, undefined);
-        assert.deepEqual(events, ['initial', 'create']);
+        assert.deepEqual(snapshot, {filter: 'sheet', nested: {value: 1}});
+        assert.ok(Object.isFrozen(snapshot));
+        assert.ok(Object.isFrozen(snapshot.nested));
+        assert.notEqual(snapshot.nested, update.firstCall.args[0].nested);
+        assert.ok(!Object.isFrozen(update.firstCall.args[0].nested));
         assert.ok(update.calledOnceWithExactly({filter: 'sheet', nested: {value: 1}}));
+      });
+
+      it('leaves initialSettings unset and skips the update when no settings are supplied', async function () {
+        fakeDriver.setProtocolW3C();
+        fakeDriver.sessionId = SESSION_ID;
+        sandbox.stub(fakeDriver, 'createSession').callsFake(async () => {
+          assert.equal(Reflect.get(fakeDriver, 'initialSettings'), undefined);
+          return [SESSION_ID, {...BASE_CAPS}] as any;
+        });
+        const update = sandbox.stub(fakeDriver, 'updateSettings').resolves();
+        const {error} = await appium.createSession(W3C_CAPS);
+        assert.equal(error, undefined);
+        assert.ok(update.notCalled);
+      });
+
+      it('propagates startup failure without registering a session or applying settings', async function () {
+        const failure = new Error('Invalid startup setting');
+        sandbox.stub(fakeDriver, 'createSession').rejects(failure);
+        const update = sandbox.stub(fakeDriver, 'updateSettings').resolves();
+        const {error} = await appium.createSession({
+          ...W3C_CAPS,
+          alwaysMatch: {...W3C_CAPS.alwaysMatch, 'appium:settings': {filter: 42}},
+        } as any);
+        assert.equal(error, failure);
+        assert.ok(update.notCalled);
+        assert.deepEqual(Object.keys(appium.sessions), []);
       });
 
       it('should start the idle timeout after applying initial settings', async function () {

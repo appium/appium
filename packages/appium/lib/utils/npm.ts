@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import Module from 'node:module';
 import path from 'node:path';
 
@@ -809,20 +810,32 @@ async function removePolicyEntries(pkgJsonPath: string, entries: AllowScripts): 
   await writeJsonAtomic(pkgJsonPath, pkgJson);
 }
 
-/** Writes via a sibling temporary file, so an interruption cannot leave a truncated file behind */
+/**
+ * Replaces the file via a sibling temporary file, so an interruption cannot leave a truncated one.
+ * A symlink is followed (the link stays), and the permissions of the existing file are kept, with
+ * the temporary file private until then.
+ */
 async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
-  const tmpPath = `${filePath}.${process.pid}.tmp`;
+  let target = filePath;
+  let mode: number | undefined;
   try {
-    await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
-    try {
-      // keep the permissions of the file that is being replaced
-      await fs.chmod(tmpPath, (await fs.stat(filePath)).mode & 0o777);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-        throw err;
-      }
+    target = await fs.realpath(filePath);
+    mode = (await fs.stat(target)).mode & 0o777;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw err;
     }
-    await fs.rename(tmpPath, filePath);
+  }
+  const tmpPath = `${target}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), {
+      encoding: 'utf8',
+      ...(mode === undefined ? {} : {mode: 0o600, flag: 'wx'}),
+    });
+    if (mode !== undefined) {
+      await fs.chmod(tmpPath, mode);
+    }
+    await fs.rename(tmpPath, target);
   } catch (err) {
     await fs.rimraf(tmpPath);
     throw err;

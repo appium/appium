@@ -574,6 +574,65 @@ describe('utils/npm', function () {
         assert.strictEqual((await fs.stat(pkgJsonPath)).mode & 0o777, 0o600);
       });
 
+      it(
+        'never exposes the manifest through a temporary file with looser permissions',
+        {skip: system.isWindows()},
+        async function (t) {
+          const {cwd, pkgName} = await createInstalledPackage(t);
+          const pkgJsonPath = path.join(cwd, 'package.json');
+          await fs.writeFile(pkgJsonPath, '{}');
+          await fs.chmod(pkgJsonPath, 0o600);
+          const npm = new NPM();
+          stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {native: true}});
+          const chmod = fs.chmod.bind(fs);
+          const modesBeforeChmod: number[] = [];
+          t.mock.method(fs, 'chmod', async (file: string, mode: number) => {
+            if (file.endsWith('.tmp')) {
+              modesBeforeChmod.push((await fs.stat(file)).mode & 0o777);
+            }
+            return await chmod(file, mode);
+          });
+
+          await install(npm, cwd, pkgName);
+
+          assert.ok(modesBeforeChmod.length > 0);
+          assert.ok(modesBeforeChmod.every((mode) => mode === 0o600));
+        },
+      );
+
+      it('keeps a symlinked package.json and updates its target', {skip: system.isWindows()}, async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        const realPath = path.join(cwd, 'shared', 'package.json');
+        await fs.mkdirp(path.dirname(realPath));
+        await fs.writeFile(realPath, JSON.stringify({devDependencies: {other: '1.0.0'}}));
+        const linkPath = path.join(cwd, 'package.json');
+        await fs.rimraf(linkPath);
+        await fs.symlink(realPath, linkPath);
+        const npm = new NPM();
+        let targetAtInstall: any;
+        t.mock.method(npm, 'exec', async (command: string) => {
+          if (command === 'install') {
+            targetAtInstall = JSON.parse(await fs.readFile(realPath, 'utf8'));
+          }
+          return {
+            stdout: '',
+            stderr: '',
+            code: 0,
+            ...mockLookup(command, {version: '1.0.0', allowScripts: {native: true}}),
+          };
+        });
+
+        await install(npm, cwd, pkgName);
+
+        assert.ok((await fs.lstat(linkPath)).isSymbolicLink());
+        assert.deepStrictEqual(targetAtInstall.allowScripts, {native: true});
+        assert.deepStrictEqual(JSON.parse(await fs.readFile(realPath, 'utf8')), {devDependencies: {other: '1.0.0'}});
+        assert.deepStrictEqual(
+          (await fs.readdir(path.dirname(realPath))).filter((n) => n.endsWith('.tmp')),
+          [],
+        );
+      });
+
       it('journals the added entries while the installation is running', async function (t) {
         const {cwd, pkgName} = await createInstalledPackage(t);
         const journal = path.join(cwd, path.dirname(INSTALL_LOCKFILE_RELATIVE_PATH), 'allow-scripts.pending.json');

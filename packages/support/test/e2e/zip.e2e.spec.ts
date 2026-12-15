@@ -1166,6 +1166,19 @@ describe('#zip', function () {
       await assert.rejects(zip.toArchive(new Writable({write: (_c, _e, n) => n()})), /must be set/);
     });
 
+    it('should be rejected if the input is destroyed without an error', async function () {
+      const input = new Readable({read() {}});
+      const pending = zip.toArchive(path.resolve(tmpRoot, 'cancelled.zip'), {stream: input, name: 'x'});
+      input.destroy();
+      await assert.rejects(pending, /premature close/i);
+      const destroyed = new Readable({read() {}});
+      destroyed.destroy();
+      await assert.rejects(
+        zip.toArchive(path.resolve(tmpRoot, 'cancelled2.zip'), {stream: destroyed, name: 'x'}),
+        /premature close/i,
+      );
+    });
+
     it('should be rejected and destroy the output if the stream fails', async function () {
       const input = new Readable({
         read() {

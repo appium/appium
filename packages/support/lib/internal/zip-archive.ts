@@ -1,7 +1,7 @@
 import {createReadStream, type Stats} from 'node:fs';
 import {lstat, readlink, realpath, stat} from 'node:fs/promises';
 import path from 'node:path';
-import type {Readable} from 'node:stream';
+import {finished, type Readable} from 'node:stream';
 
 import picomatch from 'picomatch';
 import {ZipFile} from 'yazl';
@@ -54,7 +54,8 @@ export function createZipStreamFromReadable(input: Readable, name: string, opts:
   const zip = new ZipFile();
   const output = zip.outputStream as Readable;
   zip.on('error', (err) => output.destroy(err));
-  input.once('error', (err) => output.destroy(err));
+  // Also reports a premature close, e.g. the input being destroyed without an error
+  finished(input, (err) => err && output.destroy(err));
   output.once('close', () => input.destroy());
   zip.addReadStream(input, name, {compressionLevel: opts.level});
   zip.end();

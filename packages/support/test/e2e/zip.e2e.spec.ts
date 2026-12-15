@@ -1179,6 +1179,24 @@ describe('#zip', function () {
       );
     });
 
+    it('should exclude a file-backed destination located inside the source folder', async function () {
+      const folder = path.resolve(tmpRoot, 'self-src');
+      await fs.mkdir(folder, {recursive: true});
+      await fs.writeFile(path.resolve(folder, 'a.txt'), 'a');
+      const dstPath = path.resolve(folder, 'self.zip');
+      await zip.toArchive(fsSync.createWriteStream(dstPath), {cwd: folder});
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'self-out'));
+      assert.deepEqual(await fs.readdir(path.resolve(tmpRoot, 'self-out')), ['a.txt']);
+    });
+
+    it('should not create the destination or leak the input if the entry name is invalid', async function () {
+      const dstPath = path.resolve(tmpRoot, 'invalid-name.zip');
+      const input = new Readable({read() {}});
+      await assert.rejects(zip.toArchive(dstPath, {stream: input, name: '../x'}), /invalid relative path/);
+      assert.ok(input.destroyed);
+      assert.ok(!(await fs.exists(dstPath)));
+    });
+
     it('should be rejected and destroy the output if the stream fails', async function () {
       const input = new Readable({
         read() {

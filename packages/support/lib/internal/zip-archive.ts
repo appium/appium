@@ -53,11 +53,17 @@ export function createZipStream(srcPath: string, opts: ZipArchiveOptions): Reada
 export function createZipStreamFromReadable(input: Readable, name: string, opts: {level: number}): Readable {
   const zip = new ZipFile();
   const output = zip.outputStream as Readable;
+  try {
+    // Throws on an invalid entry name
+    zip.addReadStream(input, name, {compressionLevel: opts.level});
+  } catch (err) {
+    input.destroy();
+    throw err;
+  }
   zip.on('error', (err) => output.destroy(err));
   // Also reports a premature close, e.g. the input being destroyed without an error
-  finished(input, (err) => err && output.destroy(err));
+  finished(input, {writable: false}, (err) => err && output.destroy(err));
   output.once('close', () => input.destroy());
-  zip.addReadStream(input, name, {compressionLevel: opts.level});
   zip.end();
   return output;
 }

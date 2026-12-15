@@ -336,7 +336,8 @@ export async function assertValidZip(filePath: string): Promise<boolean> {
 /**
  * Creates an archive based on the given glob pattern, or from a single readable stream
  *
- * @param dst - The resulting archive path or a writable stream (it is ended when the archive is complete)
+ * @param dst - The resulting archive path or a writable stream (ended when the archive is complete,
+ * destroyed on failure). A file-backed stream located inside `cwd` is excluded from the archive.
  * @param src - Source options, or a stream with the name of the only archive entry.
  * `cwd` is required for a folder source if `dst` is a stream.
  * @param opts - Compression options
@@ -348,18 +349,20 @@ export async function toArchive(
   opts: ZipCompressionOptions = {},
 ): Promise<void> {
   const {level = 9} = opts;
-  const dstPath = typeof dst === 'string' ? dst : undefined;
-  const output = typeof dst === 'string' ? fs.createWriteStream(dst) : dst;
+  const dstPath = typeof dst === 'string' ? dst : (dst as {path?: unknown}).path;
+  const exclude = typeof dstPath === 'string' ? dstPath : undefined;
+  let archive: stream.Readable;
   if ('stream' in src) {
-    await pipeline(createZipStreamFromReadable(src.stream, src.name, {level}), output);
-    return;
+    archive = createZipStreamFromReadable(src.stream, src.name, {level});
+  } else {
+    const {pattern = '**/*', cwd = exclude && path.dirname(exclude), ignore = []} = src;
+    if (!cwd) {
+      throw new Error('The source folder must be set if the destination is not a file path');
+    }
+    archive = createZipStream(cwd, {level, pattern, ignore, exclude});
   }
-  const {pattern = '**/*', cwd = dstPath && path.dirname(dstPath), ignore = []} = src;
-  if (!cwd) {
-    output.destroy();
-    throw new Error('The source folder must be set if the destination is a stream');
-  }
-  await pipeline(createZipStream(cwd, {level, pattern, ignore, exclude: dstPath}), output);
+  // The destination is opened last, so invalid arguments do not leave an empty file behind
+  await pipeline(archive, typeof dst === 'string' ? fs.createWriteStream(dst) : dst);
 }
 
 export default {

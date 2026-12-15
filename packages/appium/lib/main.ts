@@ -37,15 +37,14 @@ export async function init<
 /**
  * Initializes Appium's config. Starts server if appropriate and resolves the
  * server instance if so; otherwise resolves with `undefined`.
- * `useDrivers` accepts installed names, imported classes, module namespaces,
- * or `{driver, automationName, platformNames}` entries with explicit metadata.
+ * `useDrivers` accepts installed names or `{driver, packageJson}` entries
+ * pairing an imported class or module namespace with its driver manifest.
  */
 export async function main<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
-  const Drivers extends readonly (string | object)[] = NonNullable<MainArgs['useDrivers']>,
->(args?: MainArgs<Cmd, SubCmd, Drivers>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
-  const {initArgs, embeddedSelection} = splitUseDrivers<Cmd, SubCmd, Drivers>(args);
+>(args?: MainArgs<Cmd, SubCmd>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
+  const {initArgs, embeddedSelection} = splitUseDrivers<Cmd, SubCmd>(args);
   const initResult = await init(initArgs);
   return mainRunner.run(initResult, initArgs, embeddedSelection);
 }
@@ -68,14 +67,13 @@ export type {ExtCommandInitResult, InitResult, ServerInitData};
 function splitUseDrivers<
   Cmd extends CliCommand,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void,
-  Drivers extends readonly (string | object)[],
->(args?: MainArgs<Cmd, SubCmd, Drivers>): {initArgs?: Args<Cmd, SubCmd>; embeddedSelection?: Drivers} {
+>(args?: MainArgs<Cmd, SubCmd>): {initArgs?: Args<Cmd, SubCmd>; embeddedSelection?: MainArgs['useDrivers']} {
   const initArgs = args as Args<Cmd, SubCmd> | undefined;
   if (!args || (args.subcommand && args.subcommand !== 'server')) {
     return {initArgs};
   }
 
-  const {useDrivers} = args as {useDrivers?: Drivers};
+  const {useDrivers} = args as MainArgs;
   if (useDrivers?.some((entry) => typeof entry !== 'string')) {
     const installedDriverNames = useDrivers.filter((entry) => typeof entry === 'string');
     return {

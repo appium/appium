@@ -1,6 +1,6 @@
 import type {DriverType, PluginType, ServerArgs, SetOptional} from '@appium/types';
 
-import type {InstallType} from './manifest/index.js';
+import type {ExtMetadata, InstallType} from './manifest/index.js';
 export type CliCommandServer = 'server';
 export type CliCommandSetup = 'setup';
 export type CliCommandDriver = DriverType;
@@ -115,21 +115,17 @@ type EmbeddedDriverConstructor = new (
   createSession(...args: never[]): unknown;
 };
 
-/** An ESM namespace with at least one Appium driver export. */
-type EmbeddedDriverModule<Exports extends object> = {
-  [Name in keyof Exports]-?: Exports[Name] extends EmbeddedDriverConstructor ? Name : never;
-}[keyof Exports] &
-  (string | number) extends never
-  ? never
-  : Exports;
-
-type DriverSelectionEntry<Entry> = Entry extends string | EmbeddedDriverConstructor
-  ? Entry
-  : Entry extends {driver: EmbeddedDriverConstructor}
-    ? Entry & {automationName?: string; platformNames?: readonly string[]}
-    : Entry extends object
-      ? EmbeddedDriverModule<Entry>
-      : never;
+// A namespace may contain other exports. Resolve the declared mainClass at runtime.
+type EmbeddedDriverEntry = {
+  driver: EmbeddedDriverConstructor | Record<string, unknown>;
+  packageJson: {
+    name: string;
+    version: string;
+    appium: Pick<ExtMetadata<DriverType>, 'driverName' | 'automationName' | 'mainClass'> & {
+      platformNames: readonly string[];
+    };
+  };
+};
 
 export interface DriverExtArgs {
   driverCommand: CliExtensionSubcommand;
@@ -225,17 +221,13 @@ export type Args<
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 > = Cmd extends CliCommandServer ? SetOptional<CommonArgs<Cmd>, keyof ServerArgs> : ParsedArgs<Cmd, SubCmd>;
 
-/** Programmatic server options. Inferred driver exports are checked here and again at runtime. */
+/** Programmatic server options. Embedded drivers supply their own package metadata. */
 export type MainArgs<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
-  Drivers extends readonly (string | object)[] = readonly (string | object)[],
 > = Cmd extends CliCommandServer
   ? Omit<Args<Cmd, SubCmd>, 'useDrivers'> & {
-      useDrivers?: Drivers &
-        (readonly (string | object)[] extends Drivers
-          ? unknown
-          : {[Index in keyof Drivers]: DriverSelectionEntry<Drivers[Index]>});
+      useDrivers?: readonly (string | EmbeddedDriverEntry)[];
     }
   : Args<Cmd, SubCmd>;
 

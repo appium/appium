@@ -5,7 +5,7 @@ import {tempDir, fs} from '@appium/support';
 
 import {main} from '../../lib/main.js';
 
-it('should reject a programmatic driver module with no driver export', async function (t) {
+it('should reject an imported driver without its package metadata', async function (t) {
   const appiumHome = await tempDir.openDir();
   t.after(() => fs.rimraf(appiumHome));
   await assert.rejects(
@@ -13,9 +13,9 @@ it('should reject a programmatic driver module with no driver export', async fun
       appiumHome,
       loglevel: 'error',
       throwInsteadOfExit: true,
-      // @ts-expect-error A driver module must export an Appium driver constructor.
-      useDrivers: [{}],
+      // @ts-expect-error An imported driver must include its package.json.
+      useDrivers: [{driver: class TestDriver {}}],
     }),
-    /must expose exactly one Appium driver class; found 0/,
+    {name: 'TypeError', message: /packageJson/},
   );
 });

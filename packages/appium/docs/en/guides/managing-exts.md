@@ -95,27 +95,25 @@ load them without installing them through Appium's Extension CLI:
 
 ```js
 import {main} from 'appium';
-import AndroidUiautomator2Driver from 'appium-uiautomator2-driver';
+import * as uiautomator2 from 'appium-uiautomator2-driver';
+import uiautomator2Pkg from 'appium-uiautomator2-driver/package.json' with {type: 'json'};
 import XCUITestDriver from 'appium-xcuitest-driver';
+import xcuitestPkg from 'appium-xcuitest-driver/package.json' with {type: 'json'};
 
 await main({
   useDrivers: [
-    {driver: XCUITestDriver, platformNames: ['iOS', 'tvOS']},
-    {driver: AndroidUiautomator2Driver, automationName: 'UiAutomator2', platformNames: ['Android']},
+    {driver: XCUITestDriver, packageJson: xcuitestPkg},
+    {driver: uiautomator2, packageJson: uiautomator2Pkg},
   ],
 });
 ```
 
-For a class or an ESM namespace exporting one distinct driver class, Appium uses the class's
-static `automationName`, or the class name without the trailing `Driver`. This gives `XCUITest`
-for `XCUITestDriver`, but not `UiAutomator2` for `AndroidUiautomator2Driver`. Appium does not read
-package metadata from the class. Supply the published `automationName` explicitly in that case,
-as shown above. The same name applies to session matching and insecure-feature scopes.
-
-An explicit `platformNames` array overrides the class's static `platformNames`. If neither is
-provided, Appium matches by automation name alone; otherwise, it checks the requested platform
-case-insensitively. Repeated entries for the same driver and automation name must specify
-the same set of supported platforms.
+Pass each driver's imported class or module namespace together with its own `package.json`.
+An ESM driver using package exports must expose `./package.json` for this import.
+Appium reads `driverName`, `automationName`, `platformNames` and `mainClass` from the
+manifest's `appium` block. For a module namespace it loads the export named by `mainClass`.
+It does not infer driver names from class names or require you to repeat the supported platforms.
+Missing or invalid metadata causes a `TypeError` at startup.
 
 Imported drivers stay in memory and are not added to `extensions.yaml`. Startup still initializes
 `APPIUM_HOME`, reads or creates the manifest, and checks home permissions unless `noPermsCheck`

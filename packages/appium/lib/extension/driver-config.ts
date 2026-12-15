@@ -55,18 +55,12 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
 
   /** Returns automation names for installed and embedded drivers, keyed by driver name. */
   getAutomationNames(): Record<string, string> {
-    const names = Object.fromEntries(
-      Object.entries(this.installedExtensions).map(([name, data]) => [name, data.automationName]),
-    );
+    const names = new Map(Object.entries(this.installedExtensions).map(([name, data]) => [name, data.automationName]));
     for (const {driverName, automationName} of this.embeddedDrivers.values()) {
-      this.assertSameAutomationName(
-        driverName,
-        Object.hasOwn(names, driverName) ? names[driverName] : undefined,
-        automationName,
-      );
-      names[driverName] = automationName;
+      this.assertSameAutomationName(driverName, names.get(driverName), automationName);
+      names.set(driverName, automationName);
     }
-    return names;
+    return Object.fromEntries(names);
   }
 
   async validate(): Promise<ExtRecord<DriverType>> {
@@ -82,19 +76,19 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     this.assertSameAutomationName(driverName, this.installedExtensions[driverName]?.automationName, automationName);
     const existing = this.embeddedDrivers.get(automationKey);
     if (existing) {
-      if (existing.driver !== driver) {
+      if (existing.driver !== driver || existing.driverName !== driverName) {
         throw new TypeError(`Multiple embedded drivers claim automationName '${automationName}'`);
       }
-      const previous = new Set(existing.platformNames?.map((name) => name.toLowerCase()));
-      const incoming = new Set(entry.platformNames?.map((name) => name.toLowerCase()));
+      const previous = new Set(existing.platformNames.map((name) => name.toLowerCase()));
+      const incoming = new Set(entry.platformNames.map((name) => name.toLowerCase()));
       if (previous.size !== incoming.size || [...previous].some((name) => !incoming.has(name))) {
         throw new TypeError(`Conflicting platformNames for embedded driver '${automationName}'`);
       }
       return existing;
     }
-    for (const [otherAutomationName, embedded] of this.embeddedDrivers) {
-      if (otherAutomationName !== automationKey && embedded.driverName === driverName) {
-        throw new TypeError(`Multiple embedded automation names derive the driver name '${driverName}'`);
+    for (const embedded of this.embeddedDrivers.values()) {
+      if (embedded.driverName === driverName) {
+        throw new TypeError(`Multiple embedded drivers claim driverName '${driverName}'`);
       }
     }
     this.embeddedDrivers.set(automationKey, entry);
@@ -182,17 +176,14 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
 
     const embedded = this.embeddedDrivers.get(automationName.toLowerCase());
     if (embedded && (!this.activeDriverNames || this.activeDriverNames.has(embedded.driverName))) {
-      if (
-        embedded.platformNames &&
-        !embedded.platformNames.some((name) => name.toLowerCase() === platformName.toLowerCase())
-      ) {
+      if (!embedded.platformNames.some((name) => name.toLowerCase() === platformName.toLowerCase())) {
         throw new errors.SessionNotCreatedError(
           `Driver '${embedded.driverName}' supports automationName '${automationName}', ` +
             `but not platformName '${platformName}'. Supported platformNames are: ${JSON.stringify(embedded.platformNames)}`,
         );
       }
       log.info(`Using directly supplied '${embedded.driver.name}' driver for automationName '${automationName}'`);
-      return {driver: embedded.driver, version: '', driverName: embedded.driverName};
+      return {driver: embedded.driver, version: embedded.version, driverName: embedded.driverName};
     }
 
     try {

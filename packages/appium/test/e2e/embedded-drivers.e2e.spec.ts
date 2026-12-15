@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 import {BaseDriver} from '@appium/base-driver';
 import * as fakeDriver from '@appium/fake-driver';
+import fakeDriverPkg from '@appium/fake-driver/package.json' with {type: 'json'};
 import {fs, tempDir} from '@appium/support';
 import type {AppiumServer, DriverClass, InitialOpts, ServerArgs, UpdateServerCallback} from '@appium/types';
 
@@ -52,8 +53,6 @@ async function startEmbeddedServers(t: TestContext) {
   const TestDriver = BaseDriver as unknown as DriverClass;
   const hookArgs: Partial<ServerArgs>[] = [];
   class FirstDriver extends TestDriver {
-    static automationName = 'First';
-    static platformNames = ['TestOS'];
     static override updateServer: UpdateServerCallback = async (_app, _server, args) => {
       hookArgs.push(args);
     };
@@ -64,12 +63,12 @@ async function startEmbeddedServers(t: TestContext) {
       return this.isFeatureEnabled('foo');
     }
   }
-  class SecondDriver extends FirstDriver {
-    static override automationName = 'Original';
-    static override platformNames = ['OtherOS'];
-  }
+  class SecondDriver extends FirstDriver {}
 
-  for (const driver of [FirstDriver, SecondDriver]) {
+  for (const [driver, automationName, driverName] of [
+    [FirstDriver, 'First', 'first-test'],
+    [SecondDriver, 'Second', 'second-test'],
+  ] as const) {
     // A driver built with an earlier Appium release can have a different opts type.
     const externalDriver: new (opts: InitialOpts) => {
       opts: Pick<InitialOpts, 'port'>;
@@ -80,12 +79,17 @@ async function startEmbeddedServers(t: TestContext) {
       address: '127.0.0.1',
       port: 0,
       useDrivers: [
-        driver === FirstDriver
-          ? externalDriver
-          : {driver: externalDriver, automationName: 'Second', platformNames: ['TestOS']},
+        {
+          driver: externalDriver,
+          packageJson: {
+            name: driverName,
+            version: '1.0.0',
+            appium: {driverName, automationName, mainClass: driver.name, platformNames: ['TestOS']},
+          },
+        },
       ],
       relaxedSecurityEnabled: true,
-      denyInsecure: [driver === FirstDriver ? 'First:foo' : 'Second:foo'],
+      denyInsecure: [`${automationName}:foo`],
       loglevel: 'error',
       throwInsteadOfExit: true,
     });
@@ -115,11 +119,11 @@ it('should use normalized selected driver names in server hooks and startup logs
   const {hookArgs} = await startEmbeddedServers(t);
   assert.deepEqual(
     hookArgs.map((args) => args.useDrivers),
-    [['first'], ['second']],
+    [['first-test'], ['second-test']],
   );
   const startupMessages = info.mock.calls.map(({arguments: [message]}) => String(message));
-  assert.ok(startupMessages.includes("  - first (embedded, automationName 'First')"));
-  assert.ok(startupMessages.includes("  - second (embedded, automationName 'Second')"));
+  assert.ok(startupMessages.includes("  - first-test (embedded, automationName 'First')"));
+  assert.ok(startupMessages.includes("  - second-test (embedded, automationName 'Second')"));
   assert.ok(!startupMessages.some((message) => message.startsWith('  - fake@')));
 });
 
@@ -205,7 +209,7 @@ it('should accept a named-only driver namespace in separately annotated MainArgs
     port: 0,
     loglevel: 'error',
     throwInsteadOfExit: true,
-    useDrivers: [fakeDriver],
+    useDrivers: [{driver: fakeDriver, packageJson: fakeDriverPkg}],
   };
   const server = await main(opts);
   assert.ok(server);

@@ -12,6 +12,23 @@ import {log} from '../../../lib/logger.js';
 
 const TestDriver = BaseDriver as unknown as DriverClass;
 
+function entry(driver: object, appium: Record<string, unknown> = {}) {
+  return {
+    driver,
+    packageJson: {
+      name: 'test-driver',
+      version: '1.2.3',
+      appium: {
+        driverName: 'example',
+        automationName: 'Example',
+        platformNames: ['iOS', 'tvOS', 'watchOS'],
+        mainClass: 'ExampleDriver',
+        ...appium,
+      },
+    },
+  };
+}
+
 describe('embedded driver selection', function () {
   const shared = DriverConfig.create(Manifest.getInstance('embedded-driver-spec'));
   let driverConfig: DriverConfig;
@@ -20,129 +37,25 @@ describe('embedded driver selection', function () {
     driverConfig = shared.createServerConfig();
   });
 
-  it('should reject different embedded classes with the same automation name', async function () {
-    class FirstDriver extends TestDriver {
-      static automationName = 'Shared';
-    }
-    class SecondDriver extends TestDriver {
-      static automationName = 'shared';
-    }
-    await assert.rejects(loadActiveDrivers(driverConfig, 1, [FirstDriver, SecondDriver]), /Multiple embedded drivers/);
-  });
-
-  it('should reject embedded automation names that derive the same driver name', async function () {
-    class FirstDriver extends TestDriver {
-      static automationName = 'My-Driver';
-    }
-    class SecondDriver extends TestDriver {
-      static automationName = 'MyDriver';
-    }
-    await assert.rejects(
-      loadActiveDrivers(driverConfig, 1, [FirstDriver, SecondDriver]),
-      /derive the driver name 'mydriver'/,
-    );
-  });
-
-  it('should reject an embedded automation name without a usable driver name', async function () {
-    class InvalidDriver extends TestDriver {
-      static automationName = '!';
-    }
-    await assert.rejects(loadActiveDrivers(driverConfig, 1, [InvalidDriver]), /Could not derive a driver name/);
-  });
-
-  it('should activate a repeated embedded constructor only once', async function () {
-    class EmbeddedDriver extends TestDriver {}
-    const drivers = await loadActiveDrivers(driverConfig, 1, [EmbeddedDriver, {default: EmbeddedDriver}]);
-    assert.deepEqual([...drivers], [[EmbeddedDriver, 'embedded']]);
-  });
-
-  it('should reject conflicting platforms for the same embedded class and automation name', async function () {
-    class SharedDriver extends TestDriver {}
-    const ios = {driver: SharedDriver, automationName: 'Shared', platformNames: ['iOS']};
-    await assert.rejects(
-      loadActiveDrivers(driverConfig, 1, [ios, {...ios, platformNames: ['Android']}]),
-      /Conflicting platformNames/,
-    );
-    await assert.rejects(loadActiveDrivers(driverConfig, 1, [ios, SharedDriver]), /Conflicting platformNames/);
-    assert.equal(
-      (await driverConfig.findMatchingDriver({automationName: 'Shared', platformName: 'iOS'})).driver,
-      SharedDriver,
-    );
-  });
-
-  it('should ignore case, order and duplicates when comparing equivalent embedded platforms', async function () {
-    class SharedDriver extends TestDriver {}
-    const first = {driver: SharedDriver, platformNames: ['iOS', 'tvOS']};
-    const second = {driver: SharedDriver, platformNames: ['TVOS', 'ios', 'iOS']};
-    const drivers = await loadActiveDrivers(driverConfig, 1, [first, second]);
-    assert.deepEqual([...drivers], [[SharedDriver, 'shared']]);
-    await assert.rejects(
-      driverConfig.findMatchingDriver({automationName: 'Shared', platformName: 'Android'}),
-      /platformName 'Android'/,
-    );
-  });
-
-  it('should reject an ambiguous module namespace', async function () {
-    class FirstDriver extends TestDriver {}
-    class SecondDriver extends TestDriver {}
-    await assert.rejects(
-      loadActiveDrivers(driverConfig, 1, [{FirstDriver, SecondDriver}]),
-      /exactly one Appium driver class/,
-    );
-  });
-
-  it('should load the literal imported driver module without Appium discovery', async function () {
-    class LiteralDriver {
-      async createSession(): Promise<void> {}
-    }
-    const driver = LiteralDriver as unknown as DriverClass;
-    const moduleNamespace = {default: driver, LiteralDriver: driver};
-
-    const drivers = await loadActiveDrivers(driverConfig, 1, [moduleNamespace]);
-    assert.equal([...drivers.keys()][0], driver);
-    assert.deepEqual([...drivers.values()], ['literal']);
-    assert.deepEqual(
-      await driverConfig.findMatchingDriver({
-        automationName: 'Literal',
-        platformName: 'Fake',
-      }),
-      {driver, version: '', driverName: 'literal'},
-    );
-    assert.deepEqual(driverConfig.manifest.getExtensionData('driver'), {});
-  });
-
-  it('should reject a session for a platform excluded by the embedded driver', async function () {
-    class IOSDriver extends TestDriver {
+  it('should use the driver manifest, not the class name or static fields', async function () {
+    class AndroidUiautomator2Driver extends TestDriver {
+      static automationName = 'NotTheAutomationName';
       static platformNames = ['iOS'];
     }
-    driverConfig.addEmbeddedDriver(IOSDriver);
-    await assert.rejects(
-      driverConfig.findMatchingDriver({automationName: 'IOS', platformName: 'Android'}),
-      /platformName 'Android'/,
-    );
-    assert.equal(
-      (await driverConfig.findMatchingDriver({automationName: 'ios', platformName: 'IOS'})).driver,
-      IOSDriver,
-    );
-  });
-
-  it('should reject invalid embedded platform metadata', function () {
-    class InvalidDriver extends TestDriver {
-      static platformNames = ['iOS', 42];
-    }
-    assert.throws(() => driverConfig.addEmbeddedDriver(InvalidDriver), /platformNames/);
-  });
-
-  it('should use explicit metadata when the class name differs from the published automation name', async function () {
-    class AndroidUiautomator2Driver extends TestDriver {}
-    const entry = {driver: AndroidUiautomator2Driver, automationName: 'UiAutomator2', platformNames: ['Android']};
-    const drivers = await loadActiveDrivers(driverConfig, 1, [entry]);
-    assert.deepEqual([...drivers], [[AndroidUiautomator2Driver, 'uiautomator2']]);
-    assert.deepEqual(driverConfig.getAutomationNames(), {uiautomator2: 'UiAutomator2'});
-    assert.equal(
-      (await driverConfig.findMatchingDriver({automationName: 'uiautomator2', platformName: 'ANDROID'})).driver,
-      AndroidUiautomator2Driver,
-    );
+    const android = entry(AndroidUiautomator2Driver, {
+      driverName: 'android-uia2',
+      automationName: 'UiAutomator2',
+      mainClass: 'AndroidUiautomator2Driver',
+      platformNames: ['Android'],
+    });
+    const drivers = await loadActiveDrivers(driverConfig, 1, [android]);
+    assert.deepEqual([...drivers], [[AndroidUiautomator2Driver, 'android-uia2']]);
+    assert.deepEqual(driverConfig.getAutomationNames(), {'android-uia2': 'UiAutomator2'});
+    assert.deepEqual(await driverConfig.findMatchingDriver({automationName: 'uiautomator2', platformName: 'ANDROID'}), {
+      driver: AndroidUiautomator2Driver,
+      version: '1.2.3',
+      driverName: 'android-uia2',
+    });
     await assert.rejects(
       driverConfig.findMatchingDriver({automationName: 'UiAutomator2', platformName: 'iOS'}),
       (err) => {
@@ -154,16 +67,106 @@ describe('embedded driver selection', function () {
     );
   });
 
-  it('should reject invalid explicit driver metadata', async function () {
-    class ImportedDriver extends TestDriver {}
+  it('should select mainClass among multiple exports and support every declared platform', async function () {
+    class ExampleDriver extends TestDriver {}
+    class OtherDriver extends TestDriver {}
+    const imported = entry({default: OtherDriver, OtherDriver, ExampleDriver});
+    const drivers = await loadActiveDrivers(driverConfig, 1, [imported]);
+    assert.deepEqual([...drivers], [[ExampleDriver, 'example']]);
+    assert.deepEqual(driverConfig.manifest.getExtensionData('driver'), {});
+    assert.equal(
+      (await driverConfig.findMatchingDriver({automationName: 'Example', platformName: 'watchOS'})).driver,
+      ExampleDriver,
+    );
+  });
+
+  it('should reject a missing or invalid mainClass export without guessing another class', function () {
+    for (const driver of [{default: TestDriver}, {ExampleDriver: class {}}, {}, undefined]) {
+      assert.throws(() => driverConfig.addEmbeddedDriver({...entry(TestDriver), driver}), {
+        name: 'TypeError',
+        message: /module exporting 'ExampleDriver'/,
+      });
+    }
+  });
+
+  it('should require the driver package.json, including for bare classes and namespaces', function () {
+    for (const value of [TestDriver, {ExampleDriver: TestDriver}, {driver: TestDriver, automationName: 'Fallback'}]) {
+      assert.throws(() => driverConfig.addEmbeddedDriver(value), {name: 'TypeError', message: /packageJson/});
+    }
+  });
+
+  it('should reject invalid package and appium metadata with TypeError', function () {
+    const {packageJson} = entry(TestDriver);
+    for (const [overrides, message] of [
+      [{version: 1}, /version/],
+      [{name: undefined}, /name/],
+      [{appium: undefined}, /driverName/],
+    ] as const) {
+      assert.throws(
+        () => driverConfig.addEmbeddedDriver({driver: TestDriver, packageJson: {...packageJson, ...overrides}}),
+        {name: 'TypeError', message},
+      );
+    }
+    for (const [metadata, message] of [
+      [{driverName: '  '}, /driverName/],
+      [{driverName: 42}, /driverName/],
+      [{mainClass: undefined}, /mainClass/],
+      [{automationName: null}, /automationName/],
+      [{automationName: ''}, /automationName/],
+      [{platformNames: []}, /platformNames/],
+      [{platformNames: ['iOS', 42]}, /platformName/],
+      [{platformNames: [' ']}, /platformName/],
+    ] as const) {
+      assert.throws(() => driverConfig.addEmbeddedDriver(entry(TestDriver, metadata)), {name: 'TypeError', message});
+    }
+    assert.deepEqual(driverConfig.getAutomationNames(), {});
+  });
+
+  it('should reject two drivers claiming the same automation name or driver name', async function () {
+    class OtherDriver extends TestDriver {}
+    const first = entry(TestDriver);
     await assert.rejects(
-      loadActiveDrivers(driverConfig, 1, [{driver: ImportedDriver, automationName: 42}]),
-      /automationName/,
+      loadActiveDrivers(driverConfig, 1, [first, entry(OtherDriver, {automationName: 'EXAMPLE'})]),
+      /Multiple embedded drivers claim automationName/,
     );
     await assert.rejects(
-      loadActiveDrivers(driverConfig, 1, [{driver: ImportedDriver, platformNames: []}]),
-      /platformNames/,
+      loadActiveDrivers(driverConfig, 1, [first, entry(OtherDriver, {automationName: 'Other'})]),
+      /Multiple embedded drivers claim driverName/,
     );
+  });
+
+  it('should reject conflicting names or supported platforms for one driver', async function () {
+    const first = entry(TestDriver);
+    await assert.rejects(
+      loadActiveDrivers(driverConfig, 1, [first, entry(TestDriver, {driverName: 'other'})]),
+      /Multiple embedded drivers/,
+    );
+    await assert.rejects(
+      loadActiveDrivers(driverConfig, 1, [first, entry(TestDriver, {platformNames: ['Android']})]),
+      /Conflicting platformNames/,
+    );
+  });
+
+  it('should reject an embedded name that conflicts with installed metadata', function (t) {
+    const installed = {example: {automationName: 'Other'}} as unknown as typeof driverConfig.installedExtensions;
+    t.mock.getter(driverConfig, 'installedExtensions', () => installed);
+    assert.throws(() => driverConfig.addEmbeddedDriver(entry(TestDriver)), {
+      name: 'TypeError',
+      message: /both use the name 'example' for different automation names/,
+    });
+    assert.deepEqual(driverConfig.getAutomationNames(), {example: 'Other'});
+  });
+
+  it('should preserve a manifest name that is also an object property', function () {
+    driverConfig.addEmbeddedDriver(entry(TestDriver, {driverName: '__proto__'}));
+    assert.deepEqual(driverConfig.getAutomationNames(), {['__proto__']: 'Example'});
+  });
+
+  it('should activate an equivalent repeated entry only once', async function () {
+    const first = entry(TestDriver);
+    const second = entry({ExampleDriver: TestDriver}, {platformNames: ['TVOS', 'ios', 'iOS', 'watchOS']});
+    const drivers = await loadActiveDrivers(driverConfig, 1, [first, second]);
+    assert.deepEqual([...drivers], [[TestDriver, 'example']]);
   });
 
   it('should keep driver input order after mixed selection, shadowing and deduplication', async function (t) {
@@ -182,10 +185,11 @@ describe('embedded driver selection', function () {
       a: {automationName: 'A'},
       b: {automationName: 'B'},
     } as unknown as typeof driverConfig.installedExtensions;
+    const importedB = entry(BDriver, {driverName: 'b', automationName: 'B', mainClass: 'BDriver'});
     for (const selections of [
       ['a', 'b'],
-      ['a', BDriver],
-      ['b', 'a', BDriver, BDriver],
+      ['a', importedB],
+      ['b', 'a', importedB, importedB],
     ] as const) {
       const config = shared.createServerConfig();
       t.mock.getter(config, 'installedExtensions', () => installed);

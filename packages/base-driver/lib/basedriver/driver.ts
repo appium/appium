@@ -90,6 +90,8 @@ export class BaseDriver<
   serverHost?: string;
   serverPort?: number;
   serverPath?: string;
+  /** @inheritdoc */
+  declare initialSettings?: Readonly<Partial<Settings>>;
   supportedLogTypes: Readonly<LogDefRecord> = {};
 
   private readonly pendingCommandControllers = new Set<AbortController>();

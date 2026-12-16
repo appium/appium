@@ -1,7 +1,7 @@
 import {createReadStream, type Stats} from 'node:fs';
 import {lstat, readlink, realpath, stat} from 'node:fs/promises';
 import path from 'node:path';
-import {finished, type Readable} from 'node:stream';
+import {pipeline, type Readable, Transform} from 'node:stream';
 
 import picomatch from 'picomatch';
 import {ZipFile} from 'yazl';
@@ -45,6 +45,7 @@ export function createZipStream(srcPath: string, opts: ZipArchiveOptions): Reada
 /**
  * Creates a ZIP archive stream with a single entry compressed from the given stream.
  * The input is destroyed if the output is closed early, and any failure destroys the returned stream.
+ * The input must provide bytes (buffers or strings), anything else fails the archive.
  *
  * @param input The entry contents
  * @param name The entry name inside the archive
@@ -53,22 +54,38 @@ export function createZipStream(srcPath: string, opts: ZipArchiveOptions): Reada
 export function createZipStreamFromReadable(input: Readable, name: string, opts: {level: number}): Readable {
   const zip = new ZipFile();
   const output = zip.outputStream as Readable;
+  // yazl would fail with an uncaught error on anything but buffers
+  const bytes = new Transform({
+    writableObjectMode: true,
+    transform(chunk: unknown, _encoding, next) {
+      if (typeof chunk === 'string') {
+        next(null, Buffer.from(chunk));
+      } else if (ArrayBuffer.isView(chunk)) {
+        next(null, Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength));
+      } else {
+        next(new TypeError(`The entry stream must provide bytes, but got ${typeof chunk}`));
+      }
+    },
+  });
   try {
     // Throws on an invalid entry name
-    zip.addReadStream(input, name, {compressionLevel: opts.level});
+    zip.addReadStream(bytes, name, {compressionLevel: opts.level});
   } catch (err) {
+    // A pending failure of the input (e.g. a missing file) must not become an unhandled error
+    input.on('error', () => {});
     input.destroy();
     throw err;
   }
   zip.on('error', (err) => output.destroy(err));
-  // Also reports a premature close, e.g. the input being destroyed without an error
-  const stopWatching = finished(input, {writable: false}, (err) => {
-    stopWatching();
+  // Reports the failures of the input, including a premature close (e.g. a destroy without an error)
+  // oxlint-disable-next-line promise/prefer-await-to-callbacks -- the output is destroyed with the failure
+  pipeline(input, bytes, (err) => {
     if (err) {
       output.destroy(err);
     }
   });
-  output.once('close', () => input.destroy());
+  // A finished input is left alone, so that the writable side of a duplex stays usable
+  output.once('close', () => !input.readableEnded && input.destroy());
   zip.end();
   return output;
 }

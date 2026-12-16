@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fsSync, {readdirSync} from 'node:fs';
 import {utimes} from 'node:fs/promises';
 import path from 'node:path';
-import {Readable, Writable} from 'node:stream';
+import {Duplex, Readable, Writable} from 'node:stream';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 import zlib from 'node:zlib';
 
@@ -1199,6 +1199,68 @@ describe('#zip', function () {
       await zip.toArchive(fsSync.createWriteStream(Buffer.from(dstPath)), {cwd: folder});
       await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'buf-out'));
       assert.deepEqual(await fs.readdir(path.resolve(tmpRoot, 'buf-out')), ['a.txt']);
+    });
+
+    it('should require cwd for a file stream destination and not guess it', async function () {
+      const dstPath = path.resolve(tmpRoot, 'no-cwd.zip');
+      await assert.rejects(zip.toArchive(fsSync.createWriteStream(dstPath)), /must be set/);
+    });
+
+    it('should ignore the path of a generic writable', async function () {
+      const folder = path.resolve(tmpRoot, 'generic-src');
+      await fs.mkdir(folder, {recursive: true});
+      await fs.writeFile(path.resolve(folder, 'a.txt'), 'a');
+      const chunks: Buffer[] = [];
+      const dst = Object.assign(
+        new Writable({
+          write(chunk: Buffer, _enc, next) {
+            chunks.push(chunk);
+            next();
+          },
+        }),
+        {path: '/api-with-no-local-folder/archive'},
+      );
+      await zip.toArchive(dst, {cwd: folder});
+      assert.ok(Buffer.concat(chunks).length > 0);
+    });
+
+    it('should not fail with an unhandled error if the setup fails while the streams are still opening', async function () {
+      await assert.rejects(
+        zip.toArchive(path.resolve(tmpRoot, 'bad-name.zip'), {
+          stream: fsSync.createReadStream(path.resolve(tmpRoot, 'missing.txt')),
+          name: '../bad',
+        }),
+        /invalid relative path/,
+      );
+      await assert.rejects(
+        zip.toArchive(fsSync.createWriteStream(path.resolve(tmpRoot, 'no', 'such', 'dir.zip'))),
+        /must be set/,
+      );
+      // Give the pending open errors time to surface
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    it('should leave the writable side of a finished duplex input usable', async function () {
+      const input = new Duplex({allowHalfOpen: true, read() {}, write: (_c, _e, next) => next()});
+      input.push(Buffer.from('Hi'));
+      input.push(null);
+      await zip.toArchive(path.resolve(tmpRoot, 'duplex.zip'), {stream: input, name: 'x.txt'});
+      assert.ok(!input.destroyed);
+      input.end();
+    });
+
+    it('should reject if the input provides something other than bytes', async function () {
+      await assert.rejects(
+        zip.toArchive(path.resolve(tmpRoot, 'objects.zip'), {stream: Readable.from([{foo: 1}]), name: 'x'}),
+        /must provide bytes/,
+      );
+    });
+
+    it('should accept an input of strings and typed arrays', async function () {
+      const dstPath = path.resolve(tmpRoot, 'mixed.zip');
+      await zip.toArchive(dstPath, {stream: Readable.from(['He', new Uint8Array([108, 108, 111])]), name: 'x.txt'});
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'mixed-out'));
+      assert.strictEqual(await fs.readFile(path.resolve(tmpRoot, 'mixed-out', 'x.txt'), 'utf8'), 'Hello');
     });
 
     it('should not create the destination or leak the input if the entry name is invalid', async function () {

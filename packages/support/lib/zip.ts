@@ -1,3 +1,4 @@
+import nodeFs from 'node:fs';
 import path from 'node:path';
 import stream from 'node:stream';
 import {pipeline} from 'node:stream/promises';
@@ -337,7 +338,7 @@ export async function assertValidZip(filePath: string): Promise<boolean> {
  * Creates an archive based on the given glob pattern, or from a single readable stream
  *
  * @param dst - The resulting archive path or a writable stream (ended when the archive is complete,
- * destroyed on failure). A file-backed stream located inside `cwd` is excluded from the archive.
+ * destroyed on failure). A file stream (`fs.WriteStream`) located inside `cwd` is excluded from the archive.
  * @param src - Source options, or a stream with the name of the only archive entry.
  * `cwd` is required for a folder source if `dst` is a stream.
  * @param opts - Compression options
@@ -349,22 +350,25 @@ export async function toArchive(
   opts: ZipCompressionOptions = {},
 ): Promise<void> {
   const {level = 9} = opts;
-  const dstPath = typeof dst === 'string' ? dst : (dst as {path?: unknown}).path;
-  const exclude = Buffer.isBuffer(dstPath) ? dstPath.toString() : typeof dstPath === 'string' ? dstPath : undefined;
+  // Only a file stream has a path that is known to be local
+  const dstPath = typeof dst === 'string' ? dst : dst instanceof nodeFs.WriteStream ? dst.path : undefined;
+  const exclude = Buffer.isBuffer(dstPath) ? dstPath.toString() : dstPath;
   let archive: stream.Readable;
   try {
     if ('stream' in src) {
       archive = createZipStreamFromReadable(src.stream, src.name, {level});
     } else {
-      const {pattern = '**/*', cwd = exclude && path.dirname(exclude), ignore = []} = src;
+      const {pattern = '**/*', cwd = typeof dst === 'string' ? path.dirname(dst) : undefined, ignore = []} = src;
       if (!cwd) {
-        throw new Error('The source folder must be set if the destination is not a file path');
+        throw new Error('The source folder must be set if the destination is a stream');
       }
       archive = createZipStream(cwd, {level, pattern, ignore, exclude});
     }
   } catch (err) {
     // Takes ownership of the destination, like on any other failure
     if (typeof dst !== 'string') {
+      // A pending failure of the destination (e.g. a missing folder) must not become an unhandled error
+      dst.on('error', () => {});
       dst.destroy();
     }
     throw err;

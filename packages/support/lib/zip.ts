@@ -2,6 +2,7 @@ import nodeFs from 'node:fs';
 import path from 'node:path';
 import stream from 'node:stream';
 import {pipeline} from 'node:stream/promises';
+import {promisify} from 'node:util';
 
 import type * as yauzl from 'yauzl';
 
@@ -350,9 +351,13 @@ export async function toArchive(
   opts: ZipCompressionOptions = {},
 ): Promise<void> {
   const {level = 9} = opts;
-  // Only a file stream has a path that is known to be local
-  const dstPath = typeof dst === 'string' ? dst : dst instanceof nodeFs.WriteStream ? dst.path : undefined;
+  // Only a file stream has a path or a descriptor that is known to be local
+  const fileStream = dst instanceof nodeFs.WriteStream ? dst : undefined;
+  const dstPath = typeof dst === 'string' ? dst : fileStream?.path;
   const exclude = Buffer.isBuffer(dstPath) ? dstPath.toString() : dstPath;
+  // A stream of an open file handle has no path
+  const fd = (fileStream as {fd?: number | null} | undefined)?.fd;
+  const excludeFile = typeof fd === 'number' ? await statOpenFile(fd) : undefined;
   let archive: stream.Readable;
   try {
     if ('stream' in src) {
@@ -362,7 +367,7 @@ export async function toArchive(
       if (!cwd) {
         throw new Error('The source folder must be set if the destination is a stream');
       }
-      archive = createZipStream(cwd, {level, pattern, ignore, exclude});
+      archive = createZipStream(cwd, {level, pattern, ignore, exclude, excludeFile});
     }
   } catch (err) {
     // Takes ownership of the destination, like on any other failure
@@ -374,7 +379,25 @@ export async function toArchive(
     throw err;
   }
   // The destination is opened last, so invalid arguments do not leave an empty file behind
-  await pipeline(archive, typeof dst === 'string' ? fs.createWriteStream(dst) : dst);
+  let output: stream.Writable;
+  try {
+    output = typeof dst === 'string' ? fs.createWriteStream(dst) : dst;
+  } catch (err) {
+    // The archive might be already filled from the input, whose failures must not be left unhandled
+    archive.on('error', () => {});
+    archive.destroy();
+    throw err;
+  }
+  await pipeline(archive, output);
+}
+
+async function statOpenFile(fd: number): Promise<{dev: number; ino: number} | undefined> {
+  try {
+    const {dev, ino} = await promisify(nodeFs.fstat)(fd);
+    return {dev, ino};
+  } catch {
+    return undefined;
+  }
 }
 
 export default {

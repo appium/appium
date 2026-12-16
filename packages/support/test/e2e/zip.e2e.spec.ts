@@ -1201,6 +1201,28 @@ describe('#zip', function () {
       assert.deepEqual(await fs.readdir(path.resolve(tmpRoot, 'buf-out')), ['a.txt']);
     });
 
+    it('should exclude the destination of an open file handle located inside the source folder', async function () {
+      const folder = path.resolve(tmpRoot, 'handle-src');
+      await fs.mkdir(folder, {recursive: true});
+      await fs.writeFile(path.resolve(folder, 'a.txt'), 'a');
+      const dstPath = path.resolve(folder, 'self.zip');
+      const handle = await fsSync.promises.open(dstPath, 'w');
+      await zip.toArchive(handle.createWriteStream(), {cwd: folder});
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'handle-out'));
+      assert.deepEqual(await fs.readdir(path.resolve(tmpRoot, 'handle-out')), ['a.txt']);
+    });
+
+    it('should not fail with an unhandled error if the destination cannot be created', async function () {
+      await assert.rejects(
+        zip.toArchive('bad\0name', {
+          stream: fsSync.createReadStream(path.resolve(tmpRoot, 'missing.txt')),
+          name: 'x',
+        }),
+        {code: 'ERR_INVALID_ARG_VALUE'},
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
     it('should require cwd for a file stream destination and not guess it', async function () {
       const dstPath = path.resolve(tmpRoot, 'no-cwd.zip');
       await assert.rejects(zip.toArchive(fsSync.createWriteStream(dstPath)), /must be set/);

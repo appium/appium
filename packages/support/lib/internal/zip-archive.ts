@@ -18,6 +18,8 @@ export interface ZipArchiveOptions {
   ignore?: string[];
   /** Full path to a file that must not be added, e.g. the archive being written into the source folder */
   exclude?: string;
+  /** Identity of an open file that must not be added, for when its path is not known */
+  excludeFile?: {dev: number; ino: number};
 }
 
 /**
@@ -130,8 +132,12 @@ async function addEntry(
   }
 }
 
+function isSameFile(stats: Stats, file?: {dev: number; ino: number}): boolean {
+  return Boolean(file) && stats.ino === file?.ino && stats.dev === file?.dev;
+}
+
 async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: ZipArchiveOptions): Promise<void> {
-  const {level, pattern, ignore, exclude} = opts;
+  const {level, pattern, ignore, exclude, excludeFile} = opts;
   const resolved = path.resolve(srcPath);
   // The root is followed if it is a symlink, while the entries below it are not
   if (!(await stat(resolved)).isDirectory()) {
@@ -154,7 +160,7 @@ async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: Z
     if (output.destroyed) {
       return;
     }
-    if (absPath === root || absPath === excluded) {
+    if (absPath === root || absPath === excluded || isSameFile(stats, excludeFile)) {
       continue;
     }
     const name = path.relative(root, absPath).split(path.sep).join('/');

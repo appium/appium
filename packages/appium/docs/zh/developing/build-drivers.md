@@ -349,6 +349,35 @@ schema 的规则如下：
 }
 ```
 
+### Allow install scripts of your dependencies
+
+Recent npm versions require the root project to approve the dependencies that run install scripts
+(for example native addons that fall back to compiling from source). For an extension, the root
+project is the Appium home folder, so npm ignores the `allowScripts` field of your own
+`package.json` there. To make this work, declare the policy for your dependencies in
+`allowScripts` and Appium adds it to the `package.json` of the Appium home when your extension is
+installed from the npm registry:
+
+```json
+{
+  "allowScripts": {
+    "native-addon": true,
+    "package-that-downloads-things": false
+  }
+}
+```
+
+The policy is not kept in the `package.json` of the Appium home: Appium adds the entries for the
+duration of `npm install` and removes them afterwards. While another extension is being installed,
+npm checks the dependencies of all the extensions, so Appium also adds the policies of the
+extensions installed from the registry earlier. Their entries are narrowed to the versions of the
+dependencies that are installed for them; another extension that depends on exactly the same
+version of such a package is covered by the same entry. Entries for packages that the user has
+already decided on are skipped, so the decision of the user always wins, and a denial always wins
+over an approval. The policy of the exact version that is installed is used. This only applies to `appium driver install` and
+`appium plugin install` of a published package. Extensions installed from a local path keep their
+dependencies in their own folder and use their own `allowScripts`.
+
 ### 添加驱动脚本
 
 有时你可能希望驱动用户能够在会话上下文之外运行脚本（例如运行一个预先构建驱动某些部分的脚本）。为支持这一点，你可以在 Appium 扩展元数据的 `scripts` 字段中添加一个"脚本名 → JS 文件"的映射。假设你在项目的 `scripts` 目录下创建了一个名为 `driver-prebuild.js` 的脚本，那么可以像这样添加`scripts` 字段：

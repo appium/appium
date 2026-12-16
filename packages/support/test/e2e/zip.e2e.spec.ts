@@ -1223,6 +1223,18 @@ describe('#zip', function () {
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
 
+    it('should reject if the input fails while the destination is an open file handle', async function () {
+      const handle = await fsSync.promises.open(path.resolve(tmpRoot, 'handle-dst.zip'), 'w');
+      await assert.rejects(
+        zip.toArchive(handle.createWriteStream(), {
+          stream: fsSync.createReadStream(path.resolve(tmpRoot, 'missing.txt')),
+          name: 'x',
+        }),
+        {code: 'ENOENT'},
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
     it('should require cwd for a file stream destination and not guess it', async function () {
       const dstPath = path.resolve(tmpRoot, 'no-cwd.zip');
       await assert.rejects(zip.toArchive(fsSync.createWriteStream(dstPath)), /must be set/);

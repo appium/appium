@@ -2,7 +2,6 @@ import nodeFs from 'node:fs';
 import path from 'node:path';
 import stream from 'node:stream';
 import {pipeline} from 'node:stream/promises';
-import {promisify} from 'node:util';
 
 import type * as yauzl from 'yauzl';
 
@@ -357,7 +356,7 @@ export async function toArchive(
   const exclude = Buffer.isBuffer(dstPath) ? dstPath.toString() : dstPath;
   // A stream of an open file handle has no path
   const fd = (fileStream as {fd?: number | null} | undefined)?.fd;
-  const excludeFile = typeof fd === 'number' ? await statOpenFile(fd) : undefined;
+  const excludeFile = typeof fd === 'number' ? statOpenFile(fd) : undefined;
   let archive: stream.Readable;
   try {
     if ('stream' in src) {
@@ -391,9 +390,10 @@ export async function toArchive(
   await pipeline(archive, output);
 }
 
-async function statOpenFile(fd: number): Promise<{dev: number; ino: number} | undefined> {
+// Synchronous, so that no stream is left unwatched while waiting
+function statOpenFile(fd: number): {dev: number; ino: number} | undefined {
   try {
-    const {dev, ino} = await promisify(nodeFs.fstat)(fd);
+    const {dev, ino} = nodeFs.fstatSync(fd);
     return {dev, ino};
   } catch {
     return undefined;

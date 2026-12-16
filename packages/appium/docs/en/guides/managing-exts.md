@@ -132,3 +132,10 @@ requested. Only active drivers contribute hooks and routes or match
 a session. Startup rejects conflicting embedded driver names or automation names, and rejects
 one class being activated under two different names. Installed-only selections retain their
 existing behavior.
+
+Appium warns if an imported package declares a `peerDependencies.appium` range that excludes the
+running version. Supplying a class does **not** register its `appium.schema` with the server.
+An embedded-only driver therefore gets no schema defaults or driver-specific CLI options. Its
+`driver.<name>` settings in a config file can be rejected as unknown. Values passed programmatically
+in `args.driver.<name>` are not validated against the imported schema. Install the driver through the
+extension CLI if you need schema-based configuration.

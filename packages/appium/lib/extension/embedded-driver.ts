@@ -1,6 +1,9 @@
 import type {DriverClass, DriverType} from '@appium/types';
 import type {ExtPackageJson} from 'appium/types/index.js';
+import {satisfies} from 'semver';
 
+import {APPIUM_VER} from '../helpers/build.js';
+import {log} from '../logger.js';
 import {manifestValidator} from './manifest/index.js';
 
 export type EmbeddedDriver = {
@@ -39,6 +42,12 @@ export function describeEmbeddedDriver(value: object): EmbeddedDriver {
       : driver;
   if (!isDriverClass(resolved)) {
     throw new TypeError(`Expected an Appium driver class or a module exporting '${mainClass}' from '${pkgName}'`);
+  }
+  const peer = packageJson.peerDependencies?.appium;
+  if (typeof peer === 'string' && !satisfies(APPIUM_VER, peer, {includePrerelease: true})) {
+    log.warn(
+      `Embedded driver '${driverName}' (package '${pkgName}') requires Appium ${peer}, but the current version is v${APPIUM_VER}.`,
+    );
   }
   return {driver: resolved, driverName, automationName, platformNames: [...platformNames], version};
 }

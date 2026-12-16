@@ -140,11 +140,10 @@ export function buildServerOpts(
   parsedArgs: ParsedArgs<CliCommandServer>,
   driverClasses: DriverNameMap,
   pluginClasses: PluginNameMap,
+  hookNames: string[],
 ): {serverOpts: ServerOpts; normalizedBasePath: string} {
   const routeConfiguringFunction = makeRouter(appiumDriver);
-  // Normalize embedded classes to the names expected by hooks.
-  const activeNames = appiumDriver.driverConfig.activeProgrammaticDriverNames;
-  const cliArgs = activeNames ? {...parsedArgs, useDrivers: activeNames} : parsedArgs;
+  const cliArgs = {...parsedArgs, useDrivers: hookNames};
   const serverOpts: ServerOpts = {
     routeConfiguringFunction,
     port: parsedArgs.port,

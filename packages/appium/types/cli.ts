@@ -121,6 +121,7 @@ type EmbeddedDriverEntry = {
   packageJson: {
     name: string;
     version: string;
+    peerDependencies?: {appium?: string; [name: string]: string | undefined};
     appium: Pick<ExtMetadata<DriverType>, 'driverName' | 'automationName' | 'mainClass'> & {
       platformNames: readonly string[];
     };

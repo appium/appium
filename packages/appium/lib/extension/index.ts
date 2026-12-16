@@ -7,6 +7,7 @@ import {USE_ALL_PLUGINS} from '../constants.js';
 import {log} from '../logger.js';
 import {withManifestLock, zip} from '../utils/index.js';
 import {DriverConfig, type DriverNameMap} from './driver-config.js';
+import {resolveDriverSelection, type DriverSelection} from './driver-selection.js';
 import type {ExtensionListProvider} from './extension-config.js';
 import {Manifest} from './manifest/index.js';
 import {PluginConfig} from './plugin-config.js';
@@ -110,72 +111,13 @@ export async function loadActiveDrivers(
   driverConfig: DriverConfig,
   maxParallelImports: number,
   useDrivers: readonly (string | object)[] = [],
-): Promise<DriverNameMap> {
-  const {driverNames, orderedEntries} = resolveDriverEntries(driverConfig, useDrivers);
-  const selectedNames = driverConfig.getPreferredDriverNames(driverNames);
-  const pairs = (await importExtensions('driver', driverConfig, selectedNames, maxParallelImports)) as Array<
-    [DriverClass, string]
-  >;
-  const drivers = mergeDriverPairs(orderedEntries, pairs);
-  driverConfig.setActiveDrivers(drivers);
-  return drivers;
-}
-
-/** Resolves selection inputs and registers programmatic drivers before applying precedence. */
-function resolveDriverEntries(
-  driverConfig: DriverConfig,
-  useDrivers: readonly (string | object)[],
-): {driverNames: string[]; orderedEntries: Array<string | [DriverClass, string]>} {
-  if (util.isEmpty(useDrivers)) {
-    const driverNames = Object.keys(driverConfig.installedExtensions);
-    return {driverNames, orderedEntries: driverNames};
-  }
-  const driverNames = useDrivers.filter((entry) => typeof entry === 'string');
-  for (const driverName of driverNames) {
-    if (!Object.hasOwn(driverConfig.installedExtensions, driverName)) {
-      const suffix = util.isEmpty(driverConfig.installedExtensions)
-        ? `You don't have any drivers installed yet.`
-        : `Only the following ${
-            Object.keys(driverConfig.installedExtensions).length === 1 ? `driver is` : `drivers are`
-          } ` + `available: ${Object.keys(driverConfig.installedExtensions).join(', ')}`;
-      throw new Error(`Could not load the driver '${driverName}' because it is not installed. ${suffix}`);
-    }
-  }
-  const orderedEntries = useDrivers.map((entry): string | [DriverClass, string] => {
-    if (typeof entry === 'string') {
-      return entry;
-    }
-    const {driver, driverName} = driverConfig.addEmbeddedDriver(entry);
-    return [driver, driverName];
-  });
-  return {driverNames, orderedEntries};
-}
-
-/** Merges loaded drivers without allowing one constructor to acquire conflicting identities. */
-function mergeDriverPairs(
-  orderedEntries: Array<string | [DriverClass, string]>,
-  pairs: Array<[DriverClass, string]>,
-): DriverNameMap {
-  if (orderedEntries.every((entry) => typeof entry === 'string')) {
-    return new Map(pairs);
-  }
-  const installedPairs = new Map(pairs.map((pair) => [pair[1], pair]));
-  const activeDrivers: DriverNameMap = new Map();
-  for (const entry of orderedEntries) {
-    const pair = typeof entry === 'string' ? installedPairs.get(entry) : entry;
-    if (!pair) {
-      continue;
-    }
-    const [driver, driverName] = pair;
-    const existingName = activeDrivers.get(driver);
-    if (existingName !== undefined && existingName !== driverName) {
-      throw new TypeError(
-        `Driver class '${driver.name}' cannot be activated as both '${existingName}' and '${driverName}'`,
-      );
-    }
-    activeDrivers.set(driver, driverName);
-  }
-  return activeDrivers;
+): Promise<DriverSelection> {
+  return resolveDriverSelection(
+    driverConfig,
+    useDrivers,
+    async (names) =>
+      (await importExtensions('driver', driverConfig, names, maxParallelImports)) as Array<[DriverClass, string]>,
+  );
 }
 
 async function importExtensions(

@@ -10,8 +10,6 @@ import {createSandbox} from 'sinon';
 
 import {AppiumDriver} from '../../../lib/appium.js';
 import {buildServerOpts, inspect, showBuildInfo} from '../../../lib/bootstrap/main-helpers.js';
-import {DriverConfig} from '../../../lib/extension/driver-config.js';
-import {Manifest} from '../../../lib/extension/manifest/index.js';
 import {getBuildInfo} from '../../../lib/helpers/build.js';
 import {log as logger} from '../../../lib/logger.js';
 import {finalizeSchema, getDefaultsForSchema} from '../../../lib/schema/schema.js';
@@ -51,7 +49,6 @@ describe('bootstrap/main-helpers', function () {
   });
 
   describe('buildServerOpts()', function () {
-    const driverConfig = DriverConfig.create(Manifest.getInstance('build-server-opts'));
     for (const {useDrivers, hasProgrammaticDrivers} of [
       {useDrivers: [], hasProgrammaticDrivers: false},
       {useDrivers: ['installed'], hasProgrammaticDrivers: false},
@@ -61,12 +58,14 @@ describe('bootstrap/main-helpers', function () {
         await finalizeSchema();
         const parsedArgs = {...getDefaultsForSchema(false), useDrivers} as ParsedArgs;
         const appium = new AppiumDriver(parsedArgs as unknown as ConstructorParameters<typeof AppiumDriver>[0]);
-        appium.driverConfig = driverConfig.createServerConfig();
-        sandbox
-          .stub(appium.driverConfig, 'activeProgrammaticDriverNames')
-          .get(() => (hasProgrammaticDrivers ? ['active'] : undefined));
         const classes = new Map([[BaseDriver as unknown as DriverClass, 'active']]);
-        const {serverOpts} = buildServerOpts(appium, parsedArgs, classes, new Map());
+        const {serverOpts} = buildServerOpts(
+          appium,
+          parsedArgs,
+          classes,
+          new Map(),
+          hasProgrammaticDrivers ? [...classes.values()] : useDrivers,
+        );
         assert.deepEqual(serverOpts.cliArgs?.useDrivers, hasProgrammaticDrivers ? ['active'] : useDrivers);
         assert.deepEqual(parsedArgs.useDrivers, useDrivers);
       });

@@ -40,16 +40,7 @@ export class AppiumMainRunner {
       return undefined as Cmd extends CliCommandServer ? AppiumServer : void;
     }
 
-    const {
-      appiumDriver,
-      pluginConfig,
-      driverConfig: installedDriverConfig,
-      parsedArgs,
-      appiumHome,
-    } = initResult as ServerInitData;
-    const driverConfig = useDrivers ? installedDriverConfig.createServerConfig() : installedDriverConfig;
-    appiumDriver.driverConfig = driverConfig;
-
+    const {appiumDriver, driverConfig, pluginConfig, parsedArgs, appiumHome} = initResult as ServerInitData;
     const pluginClasses = await getActivePlugins(
       pluginConfig,
       parsedArgs.pluginsImportChunkSize,
@@ -68,12 +59,19 @@ export class AppiumMainRunner {
     const appiumHomeSourceName = determineAppiumHomeSource(args?.appiumHome);
     logger.debug(`The ${appiumHomeSourceName}: ${appiumHome}`);
 
-    const driverClasses = await loadActiveDrivers(
+    const drivers = await loadActiveDrivers(
       driverConfig,
       parsedArgs.driversImportChunkSize,
       useDrivers ?? parsedArgs.useDrivers,
     );
-    const {serverOpts, normalizedBasePath} = buildServerOpts(appiumDriver, parsedArgs, driverClasses, pluginClasses);
+    appiumDriver.driverMatcher = drivers.matcher;
+    const {serverOpts, normalizedBasePath} = buildServerOpts(
+      appiumDriver,
+      parsedArgs,
+      drivers.classes,
+      pluginClasses,
+      drivers.hookNames,
+    );
 
     const server = await this.startHttpServer(serverOpts, appiumDriver, normalizedBasePath);
     if (!server) {
@@ -85,7 +83,7 @@ export class AppiumMainRunner {
 
     this.attachSignalHandlers(appiumDriver, server);
 
-    driverConfig.printServerDrivers();
+    drivers.print();
     pluginConfig.print([...pluginClasses.values()]);
 
     return server as Cmd extends CliCommandServer ? AppiumServer : void;

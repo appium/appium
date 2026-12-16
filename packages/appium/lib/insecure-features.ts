@@ -8,6 +8,9 @@ import {kebabCase} from './utils/index.js';
 export interface InsecureFeaturesHost {
   readonly args: {relaxedSecurityEnabled?: boolean; allowInsecure?: string[]; denyInsecure?: string[]};
   readonly log: Pick<AppiumLogger, 'info' | 'warn'>;
+  readonly driverMatcher?: {
+    getAutomationNames(): Record<string, string>;
+  };
   readonly driverConfig?: {
     getAutomationNames(): Record<string, string>;
   };
@@ -63,7 +66,7 @@ export function configureGlobalFeatures(this: InsecureFeaturesHost) {
 export function configureDriverFeatures(this: InsecureFeaturesHost, driver: ExternalDriver, driverName: string) {
   // the docs tell users to scope a feature with the driver's automationName, which is also what
   // the driver itself compares against in `isFeatureEnabled`
-  const automationNames = this.driverConfig?.getAutomationNames() ?? {};
+  const automationNames = (this.driverMatcher ?? this.driverConfig)?.getAutomationNames() ?? {};
   const automationName = Object.hasOwn(automationNames, driverName) ? automationNames[driverName] : undefined;
   const knownAutomationNames = new Set(
     Object.values(automationNames)

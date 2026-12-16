@@ -4,13 +4,76 @@ import path from 'node:path';
 import {after, afterEach, before, beforeEach, describe, it, mock} from 'node:test';
 
 import {fs, tempDir} from '@appium/support';
-import {sleep} from 'asyncbox';
+import {createSandbox} from 'sinon';
+import type {SinonFakeTimers} from 'sinon';
 import * as YAML from 'yaml';
 
 import {DRIVER_TYPE} from '../../../lib/constants.js';
 import {loadExtensions} from '../../../lib/extension/index.js';
 import {Manifest} from '../../../lib/extension/manifest/manifest.js';
 import {resolveManifestLockfilePath, resolveManifestPath, withManifestLock} from '../../../lib/utils/index.js';
+
+const sandbox = createSandbox();
+let clock: SinonFakeTimers;
+
+afterEach(function () {
+  sandbox.restore();
+});
+
+/** Runs a behavior under a lock and keeps the lock until `release()`; resolves once it is held. */
+async function holdLock(withLock: (behavior: () => Promise<void>) => Promise<unknown>) {
+  const held = Promise.withResolvers<void>();
+  const hold = Promise.withResolvers<void>();
+  const done = withLock(async () => {
+    held.resolve();
+    await hold.promise;
+  });
+  await Promise.race([held.promise, done]);
+  return {release: hold.resolve, done};
+}
+
+/** Fakes the timers the lock polling relies on, so waiting for a lock takes no real time. */
+function startFakeTime() {
+  clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date']});
+}
+
+/** Advances the fake time, yielding real turns so the file system calls can complete. */
+async function advanceFakeTime(ms: number) {
+  for (let elapsed = 0; elapsed < ms; elapsed += 100) {
+    await clock.tickAsync(100);
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+/**
+ * Waits until a waiting lock caller has failed to take the lock, retried after the fake time passed
+ * and still found it taken. The pending poll timer is the proof of a failed attempt.
+ */
+async function observeBlocked() {
+  const untilPolling = async () => {
+    for (let i = 0; i < 1000 && clock.countTimers() === 0; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.ok(clock.countTimers() > 0, 'the caller did not wait for the lock');
+  };
+  await untilPolling();
+  await clock.tickAsync(100);
+  await untilPolling();
+}
+
+/** Advances the fake time until the promise settles. */
+async function settleFakeTime<T>(promise: Promise<T>): Promise<T> {
+  let settled = false;
+  promise.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  for (let i = 0; i < 1000 && !settled; i++) {
+    await advanceFakeTime(100);
+  }
+  assert.ok(settled, 'the promise did not settle');
+  return await promise;
+}
 
 const FAKE_DRIVER_MANIFEST = {
   pkgName: '@appium/fake-driver',
@@ -236,18 +299,8 @@ describe('runExtensionCommand', function () {
     const manifestDir = path.dirname(await resolveManifestPath(appiumHome));
     await fs.chmod(manifestDir, 0o555);
     try {
-      let firstAcquired = false;
-      let releaseFirst: () => void;
-      const holdUntilReleased = new Promise<void>((resolve) => {
-        releaseFirst = resolve;
-      });
-      const firstLockPromise = withManifestLock(appiumHome, async () => {
-        firstAcquired = true;
-        await holdUntilReleased;
-      });
-      while (!firstAcquired) {
-        await sleep(5);
-      }
+      const first = await holdLock((behavior) => withManifestLock(appiumHome, behavior));
+      startFakeTime();
 
       let secondResolved = false;
       const secondPromise = runExtensionCommand(
@@ -260,12 +313,11 @@ describe('runExtensionCommand', function () {
 
       // If the non-writable directory made `runExtensionCommand` skip locking, it would resolve
       // almost immediately here instead of waiting for `firstLockPromise` to release the lock.
-      await sleep(200);
+      await observeBlocked();
       assert.strictEqual(secondResolved, false);
 
-      releaseFirst!();
-      await firstLockPromise;
-      await secondPromise;
+      first.release();
+      await settleFakeTime(Promise.all([first.done, secondPromise]));
       assert.strictEqual(secondResolved, true);
     } finally {
       await fs.chmod(manifestDir, 0o755);
@@ -286,18 +338,8 @@ describe('loadExtensions', function () {
   });
 
   it('waits for another process holding the manifest lock instead of reading/writing around it', async function () {
-    let lockAcquired = false;
-    let releaseHold: () => void;
-    const holdUntilReleased = new Promise<void>((resolve) => {
-      releaseHold = resolve;
-    });
-    const heldLockPromise = withManifestLock(appiumHome, async () => {
-      lockAcquired = true;
-      await holdUntilReleased;
-    });
-    while (!lockAcquired) {
-      await sleep(5);
-    }
+    const held = await holdLock((behavior) => withManifestLock(appiumHome, behavior));
+    startFakeTime();
 
     let loadResolved = false;
     const loadPromise = loadExtensions(appiumHome).then((result) => {
@@ -307,12 +349,11 @@ describe('loadExtensions', function () {
 
     // `loadExtensions()` has nothing to do before it needs the lock, so if it isn't actually
     // waiting on the same lock file, it would resolve almost immediately here.
-    await sleep(200);
+    await observeBlocked();
     assert.strictEqual(loadResolved, false);
 
-    releaseHold!();
-    await heldLockPromise;
-    await loadPromise;
+    held.release();
+    await settleFakeTime(Promise.all([held.done, loadPromise]));
     assert.strictEqual(loadResolved, true);
   });
 
@@ -352,18 +393,8 @@ describe('resolveManifestLockfilePath', function () {
     const symlinkPath = path.join(symlinkParent, 'appium-home-alias');
     await fs.symlink(appiumHome, symlinkPath);
     try {
-      let firstAcquired = false;
-      let releaseFirst: () => void;
-      const holdUntilReleased = new Promise<void>((resolve) => {
-        releaseFirst = resolve;
-      });
-      const firstLockPromise = withManifestLock(appiumHome, async () => {
-        firstAcquired = true;
-        await holdUntilReleased;
-      });
-      while (!firstAcquired) {
-        await sleep(5);
-      }
+      const first = await holdLock((behavior) => withManifestLock(appiumHome, behavior));
+      startFakeTime();
 
       let secondResolved = false;
       const secondPromise = withManifestLock(symlinkPath, async () => {}).then(() => {
@@ -372,12 +403,11 @@ describe('resolveManifestLockfilePath', function () {
 
       // If the symlink alias hashed to a different lock identity than its real target, this
       // would resolve almost immediately instead of waiting on `firstLockPromise`.
-      await sleep(200);
+      await observeBlocked();
       assert.strictEqual(secondResolved, false);
 
-      releaseFirst!();
-      await firstLockPromise;
-      await secondPromise;
+      first.release();
+      await settleFakeTime(Promise.all([first.done, secondPromise]));
       assert.strictEqual(secondResolved, true);
     } finally {
       await fs.rimraf(symlinkParent);
@@ -387,19 +417,9 @@ describe('resolveManifestLockfilePath', function () {
   it('shares one lock for the same APPIUM_HOME regardless of TMPDIR', async function () {
     const originalTmpdir = process.env.TMPDIR;
     try {
-      let firstAcquired = false;
-      let releaseFirst: () => void;
-      const holdUntilReleased = new Promise<void>((resolve) => {
-        releaseFirst = resolve;
-      });
       process.env.TMPDIR = await tempDir.openDir();
-      const firstLockPromise = withManifestLock(appiumHome, async () => {
-        firstAcquired = true;
-        await holdUntilReleased;
-      });
-      while (!firstAcquired) {
-        await sleep(5);
-      }
+      const first = await holdLock((behavior) => withManifestLock(appiumHome, behavior));
+      startFakeTime();
 
       process.env.TMPDIR = await tempDir.openDir();
       resolveManifestLockfilePath.cache = new Map();
@@ -410,12 +430,11 @@ describe('resolveManifestLockfilePath', function () {
 
       // If the lock path were derived from `os.tmpdir()`, changing `TMPDIR` between the two
       // calls would give the second one a different lock file, resolving almost immediately.
-      await sleep(200);
+      await observeBlocked();
       assert.strictEqual(secondResolved, false);
 
-      releaseFirst!();
-      await firstLockPromise;
-      await secondPromise;
+      first.release();
+      await settleFakeTime(Promise.all([first.done, secondPromise]));
       assert.strictEqual(secondResolved, true);
     } finally {
       if (originalTmpdir === undefined) {
@@ -478,18 +497,8 @@ describe('manifest lock vs. a read-only default APPIUM_HOME (~/.appium)', functi
 
       // "lock contention": two commands sharing this (read-only) APPIUM_HOME should still
       // serialize -- i.e. the read-only directory must not make the lock a no-op.
-      let firstAcquired = false;
-      let releaseFirst: () => void;
-      const holdUntilReleased = new Promise<void>((resolve) => {
-        releaseFirst = resolve;
-      });
-      const firstLockPromise = envModule.withManifestLock(appiumHome, async () => {
-        firstAcquired = true;
-        await holdUntilReleased;
-      });
-      while (!firstAcquired) {
-        await sleep(5);
-      }
+      const first = await holdLock((behavior) => envModule.withManifestLock(appiumHome, behavior));
+      startFakeTime();
 
       let secondResolved = false;
       const secondPromise = envModule
@@ -498,12 +507,11 @@ describe('manifest lock vs. a read-only default APPIUM_HOME (~/.appium)', functi
           secondResolved = true;
         });
 
-      await sleep(200);
+      await observeBlocked();
       assert.strictEqual(secondResolved, false);
 
-      releaseFirst!();
-      await firstLockPromise;
-      await secondPromise;
+      first.release();
+      await settleFakeTime(Promise.all([first.done, secondPromise]));
       assert.strictEqual(secondResolved, true);
     } finally {
       await fs.chmod(appiumHome, 0o755);

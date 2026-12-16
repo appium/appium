@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy index="0" class="hierarchy" rotation="0" width="1080" height="1920">
+  <android.widget.FrameLayout index="0" class="android.widget.FrameLayout" text="" />
+  <android.widget.LinearLayout index="1" class="android.widget.LinearLayout" text="">
+    <android.widget.Button index="0" class="android.widget.Button" text="Sign in" />
+  </android.widget.LinearLayout>
+  <android.widget.FrameLayout index="2" class="android.widget.FrameLayout" text="">
+    <android.widget.Button index="0" class="android.widget.Button" text="Help" />
+  </android.widget.FrameLayout>
+</hierarchy>

@@ -1,11 +1,46 @@
 import assert from 'node:assert/strict';
+import {Readable} from 'node:stream';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
+import {jsonParseErrors} from '@appium/base-driver';
 import {match} from 'path-to-regexp';
 import sinon from 'sinon';
 
 import {log} from '../../../lib/logger.js';
-import {handleLogContext, rejectBrowserOrigin, tryHandleWebSocketUpgrade} from '../../../lib/middleware/index.js';
+import {
+  allowCrossDomain,
+  catchAllHandler,
+  defaultToJSONContentType,
+  handleLogContext,
+  parseJsonBody,
+  rejectBrowserOrigin,
+  tryHandleWebSocketUpgrade,
+} from '../../../lib/middleware/index.js';
+
+/** A response double recording what the middleware sent */
+function mockResponse(headersSent = false) {
+  const res: any = {headersSent};
+  for (const name of ['status', 'set', 'header']) {
+    res[name] = sinon.stub().returnsThis();
+  }
+  res.json = sinon.spy();
+  res.end = sinon.spy();
+  res.sendStatus = sinon.spy();
+  return res;
+}
+
+/** A request whose body is streamed to body-parser */
+function jsonRequest(body: string, headers: Record<string, string> = {}): any {
+  return Object.assign(Readable.from([Buffer.from(body)]), {
+    method: 'POST',
+    url: '/session',
+    headers: {
+      'content-type': 'application/json',
+      'content-length': String(Buffer.byteLength(body)),
+      ...headers,
+    },
+  });
+}
 
 describe('middleware', function () {
   describe('WebSocket upgrades', function () {
@@ -164,6 +199,122 @@ describe('middleware', function () {
         /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
       );
       assert.strictEqual(next.calledOnce, true);
+    });
+  });
+
+  describe('allowCrossDomain', function () {
+    it('should set the CORS headers and continue', function () {
+      const res = mockResponse();
+      const next = sinon.spy();
+      allowCrossDomain({method: 'POST'} as any, res, next);
+      sinon.assert.calledWith(res.header, 'Access-Control-Allow-Origin', '*');
+      sinon.assert.calledWith(res.header, 'Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS, DELETE');
+      sinon.assert.calledWith(res.header, 'Access-Control-Allow-Headers', sinon.match(/Content-Type/));
+      sinon.assert.calledOnce(next);
+      sinon.assert.notCalled(res.sendStatus);
+    });
+
+    it('should answer a preflight request without calling the next handler', function () {
+      const res = mockResponse();
+      const next = sinon.spy();
+      allowCrossDomain({method: 'OPTIONS'} as any, res, next);
+      sinon.assert.calledOnceWithExactly(res.sendStatus, 200);
+      sinon.assert.calledWith(res.header, 'Access-Control-Allow-Origin', '*');
+      sinon.assert.notCalled(next);
+    });
+  });
+
+  describe('defaultToJSONContentType', function () {
+    it('should default a missing content type to JSON', function () {
+      const req: any = {headers: {}};
+      const next = sinon.spy();
+      defaultToJSONContentType(req, {} as any, next);
+      assert.equal(req.headers['content-type'], 'application/json; charset=utf-8');
+      sinon.assert.calledOnce(next);
+    });
+
+    it('should keep an explicit content type', function () {
+      const req: any = {headers: {'content-type': 'text/plain'}};
+      const next = sinon.spy();
+      defaultToJSONContentType(req, {} as any, next);
+      assert.equal(req.headers['content-type'], 'text/plain');
+      sinon.assert.calledOnce(next);
+    });
+  });
+
+  describe('catchAllHandler', function () {
+    let errorStub: sinon.SinonStub;
+
+    beforeEach(function () {
+      // keep the expected error out of the test output
+      errorStub = sinon.stub(log, 'error');
+    });
+
+    afterEach(function () {
+      errorStub.restore();
+    });
+
+    it('should respond with a W3C unknown error for an uncaught error', function () {
+      const res = mockResponse();
+      const next = sinon.spy();
+      catchAllHandler(new Error('boom'), {} as any, res, next);
+      sinon.assert.calledOnceWithExactly(res.status, 500);
+      const {value} = res.json.firstCall.args[0];
+      assert.equal(value.error, 'unknown error');
+      assert.equal(value.message, 'boom');
+      sinon.assert.notCalled(next);
+    });
+
+    it('should report a body that is not valid JSON as an invalid argument', function () {
+      const res = mockResponse();
+      const err = Object.assign(new Error('Unexpected token'), {type: 'entity.parse.failed'});
+      catchAllHandler(err, {} as any, res, sinon.spy());
+      sinon.assert.calledOnceWithExactly(res.status, 400);
+      const {value} = res.json.firstCall.args[0];
+      assert.equal(value.error, 'invalid argument');
+      assert.match(value.message, /Unexpected token/);
+    });
+
+    it('should hand the error to express if the response has already started', function () {
+      const res = mockResponse(true);
+      const next = sinon.spy();
+      const err = new Error('late');
+      catchAllHandler(err, {} as any, res, next);
+      sinon.assert.calledOnceWithExactly(next, err);
+      sinon.assert.notCalled(res.status);
+      sinon.assert.notCalled(res.json);
+    });
+  });
+
+  describe('parseJsonBody', function () {
+    async function parse(req: any): Promise<unknown[]> {
+      return await new Promise((resolve) => {
+        parseJsonBody(req, mockResponse(), (...args: unknown[]) => resolve(args));
+      });
+    }
+
+    it('should parse a JSON body without recording a parse error', {timeout: 5000}, async function () {
+      const req = jsonRequest('{"capabilities":{}}');
+      const [err] = await parse(req);
+      assert.equal(err, undefined);
+      assert.deepEqual(req.body, {capabilities: {}});
+      assert.equal(jsonParseErrors.getInvalidArgument(req), undefined);
+    });
+
+    it('should remember a body that is not valid JSON and continue', {timeout: 5000}, async function () {
+      const req = jsonRequest('{"capabilities":');
+      assert.deepEqual(await parse(req), []);
+      const err = jsonParseErrors.getInvalidArgument(req);
+      assert.ok(err);
+      assert.equal(err.error, 'invalid argument');
+    });
+
+    it('should pass other body errors on to the error handler', {timeout: 5000}, async function () {
+      const req = jsonRequest('{}', {'content-encoding': 'unsupported'});
+      const [err] = await parse(req);
+      assert.ok(err instanceof Error);
+      assert.equal((err as any).type, 'encoding.unsupported');
+      assert.equal(jsonParseErrors.getInvalidArgument(req), undefined);
     });
   });
 });

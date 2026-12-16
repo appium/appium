@@ -74,7 +74,7 @@ describe('wrapHostBindingForVmContext', function () {
            ? this.constructor.constructor('return typeof process')()
            : 'blocked';
          resolve(escaped);
-       }, 10))`,
+       }, 0))`,
       {setTimeout: st, clearTimeout: ct},
       {timeout: 500},
     ) as Promise<string>;

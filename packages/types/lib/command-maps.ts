@@ -498,6 +498,27 @@ export interface BidiModuleMap {
   [k: string]: BidiMethodMap;
 }
 
+/** The payload of a BiDi event that an extension emits, for documentation */
+export interface BidiEventDef {
+  params?: {
+    required?: readonly string[];
+    optional?: readonly string[];
+  };
+}
+
+/** The events of one BiDi module, by event name (without the module) */
+export interface BidiEventNameMap {
+  [k: string]: BidiEventDef;
+}
+
+/**
+ * The BiDi events that an extension emits itself, by module, e.g.
+ * `{'appium:mediaStream': {started: {params: {required: ['streamId']}}}}` for `appium:mediaStream.started`
+ */
+export interface BidiEventMap {
+  [k: string]: BidiEventNameMap;
+}
+
 // https://w3c.github.io/webdriver-bidi/#protocol-definition
 export interface GenericBiDiCommandResponse {
   id: number;

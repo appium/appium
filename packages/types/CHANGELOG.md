@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.1.0](https://github.com/appium/appium/compare/@appium/types@3.0.0...@appium/types@3.1.0) (2026-12-09)
+
+### Features
+
+* **appium:** deliver Appium&#x27;s own BiDi events on forwarded connections ([#23264](https://github.com/appium/appium/issues/23264)) ([7a54ebc](https://github.com/appium/appium/commit/7a54ebcc5cf73f5370587f002a87353d4786a011))
+
+
 ## [3.0.0](https://github.com/appium/appium/compare/@appium/types@2.0.0...@appium/types@3.0.0) (2026-11-27)
 
 ### ⚠ BREAKING CHANGES

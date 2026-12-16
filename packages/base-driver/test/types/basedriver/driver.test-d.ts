@@ -21,3 +21,10 @@ if (diagnostics.valid) {
 } else {
   expectType<Record<string, unknown> | null>(diagnostics.caps);
 }
+
+type Settings = {filter: string; enabled: boolean};
+declare const driver: Driver<BaseDriverCapConstraints, {}, Settings>;
+declare const baseDriver: BaseDriver<BaseDriverCapConstraints, {}, Settings>;
+expectType<Readonly<Partial<Settings>> | undefined>(driver.initialSettings);
+expectType<Readonly<Partial<Settings>> | undefined>(baseDriver.initialSettings);
+expectType<string | undefined>(baseDriver.initialSettings?.filter);

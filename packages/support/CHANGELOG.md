@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [8.0.3](https://github.com/appium/appium/compare/@appium/support@8.0.2...@appium/support@8.0.3) (2026-12-09)
+
+### Bug Fixes
+
+* **support:** replace archiver with yazl and picomatch ([#23230](https://github.com/appium/appium/issues/23230)) ([c158342](https://github.com/appium/appium/commit/c1583421294d1f1a10a9bf6f0dd6258a6b7011db))
+
+
 ## [8.0.2](https://github.com/appium/appium/compare/@appium/support@8.0.1...@appium/support@8.0.2) (2026-11-27)
 
 **Note:** Version bump only for package @appium/support

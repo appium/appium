@@ -1,0 +1,20 @@
+{
+  "boundaries": [],
+  "cycles": {
+    "runtime": [],
+    "typeOnly": [
+      {
+        "cycle": ["lib/command-maps.ts", "lib/driver.ts"],
+        "reason": "method maps are generic over Driver, and Driver refers to its method maps"
+      },
+      {
+        "cycle": ["lib/command-maps.ts", "lib/plugin.ts"],
+        "reason": "method maps are generic over Plugin, and Plugin refers to its method maps"
+      },
+      {
+        "cycle": ["lib/command-maps.ts", "lib/plugin.ts", "lib/driver.ts"],
+        "reason": "the two cycles above, seen through the plugin-to-driver reference"
+      }
+    ]
+  }
+}

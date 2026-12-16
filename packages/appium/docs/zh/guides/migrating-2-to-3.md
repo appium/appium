@@ -1,5 +1,5 @@
 ---
-title: Migrating to Appium 3
+title: 迁移到 Appium 3
 ---
 
 <style>
@@ -8,145 +8,113 @@ title: Migrating to Appium 3
     }
 </style>
 
-This document is a guide for those who are using Appium 2 and would like to upgrade to Appium 3.
-It contains a list of breaking changes, as well as suggestions for handling them.
+本文档面向使用 Appium 2 并希望升级到 Appium 3 的用户。它列出了所有破坏性变更，以及处理这些变更的建议。
 
-While Appium 2 was a major overhaul of the entire Appium architecture, Appium 3 is a smaller
-upgrade with fewer breaking changes, which should result in a much simpler migration process.
+虽然 Appium 2 是对整个 Appium 架构的一次重大改造，但 Appium 3 是一次较小的升级，破坏性变更更少，迁移过程应该会简单得多。
 
-## Installation
+## 安装
 
-The installation method for Appium 3 remains the same as for Appium 2. If you want to upgrade, you
-can simply install Appium 3 on top of your existing installation:
+Appium 3 的安装方法与 Appium 2 相同。如果要升级，只需在现有安装之上安装 Appium 3 即可：
 
 ```bash
 # optional: `appium setup reset`
 npm install -g appium
 ```
 
-\## Breaking Changes
+## 破坏性变更
 
-### Node 20+ Required
+### 要求 Node 20+
 
-With Appium 2, the minimum required Node version was `14.17.0`. Support for Node 14 had already
-ended before the release of Appium 2, which meant that even users on outdated Node versions were
-able to use it.
+在 Appium 2 中，最低要求的 Node 版本是 `14.17.0`。对 Node 14 的支持在 Appium 2 发布之前就已结束，这意味着即使使用过时 Node 版本的用户也能使用它。
 
-Appium 3 drops support for outdated Node versions, and bumps the minimum required version to Node
-`20.19.0` (with the semver range `^20.19.0 || ^22.12.0 || >=24.0.0`), as well as the minimum `npm`
-version to `10`.
+Appium 3 放弃了对过时 Node 版本的支持，并将最低要求提升到 Node `20.19.0`（semver 范围 `^20.19.0 || ^22.12.0 || >=24.0.0`），同时将最低 `npm` 版本提升到 `10`。
 
-!!! info "Actions Needed"
+!!! info "需要采取的行动"
 
-    Upgrade Node.js to `v20.19.0` or newer, and `npm` to `v10` or newer
+    将 Node.js 升级到 `v20.19.0` 或更高版本，将 `npm` 升级到 `v10` 或更高版本
 
-### Deprecated Endpoints Removed
+### 已弃用的端点被移除
 
-Appium 3 removes many previously deprecated server endpoints. Some of these endpoints have now
-become specific to one or more drivers, while most others have direct or close-to-direct
-replacements in other endpoints. All removed endpoints, along with replacements (where applicable)
-are listed [in the **Removed Endpoints** section](#removed).
+Appium 3 移除了许多以前已弃用的服务器端点。其中一些端点现在变成了某个或多个驱动专属的功能，而大多数其他端点在其他端点中都有直接或近乎直接的替代。所有被移除的端点及其替代方案（如适用）都列在[**已移除的端点**部分](#removed)。
 
-Some W3C endpoints used in Appium also existed in the old JSONWP standard, but required different
-parameters. With Appium 2, both standards for these endpoints were supported. Appium 3 changes
-these endpoints by removing support for the JSONWP parameters, and only accepting the W3C
-parameters. These endpoints are listed [in the **Modified Endpoints** section](#modified).
+Appium 中使用的一些 W3C 端点也存在于旧的 JSONWP 标准中，但要求不同的参数。在 Appium 2 中，这些端点同时支持两种标准。 Appium 3 通过移除对 JSONWP 参数的支持、只接受 W3C 参数来更改这些端点。这些端点列在[**修改的端点**部分](#modified)。
 
-!!! info "Actions Needed"
+!!! info "需要采取的行动"
 
-    Check your Appium client documentation for the affected methods, and adjust your code to use
-    their replacements
+    查看 Appium 客户端文档中受影响的方法，并调整代码以使用它们的替代方案
 
-### Feature Flag Prefix Required
+### 需要功能标志前缀
 
-With Appium 2, it was possible to opt into certain [insecure features](./security.md) on server
-startup, which could be enabled using the `--allow-insecure` or `--relaxed-security` flags. Appium
-`2.13` added the ability to optionally provide a scope prefix to specific features, ensuring that
-they would only be enabled for the specified driver (or all of them).
+在 Appium 2 中，可以在服务器启动时选择启用某些[不安全功能](./security.md)，使用 `--allow-insecure` 或 `--relaxed-security` 标志即可启用。 Appium `2.13` 增加了为特定功能可选地提供作用域前缀的能力，确保它们只对指定的驱动（或所有驱动）启用。
 
-Appium 3 makes the scope prefix mandatory, and will throw an error if features are specified
-without a scope. Note that the behavior of the `--relaxed-security` flag remains unchanged.
+Appium 3 将作用域前缀设为强制要求，如果在指定功能时没有作用域，将抛出错误。注意，`--relaxed-security` 标志的行为保持不变。
 
-!!! info "Actions Needed"
+!!! info "需要采取的行动"
 
-    If you use the `--allow-insecure` server flag, add a scope prefix before each feature name.
-    For example, if you use the UiAutomator2 `adb_shell` feature, on Appium 2 you would enable it
-    like this:
+    如果你使用 `--allow-insecure` 服务器标志，请在每个功能名称前添加作用域前缀。
+    例如，如果你使用 UiAutomator2 的 `adb_shell` 功能，在 Appium 2 中这样启用：
+    
     `     appium --allow-insecure=adb_shell     `
-    On Appium 3, to ensure this feature is only activated for UiAutomator2, you can run it like so:
+    
+    在 Appium 3 中，要确保该功能仅对 UiAutomator2 激活，可以这样运行：
+    
     `     appium --allow-insecure=uiautomator2:adb_shell     `
-    Alternatively, if you wish to keep the Appium 2 behavior and enable the feature for _all_
-    drivers that support it, you can use the wildcard (`*`) prefix:
+    
+    或者，如果你希望保持 Appium 2 的行为，对_所有_支持该功能的驱动启用它，可以使用通配符（`*`）前缀：
+    
     `     appium --allow-insecure=*:adb_shell     `
-    Server-scope features like `session_discovery` also require the wildcard prefix.
+    
+    诸如 `session_discovery` 这样的服务器作用域功能也需要通配符前缀。
 
-### Session Discovery Requires Feature Flag
+### 会话发现需要功能标志
 
-In Appium 2, it was possible to retrieve all active server sessions via the `GET /sessions`
-endpoint. This information could then be used, for example, in Appium Inspector, in order to attach
-to an existing session, instead of creating a new one.
+在 Appium 2 中，可以通过 `GET /sessions` 端点检索所有活动的服务器会话。这些信息随后可用于例如 Appium Inspector 中，以附加到现有会话，而不是创建新会话。
 
-Appium 3 makes two changes to the session discovery process:
+Appium 3 对会话发现过程做了两处更改：
 
-- The `GET /sessions` endpoint is replaced with `GET /appium/sessions` (see [the Removed Endpoints section](#removed))
-- The use of the new endpoint requires the `session_discovery` [feature flag](./security.md)
+- `GET /sessions` 端点被替换为 `GET /appium/sessions`（参见[已移除的端点部分](#removed)）
+- 使用新端点需要 `session_discovery` [功能标志](./security.md)
 
-The return value of `GET /appium/sessions` is largely identical to `GET /sessions`, but additionally
-includes the `created` field for each session entry, indicating the session creation time as a Unix
-timestamp. The rest of the result format remains unchanged.
+`GET /appium/sessions` 的返回值与 `GET /sessions` 基本相同，但每个会话条目额外包含 `created` 字段，以 Unix 时间戳指示会话创建时间。其余结果格式保持不变。
 
-To reduce migration efforts, the `GET /appium/sessions` endpoint (locked behind the aforementioned
-feature flag) is also available in Appium `2.19`, allowing you to adjust your code before upgrading
-to Appium 3. As for Appium Inspector, support for this new endpoint is available starting from
-version `2025.3.1`.
+为减少迁移工作量，该端点（受上述功能标志锁定）在 Appium `2.19` 中也可用，使你能够在升级到 Appium 3 之前调整代码。至于 Appium Inspector，从 `2025.3.1` 版本开始支持这个新端点。
 
-!!! info "Actions Needed"
+!!! info "需要采取的行动"
 
-    \* If your code uses session retrieval, change the endpoint from `GET /sessions` to
-    `GET /appium/sessions`
-    \* If you use Appium Inspector's Attach to Session feature, upgrade to version `2025.3.1` or later
-    \* In both cases, ensure your Appium server is launched with the `session_discovery`
-    [feature flag](./security.md)
+    \* 如果你的代码使用了会话检索，请将端点从 `GET /sessions` 改为 `GET /appium/sessions` \* 如果你使用 Appium Inspector 的 Attach to Session 功能，请升级到 `2025.3.1` 或更高版本 \* 在这两种情况下，请确保 Appium 服务器启动时带有 `session_discovery` [功能标志](./security.md)
 
-### Unzip Logic Removed
+### 自定义解压逻辑被移除
 
-Appium 3 removes the custom unzip logic used when working with files like application packages.
-Such files are often only relevant to particular platforms, therefore the functionality for
-handling these operations has been moved to relevant drivers.
+Appium 3 移除了处理应用包等文件时使用的自定义解压逻辑。这类文件通常只与特定平台相关，因此处理这些操作的功能已移到相应的驱动中。
 
-!!! info "Actions Needed"
+!!! info "需要采取的行动"
 
-    Ensure you are using the most recent versions of your drivers
+    确保你使用的是驱动的最新版本
 
 ### Express 5
 
-Appium 3 upgrades the internally-used `express` dependency from `v4` to `v5`. This should not
-affect users who use Appium directly, but developers integrating parts of Appium into their own
-projects may want to check [the Express 5 Migration Guide](https://expressjs.com/en/guide/migrating-5.html).
+Appium 3 将内部使用的 `express` 依赖从 `v4` 升级到 `v5`。这应该不会影响直接使用 Appium 的用户，但将 Appium 部分功能集成到自己项目中的开发者可能需要查看 [Express 5 迁移指南](https://expressjs.com/en/guide/migrating-5.html)。
 
-!!! info "Actions Needed"
+!!! info "需要采取的行动"
 
-    None! (hopefully)
+    （希望如此）
 
-## Endpoint Changes
+## 端点变更
 
-### Removed
+### 已移除 { #removed }
 
-The following is a list of all the Appium server endpoints removed in Appium 3. For ease of
-migration, additional information is provided for each endpoint: drivers that still support the
-endpoint; suggested replacement endpoints, or, rarely, the lack of any available replacements.
+以下是 Appium 3 中移除的所有 Appium 服务器端点的列表。为便于迁移，每个端点都提供了额外信息：仍支持该端点的驱动、建议的替代端点，或者在极少数情况下没有任何可用替代。
 
-Icons are used to indicate endpoint support in either certain drivers, or in the core Appium server
-(applicable to all drivers):
+图标用于指示端点是否在某些驱动中受支持，或在核心 Appium 服务器中受支持（适用于所有驱动）：
 
 <div class="grid cards" markdown>
 
-- :simple-appium:{ .lg } - Appium server
-- :material-apple:{ .lg } - [XCUITest driver](https://appium.github.io/appium-xcuitest-driver/latest/)
-- :material-android:{ .lg } - [UiAutomator2 driver](https://appium.github.io/appium-uiautomator2-driver/)
-- :material-coffee:{ .lg } - [Espresso driver](https://appium.github.io/appium-espresso-driver/)
-- :material-apple-finder:{ .lg } - [Mac2 driver](https://appium.github.io/appium-mac2-driver/)
-- :material-microsoft-windows:{ .lg } - [Windows driver](https://github.com/appium/appium-windows-driver)
+- :simple-appium:{ .lg } - Appium 服务器
+- :material-apple:{ .lg } - [XCUITest 驱动](https://appium.github.io/appium-xcuitest-driver/latest/)
+- :material-android:{ .lg } - [UiAutomator2 驱动](https://appium.github.io/appium-uiautomator2-driver/)
+- :material-coffee:{ .lg } - [Espresso 驱动](https://appium.github.io/appium-espresso-driver/)
+- :material-apple-finder:{ .lg } - [Mac2 驱动](https://appium.github.io/appium-mac2-driver/)
+- :material-microsoft-windows:{ .lg } - [Windows 驱动](https://github.com/appium/appium-windows-driver)
 
 </div>
 
@@ -163,17 +131,17 @@ Icons are used to indicate endpoint support in either certain drivers, or in the
 - `POST /session/:sessionId/appium/app/background`
   - :octicons-arrow-right-24: `mobile: backgroundApp` execute method :material-apple: :material-android: :material-coffee:
 - `POST /session/:sessionId/appium/app/close`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: `mobile: terminateApp` execute method :material-apple: :material-android: :material-coffee:
   - :octicons-arrow-right-24: `macos: terminateApp` execute method :material-apple-finder:
   - :octicons-arrow-right-24: `windows: closeApp` execute method :material-microsoft-windows:
 - `POST /session/:sessionId/appium/app/end_test_coverage`
   - :octicons-arrow-right-24: `mobile: shell` execute method :material-android: :material-coffee:
 - `POST /session/:sessionId/appium/app/launch`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: `mobile: launchApp` execute method :material-apple:
-  - :octicons-arrow-right-24: `mobile: activateApp` or `mobile: startActivity` execute methods :material-android: :material-coffee:
-  - :octicons-arrow-right-24: `macos: launchApp` or `macos: activateApp` execute methods :material-apple-finder:
+  - :octicons-arrow-right-24: `mobile: activateApp` 或 `mobile: startActivity` execute methods :material-android: :material-coffee:
+  - :octicons-arrow-right-24: `macos: launchApp` 或 `macos: activateApp` execute methods :material-apple-finder:
   - :octicons-arrow-right-24: `windows: launchApp` execute method :material-microsoft-windows:
 - `POST /session/:sessionId/appium/app/reset`
   - :octicons-arrow-right-24: `mobile: clearApp` execute method :material-apple: [^sim] :material-android: :material-coffee:
@@ -192,7 +160,7 @@ Icons are used to indicate endpoint support in either certain drivers, or in the
 - `POST /session/:sessionId/appium/device/finger_print`
   - :octicons-arrow-right-24: `mobile: fingerPrint` execute method :material-android: [^sim] :material-coffee: [^sim]
 - `POST /session/:sessionId/appium/device/get_clipboard`
-  - :octicons-check-24: Moved to drivers: :material-android: :material-coffee:
+  - :octicons-check-24: 已移至驱动: :material-android: :material-coffee:
   - :octicons-arrow-right-24: `mobile: getClipboard` execute method :material-apple: :material-android: :material-coffee:
   - :octicons-arrow-right-24: `mobile: getPasteboard` execute method :material-apple: [^sim]
   - :octicons-arrow-right-24: `windows: getClipboard` execute method :material-microsoft-windows:
@@ -205,7 +173,7 @@ Icons are used to indicate endpoint support in either certain drivers, or in the
 - `POST /session/:sessionId/appium/device/is_locked`
   - :octicons-arrow-right-24: `mobile: isLocked` execute method :material-apple: :material-android: :material-coffee:
 - `POST /session/:sessionId/appium/device/keyevent`
-  - :octicons-arrow-right-24: `mobile: keys` execute method :material-apple: (iPadOS only)
+  - :octicons-arrow-right-24: `mobile: keys` execute method :material-apple: (仅 iPadOS)
   - :octicons-arrow-right-24: `mobile: pressKey` execute method :material-android: :material-coffee:
   - :octicons-arrow-right-24: `macos: keys` execute method :material-apple-finder:
   - :octicons-arrow-right-24: `windows: keys` execute method :material-microsoft-windows:
@@ -223,7 +191,7 @@ Icons are used to indicate endpoint support in either certain drivers, or in the
 - `POST /session/:sessionId/appium/device/power_capacity`
   - :octicons-arrow-right-24: `mobile: powerCapacity` execute method :material-android: [^sim] :material-coffee: [^sim]
 - `POST /session/:sessionId/appium/device/press_keycode`
-  - :octicons-arrow-right-24: `mobile: keys` execute method :material-apple: (iPadOS only)
+  - :octicons-arrow-right-24: `mobile: keys` execute method :material-apple: (仅 iPadOS)
   - :octicons-arrow-right-24: `mobile: pressKey` execute method :material-android: :material-coffee:
   - :octicons-arrow-right-24: `macos: keys` execute method :material-apple-finder:
   - :octicons-arrow-right-24: `windows: keys` execute method :material-microsoft-windows:
@@ -265,192 +233,190 @@ Icons are used to indicate endpoint support in either certain drivers, or in the
 - `POST /session/:sessionId/appium/simulator/touch_id`
   - :octicons-arrow-right-24: `mobile: sendBiometricMatch` execute method :material-apple: [^sim]
 - `POST /session/:sessionId/appium/start_recording_screen`
-  - :octicons-check-24: Moved to drivers: :material-apple: :material-android: :material-coffee: :material-apple-finder: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-apple: :material-android: :material-coffee: :material-apple-finder: :material-microsoft-windows:
   - :octicons-arrow-right-24: `mobile: startXCTestScreenRecording` execute method :material-apple:
   - :octicons-arrow-right-24: `mobile: startMediaProjectionRecording` execute method :material-android: :material-coffee:
-  - :octicons-arrow-right-24: `macos: startRecordingScreen` or `macos: startNativeScreenRecording` execute methods :material-apple-finder:
+  - :octicons-arrow-right-24: `macos: startRecordingScreen` 或 `macos: startNativeScreenRecording` execute methods :material-apple-finder:
   - :octicons-arrow-right-24: `windows: startRecordingScreen` execute method :material-microsoft-windows:
 - `POST /session/:sessionId/appium/stop_recording_screen`
-  - :octicons-check-24: Moved to drivers: :material-apple: :material-android: :material-coffee: :material-apple-finder: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-apple: :material-android: :material-coffee: :material-apple-finder: :material-microsoft-windows:
   - :octicons-arrow-right-24: `mobile: stopXCTestScreenRecording` execute method :material-apple:
   - :octicons-arrow-right-24: `mobile: stopMediaProjectionRecording` execute method :material-android: :material-coffee:
-  - :octicons-arrow-right-24: `macos: stopRecordingScreen` or `macos: stopNativeScreenRecording` execute methods :material-apple-finder:
+  - :octicons-arrow-right-24: `macos: stopRecordingScreen` 或 `macos: stopNativeScreenRecording` execute methods :material-apple-finder:
   - :octicons-arrow-right-24: `windows: stopRecordingScreen` execute method :material-microsoft-windows:
 - `GET /session/:sessionId/application_cache/status`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `POST /session/:sessionId/buttondown`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: [W3C Actions API](https://www.selenium.dev/documentation/webdriver/actions_api/) (`pointerDown`) :simple-appium:
   - :octicons-arrow-right-24: `windows: keys` execute method :material-microsoft-windows:
 - `POST /session/:sessionId/buttonup`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: W3C Actions API (`pointerUp`) :simple-appium:
   - :octicons-arrow-right-24: `windows: keys` execute method :material-microsoft-windows:
 - `POST /session/:sessionId/click`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
-  - :octicons-arrow-right-24: W3C Actions API (`pointerDown` & `pointerUp`) :simple-appium:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
+  - :octicons-arrow-right-24: W3C Actions API (`pointerDown` 和 `pointerUp`) :simple-appium:
 - `POST /session/:sessionId/dismiss_alert`
   - :octicons-arrow-right-24: `POST /session/:sessionId/alert/dismiss` :simple-appium:
 - `POST /session/:sessionId/doubleclick`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
-  - :octicons-arrow-right-24: W3C Actions API (`pointerDown` & `pointerUp`) :simple-appium:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
+  - :octicons-arrow-right-24: W3C Actions API (`pointerDown` 和 `pointerUp`) :simple-appium:
 - `POST /session/:sessionId/element/active`
   - :octicons-arrow-right-24: `GET /session/:sessionId/element/active` :simple-appium:
 - `GET /session/:sessionId/element/:elementId/equals/:otherId`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
 - `GET /session/:sessionId/element/:elementId/location`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: `GET /session/:sessionId/element/:elementId/rect` :simple-appium:
 - `GET /session/:sessionId/element/:elementId/location_in_view`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
 - `GET /session/:sessionId/element/:elementId/pageIndex`
-  - :octicons-no-entry-24: MJSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: MJSONWP 协议命令，没有直接替代方案
 - `GET /session/:sessionId/element/:elementId/size`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: `GET /session/:sessionId/element/:elementId/rect` :simple-appium:
 - `POST /session/:sessionId/element/:elementId/submit`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `POST /session/:sessionId/execute`
   - :octicons-arrow-right-24: `POST /session/:sessionId/execute/sync` :simple-appium:
 - `POST /session/:sessionId/execute_async`
   - :octicons-arrow-right-24: `POST /session/:sessionId/execute/async` :simple-appium:
 - `POST /session/:sessionId/keys`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
-  - :octicons-arrow-right-24: W3C Actions API (`keyDown` & `keyUp`) :simple-appium:
-    - Selenium-based clients can also use [Send Keys](https://www.selenium.dev/documentation/webdriver/actions_api/keyboard/#send-keys)
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
+  - :octicons-arrow-right-24: W3C Actions API (`keyDown` 和 `keyUp`) :simple-appium:
+    - 基于 Selenium 的客户端也可以使用 [Send Keys](https://www.selenium.dev/documentation/webdriver/actions_api/keyboard/#send-keys)
 - `GET /session/:sessionId/local_storage`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `POST /session/:sessionId/local_storage`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `DELETE /session/:sessionId/local_storage`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `GET /session/:sessionId/local_storage/key/:key`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `DELETE /session/:sessionId/local_storage/key/:key`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `GET /session/:sessionId/local_storage/size`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `POST /session/:sessionId/log`
   - :octicons-arrow-right-24: `POST /session/:sessionId/se/log` :simple-appium:
 - `GET /session/:sessionId/log/types`
   - :octicons-arrow-right-24: `GET /session/:sessionId/se/log/types` :simple-appium:
 - `POST /session/:sessionId/moveto`
   - :octicons-arrow-right-24: W3C Actions API (`pointerMove`) :simple-appium:
-    - Selenium-based clients can also use [Move by Offset](https://www.selenium.dev/documentation/webdriver/actions_api/mouse/#move-by-offset)
+    - 基于 Selenium 的客户端也可以使用 [Move by Offset](https://www.selenium.dev/documentation/webdriver/actions_api/mouse/#move-by-offset)
 - `GET /session/:sessionId/screenshot/:elementId`
   - :octicons-arrow-right-24: `GET /session/:sessionId/element/:elementId/screenshot` :simple-appium:
 - `GET /session/:sessionId/session_storage`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `POST /session/:sessionId/session_storage`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `DELETE /session/:sessionId/session_storage`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `GET /session/:sessionId/session_storage/key/:key`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `DELETE /session/:sessionId/session_storage/key/:key`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `GET /session/:sessionId/session_storage/size`
-  - :octicons-no-entry-24: JSONWP protocol command with no direct replacement
+  - :octicons-no-entry-24: JSONWP 协议命令，没有直接替代方案
 - `POST /session/:sessionId/timeouts/async_script`
   - :octicons-arrow-right-24: `POST /session/:sessionId/timeouts` :simple-appium:
 - `POST /session/:sessionId/timeouts/implicit_wait`
   - :octicons-arrow-right-24: `POST /session/:sessionId/timeouts` :simple-appium:
 - `POST /session/:sessionId/touch/click`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
-  - :octicons-arrow-right-24: W3C Actions API (`pointerDown` & `pointerUp`) :simple-appium:
-    - Selenium-based clients can also use [Click and Release](https://www.selenium.dev/documentation/webdriver/actions_api/mouse/#click-and-release)
-  - :octicons-arrow-right-24: `mobile: tap` or `mobile: tapWithNumberOfTaps` execute methods :material-apple:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
+  - :octicons-arrow-right-24: W3C Actions API (`pointerDown` 和 `pointerUp`) :simple-appium:
+    - 基于 Selenium 的客户端也可以使用 [Click and Release](https://www.selenium.dev/documentation/webdriver/actions_api/mouse/#click-and-release)
+  - :octicons-arrow-right-24: `mobile: tap` 或 `mobile: tapWithNumberOfTaps` execute methods :material-apple:
   - :octicons-arrow-right-24: `mobile: clickGesture` execute method :material-android:
   - :octicons-arrow-right-24: `mobile: clickAction` execute method :material-coffee:
-  - :octicons-arrow-right-24: `macos: click`, `macos: rightClick`, `macos: press` or `macos: tap` execute methods :material-apple-finder:
+  - :octicons-arrow-right-24: `macos: click`、`macos: rightClick`、`macos: press` 或 `macos: tap` execute methods :material-apple-finder:
   - :octicons-arrow-right-24: `windows: click` execute method :material-microsoft-windows:
 - `POST /session/:sessionId/touch/doubleclick`
-  - :octicons-arrow-right-24: W3C Actions API (`pointerDown` & `pointerUp`) :simple-appium:
-    - Selenium-based clients can also use [Double Click](https://www.selenium.dev/documentation/webdriver/actions_api/mouse/#double-click)
-  - :octicons-arrow-right-24: `mobile: doubleTap` or `mobile: tapWithNumberOfTaps` execute methods :material-apple:
+  - :octicons-arrow-right-24: W3C Actions API (`pointerDown` 和 `pointerUp`) :simple-appium:
+    - 基于 Selenium 的客户端也可以使用 [Double Click](https://www.selenium.dev/documentation/webdriver/actions_api/mouse/#double-click)
+  - :octicons-arrow-right-24: `mobile: doubleTap` 或 `mobile: tapWithNumberOfTaps` execute methods :material-apple:
   - :octicons-arrow-right-24: `mobile: doubleClickGesture` execute method :material-android:
   - :octicons-arrow-right-24: `mobile: clickAction` execute method :material-coffee:
-  - :octicons-arrow-right-24: `macos: doubleClick` or `macos: doubleTap` execute methods :material-apple-finder:
+  - :octicons-arrow-right-24: `macos: doubleClick` 或 `macos: doubleTap` execute methods :material-apple-finder:
   - :octicons-arrow-right-24: `windows: click` execute method :material-microsoft-windows:
 - `POST /session/:sessionId/touch/down`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: W3C Actions API (`pointerDown`) :simple-appium:
   - :octicons-arrow-right-24: `windows: keys` execute method :material-microsoft-windows:
 - `POST /session/:sessionId/touch/flick`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
-  - :octicons-arrow-right-24: W3C Actions API (`pointerDown`, `pointerMove` & `pointerUp`) :simple-appium:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
+  - :octicons-arrow-right-24: W3C Actions API (`pointerDown`、`pointerMove` 和 `pointerUp`) :simple-appium:
   - :octicons-arrow-right-24: `mobile: flingGesture` execute method :material-android:
 - `POST /session/:sessionId/touch/longclick`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
-  - :octicons-arrow-right-24: W3C Actions API (`pointerDown`, `pause` & `pointerUp`) :simple-appium:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
+  - :octicons-arrow-right-24: W3C Actions API (`pointerDown`、`pause` 和 `pointerUp`) :simple-appium:
   - :octicons-arrow-right-24: `mobile: touchAndHold` execute method :material-apple:
   - :octicons-arrow-right-24: `mobile: longClickGesture` execute method :material-android:
   - :octicons-arrow-right-24: `mobile: clickAction` execute method :material-coffee:
   - :octicons-arrow-right-24: `macos: press` execute method :material-apple-finder:
   - :octicons-arrow-right-24: `windows: click` execute method :material-microsoft-windows:
 - `POST /session/:sessionId/touch/multi/perform`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: `POST /session/:sessionId/actions` :simple-appium:
 - `POST /session/:sessionId/touch/move`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: W3C Actions API (`pointerMove`) :simple-appium:
-    - Selenium-based clients can also use [Move by Offset](https://www.selenium.dev/documentation/webdriver/actions_api/mouse/#move-by-offset)
+    - 基于 Selenium 的客户端也可以使用 [Move by Offset](https://www.selenium.dev/documentation/webdriver/actions_api/mouse/#move-by-offset)
 - `POST /session/:sessionId/touch/perform`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: `POST /session/:sessionId/actions` :simple-appium:
 - `POST /session/:sessionId/touch/scroll`
-  - :octicons-arrow-right-24: W3C Actions API (`pointerDown`, `pointerMove` & `pointerUp`) :simple-appium:
-  - :octicons-arrow-right-24: `mobile: scroll` or `mobile: swipe` execute methods :material-apple:
-  - :octicons-arrow-right-24: `mobile: scrollGesture` or `mobile: swipeGesture` execute methods :material-android:
+  - :octicons-arrow-right-24: W3C Actions API (`pointerDown`、`pointerMove` 和 `pointerUp`) :simple-appium:
+  - :octicons-arrow-right-24: `mobile: scroll` 或 `mobile: swipe` execute methods :material-apple:
+  - :octicons-arrow-right-24: `mobile: scrollGesture` 或 `mobile: swipeGesture` execute methods :material-android:
   - :octicons-arrow-right-24: `mobile: swipe` execute method :material-coffee:
-  - :octicons-arrow-right-24: `macos: scroll` or `macos: swipe` execute methods :material-apple-finder:
+  - :octicons-arrow-right-24: `macos: scroll` 或 `macos: swipe` execute methods :material-apple-finder:
   - :octicons-arrow-right-24: `windows: scroll` execute method :material-microsoft-windows:
 - `POST /session/:sessionId/touch/up`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: W3C Actions API (`pointerUp`) :simple-appium:
   - :octicons-arrow-right-24: `windows: keys` execute method :material-microsoft-windows:
 - `GET /session/:sessionId/window_handle`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: `GET /session/:sessionId/window` :simple-appium:
 - `GET /session/:sessionId/window_handles`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: `GET /session/:sessionId/window/handles` :simple-appium:
 - `GET /session/:sessionId/window/handle`
   - :octicons-arrow-right-24: `GET /session/:sessionId/window` :simple-appium:
 - `POST /session/:sessionId/window/:windowhandle/maximize`
   - :octicons-arrow-right-24: `POST /session/:sessionId/window/maximize` :simple-appium:
-    - :fontawesome-solid-triangle-exclamation: Only supported for the current window
+    - :fontawesome-solid-triangle-exclamation: 仅当前窗口支持
 - `GET /session/:sessionId/window/:windowhandle/position`
   - :octicons-arrow-right-24: `GET /session/:sessionId/window/rect` :simple-appium:
-    - :fontawesome-solid-triangle-exclamation: Only supported for the current window
+    - :fontawesome-solid-triangle-exclamation: 仅当前窗口支持
 - `POST /session/:sessionId/window/:windowhandle/position`
   - :octicons-arrow-right-24: `POST /session/:sessionId/window/rect` :simple-appium:
-    - :fontawesome-solid-triangle-exclamation: Only supported for the current window
+    - :fontawesome-solid-triangle-exclamation: 仅当前窗口支持
 - `GET /session/:sessionId/window/:windowhandle/size`
-  - :octicons-check-24: Moved to drivers: :material-microsoft-windows:
+  - :octicons-check-24: 已移至驱动: :material-microsoft-windows:
   - :octicons-arrow-right-24: `GET /session/:sessionId/window/rect` :simple-appium:
-    - :fontawesome-solid-triangle-exclamation: Only supported for the current window
+    - :fontawesome-solid-triangle-exclamation: 仅当前窗口支持
 
-### Modified
+### 已修改 { #modified }
 
-The following are all endpoints modified in Appium 3, by removing handling for old or unused
-parameters (note that no new parameters have been added). Each endpoint lists the parameters it no
-longer accepts, as well as the parameters it continues to accept in Appium 3.
+以下是 Appium 3 中所有被修改的端点，通过移除对旧参数或未使用参数的处理实现（注意没有添加新参数）。每个端点都列出了它不再接受的参数，以及在 Appium 3 中继续接受的参数。
 
 - `POST /session`
-  - :octicons-x-24: `desiredCapabilities`, `requiredCapabilities`
+  - :octicons-x-24: `desiredCapabilities`、`requiredCapabilities`
   - :octicons-check-24: `capabilities`
-- `POST /session/:sessionId/alert/text`
+- :octicons-arrow-right-24: `POST /session/:sessionId/alert/text` :simple-appium:
   - :octicons-x-24: `value`
   - :octicons-check-24: `text`
 - `GET /session/:sessionId/appium/device/system_time`
   - :octicons-x-24: `format`
-  - :octicons-check-24: None
-- `POST /session/:sessionId/element/:elementId/value`
+  - :octicons-check-24: 无
+- :octicons-arrow-right-24: `POST /session/:sessionId/element/:elementId/value` :simple-appium:
   - :octicons-x-24: `value`
   - :octicons-check-24: `text`
 - `POST /session/:sessionId/window`
   - :octicons-x-24: `name`
   - :octicons-check-24: `handle`
 
-[^sim]: Supported in emulators/simulators only
+[^sim]: [^sim]: 仅在模拟器/仿真器中支持

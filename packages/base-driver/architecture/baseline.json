@@ -1,0 +1,32 @@
+{
+  "boundaries": [],
+  "cycles": {
+    "runtime": [],
+    "typeOnly": [
+      {
+        "cycle": ["lib/basedriver/commands/bidi.ts", "lib/basedriver/driver.ts"],
+        "reason": "command mixins augment BaseDriver with `declare module '../driver.js'`, which needs its type"
+      },
+      {
+        "cycle": ["lib/basedriver/commands/event.ts", "lib/basedriver/driver.ts"],
+        "reason": "command mixins augment BaseDriver with `declare module '../driver.js'`, which needs its type"
+      },
+      {
+        "cycle": ["lib/basedriver/commands/execute.ts", "lib/basedriver/driver.ts"],
+        "reason": "command mixins augment BaseDriver with `declare module '../driver.js'`, which needs its type"
+      },
+      {
+        "cycle": ["lib/basedriver/commands/find.ts", "lib/basedriver/driver.ts"],
+        "reason": "command mixins augment BaseDriver with `declare module '../driver.js'`, which needs its type"
+      },
+      {
+        "cycle": ["lib/basedriver/commands/log.ts", "lib/basedriver/driver.ts"],
+        "reason": "command mixins augment BaseDriver with `declare module '../driver.js'`, which needs its type"
+      },
+      {
+        "cycle": ["lib/basedriver/commands/timeout.ts", "lib/basedriver/driver.ts"],
+        "reason": "command mixins augment BaseDriver with `declare module '../driver.js'`, which needs its type"
+      }
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-import type {BidiModuleMap, ExecuteMethodMap, MethodMap} from './command-maps.js';
+import type {BidiEventMap, BidiModuleMap, ExecuteMethodMap, MethodMap} from './command-maps.js';
 import type {DriverCommand, ExternalDriver} from './driver.js';
 import type {UpdateServerCallback} from './server.js';
 import type {Class, StringRecord} from './util.js';
@@ -26,6 +26,8 @@ export interface PluginStatic<P extends Plugin> {
   newMethodMap?: MethodMap<P>;
   executeMethodMap?: ExecuteMethodMap<P>;
   newBidiCommands?: BidiModuleMap;
+  /** The BiDi events that the plugin emits itself, see `DriverStatic.newBidiEvents` */
+  newBidiEvents?: BidiEventMap;
 }
 
 /**

@@ -1,0 +1,78 @@
+// Architecture of @appium/fake-driver.
+// Each component owns the files in `metadata.paths`; each `a -> b` below ALLOWS a to import b.
+model {
+  appium-fake-driver = container '@appium/fake-driver' {
+    command-maps = component 'command-maps' {
+      description 'Method maps that register the driver\'s extra HTTP routes, execute methods and BiDi commands.'
+      metadata { paths 'lib/command-maps/**' }
+    }
+    commands = component 'commands' {
+      description 'Command implementations (alerts, contexts, elements, find, general) that are mixed into the driver.'
+      metadata { paths 'lib/commands/**' }
+    }
+    doctor = component 'doctor' {
+      description 'Example `appium doctor` checks; loaded through the `appium` block of package.json, not imported.'
+      metadata { paths 'lib/doctor/**' }
+    }
+    scripts = component 'scripts' {
+      description 'Small test scripts (success, error and stdin) used to exercise script execution; loaded through package.json, not imported.'
+      metadata { paths 'lib/scripts/**' }
+    }
+    desired-caps = component 'desired-caps.ts' {
+      description 'Capability constraints of the fake driver.'
+      metadata { paths 'lib/desired-caps.ts' }
+    }
+    driver = component 'driver.ts' {
+      description 'The FakeDriver class: a minimal, in-memory driver that implements the Appium driver interface for tests.'
+      metadata { paths 'lib/driver.ts' }
+    }
+    fake-app = component 'fake-app.ts' {
+      description 'The fake application the driver controls: its XML tree and webviews.'
+      metadata { paths 'lib/fake-app.ts' }
+    }
+    fake-driver-schema = component 'fake-driver-schema.ts' {
+      description 'The JSON schema type of the fake driver\'s server arguments; loaded through package.json, not imported.'
+      metadata { paths 'lib/fake-driver-schema.ts' }
+    }
+    fake-element = component 'fake-element.ts' {
+      description 'A fake UI element backed by a node of the fake app\'s XML tree.'
+      metadata { paths 'lib/fake-element.ts' }
+    }
+    index = component 'index.ts' {
+      description 'The public entry point: exports the driver and a `main` function.'
+      metadata { paths 'lib/index.ts' }
+    }
+    logger = component 'logger.ts' {
+      description 'The package logger.'
+      metadata { paths 'lib/logger.ts' }
+    }
+    server = component 'server.ts' {
+      description 'Starts an HTTP server that serves the fake driver with the default WebDriver routes.'
+      metadata { paths 'lib/server.ts' }
+    }
+    types = component 'types.ts' {
+      description 'Capability types of the fake driver.'
+      metadata { paths 'lib/types.ts' }
+    }
+  }
+
+  appium-fake-driver.command-maps -> appium-fake-driver.driver
+  appium-fake-driver.commands -> appium-fake-driver.driver
+  appium-fake-driver.commands -> appium-fake-driver.fake-app
+  appium-fake-driver.commands -> appium-fake-driver.fake-element
+  appium-fake-driver.driver -> appium-fake-driver.command-maps
+  appium-fake-driver.driver -> appium-fake-driver.commands
+  appium-fake-driver.driver -> appium-fake-driver.desired-caps
+  appium-fake-driver.driver -> appium-fake-driver.fake-app
+  appium-fake-driver.driver -> appium-fake-driver.fake-element
+  appium-fake-driver.driver -> appium-fake-driver.types
+  appium-fake-driver.fake-app -> appium-fake-driver.fake-element
+  appium-fake-driver.fake-app -> appium-fake-driver.logger
+  appium-fake-driver.index -> appium-fake-driver.driver
+  appium-fake-driver.index -> appium-fake-driver.server
+  appium-fake-driver.index -> appium-fake-driver.types
+  appium-fake-driver.scripts -> appium-fake-driver.logger
+  appium-fake-driver.server -> appium-fake-driver.driver
+  appium-fake-driver.server -> appium-fake-driver.logger
+  appium-fake-driver.types -> appium-fake-driver.desired-caps
+}

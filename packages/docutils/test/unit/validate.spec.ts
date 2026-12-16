@@ -5,6 +5,7 @@ import {afterEach, before, beforeEach, describe, it, mock} from 'node:test';
 import {fs as supportFs} from '@appium/support';
 import * as teenProcess from 'teen_process';
 
+import {NAME_BIN} from '../../lib/constants.js';
 import {DocutilsError} from '../../lib/error.js';
 import * as docutilsFs from '../../lib/fs.js';
 import type * as ValidateModule from '../../lib/validate.js';
@@ -33,6 +34,14 @@ const INSTALLED_OK = [
 function mkdocsVersionOutput(version: string): string {
   return `python -m mkdocs, version ${version} from /usr/lib/python3.12/site-packages/mkdocs (Python 3.12)\n`;
 }
+
+/** How `teen_process` `exec` rejects when the command exits with a non-zero code */
+function exitError(cmd: string, stderr: string): Error {
+  return Object.assign(new Error(`Command '${cmd}' exited with code 1`), {stdout: '', stderr, code: 1});
+}
+
+/** Matches the hint to run `appium-docs init` */
+const INIT_HINT = new RegExp(`${NAME_BIN} init`);
 
 function respond(outcome: ExecOutcome): ExecResult {
   if (outcome instanceof Error) {
@@ -161,7 +170,10 @@ describe('DocutilsValidator', function () {
         [PYTHON_FROM_PATH, '-m', 'pip', 'list', '--format', 'json'],
         [PYTHON_FROM_PATH, '-m', 'mkdocs', '--version'],
       ]);
-      assert.strictEqual(events.successes.length, 4);
+      assert.ok(passed(events, /Python version/));
+      assert.ok(passed(events, /Python dependencies/));
+      assert.ok(passed(events, /MkDocs install/));
+      assert.ok(passed(events, /MkDocs config/));
     });
 
     it('should run only the Python checks when only python is requested', async function () {
@@ -293,7 +305,6 @@ describe('DocutilsValidator', function () {
 
   describe('Python dependencies check', function () {
     it('should list the missing and the mismatched packages but not the installed ones', async function () {
-      requirementsTxt = ['mkdocs==1.6.1', 'mkdocs-material==9.8.2', 'mike==2.2.0'].join('\n');
       pipList = JSON.stringify([
         {name: 'mkdocs', version: '1.6.1'},
         {name: 'mkdocs-material', version: '9.7.0'},
@@ -339,7 +350,7 @@ describe('DocutilsValidator', function () {
     });
 
     it('should fail and name the Python path when pip cannot be run', async function () {
-      pipList = new Error('/opt/py/bin/python3: No module named pip');
+      pipList = exitError(`${PYTHON_FROM_OPTS} -m pip list --format json`, `${PYTHON_FROM_OPTS}: No module named pip`);
 
       const events = await run(new DocutilsValidator({python: true, pythonPath: PYTHON_FROM_OPTS}));
 
@@ -378,7 +389,7 @@ describe('DocutilsValidator', function () {
       const events = await run(new DocutilsValidator({mkdocs: true}));
 
       const [message] = failureMessages(events);
-      assert.match(message, /appium-docs init/);
+      assert.match(message, INIT_HINT);
       assert.ok(!execArgs().some((args) => args.includes('mkdocs')));
       assert.ok(!passed(events, /MkDocs install/));
     });
@@ -396,12 +407,13 @@ describe('DocutilsValidator', function () {
     });
 
     it('should fail and keep the error message when the MkDocs version cannot be retrieved', async function () {
-      mkdocsVersion = new Error('No module named mkdocs.__main__');
+      mkdocsVersion = exitError(`${PYTHON_FROM_PATH} -m mkdocs --version`, 'No module named mkdocs.__main__');
 
       const events = await run(new DocutilsValidator({mkdocs: true}));
 
       const [message] = failureMessages(events);
-      assert.match(message, /No module named mkdocs\.__main__/);
+      assert.match(message, /Failed to get MkDocs version/);
+      assert.match(message, /-m mkdocs --version' exited with code 1/);
     });
 
     it('should fail and show the output when the MkDocs version cannot be parsed', async function () {
@@ -474,7 +486,7 @@ describe('DocutilsValidator', function () {
 
       const [message] = failureMessages(events);
       assert.ok(message.includes(WORK_DIR), message);
-      assert.match(message, /appium-docs init/);
+      assert.match(message, INIT_HINT);
       assert.strictEqual(readMkDocsYml.mock.callCount(), 0);
     });
 

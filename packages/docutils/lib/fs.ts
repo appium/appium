@@ -48,6 +48,9 @@ const YAML_1_1_BOOLEAN: YAML.ScalarTag = {
  * Only the booleans of YAML 1.1 are added. The complete 1.1 schema of `yaml` would also read
  * strings such as `.` (as in `base_path: .`) as numbers, which MkDocs does not. Keys always stay
  * strings, so a page title such as `No` in `nav` is kept.
+ *
+ * Writing the result back is lossy. Comments and custom tags such as `!!python/name` or `!ENV` are
+ * dropped, unquoted dates become strings, and `012` (octal in YAML 1.1) becomes `12`.
  * @param content YAML string
  * @returns Parsed value
  */
@@ -146,13 +149,12 @@ export const readJson = util.memoize(async <T extends JsonValue>(filepath: strin
 type WhichFunction = (cmd: string, opts?: {nothrow: boolean}) => Promise<string | null>;
 
 /**
- * Writes contents to a file. Any JSON objects are stringified
+ * Writes a string to a file
  * @param filepath - Path to file
  * @param content - File contents
  */
-export function writeFileString(filepath: string, content: JsonValue) {
-  const data: string = typeof content === 'string' ? content : JSON.stringify(content, undefined, 2);
-  return fs.writeFile(filepath, data, {
+export function writeFileString(filepath: string, content: string) {
+  return fs.writeFile(filepath, content, {
     encoding: 'utf8',
   });
 }

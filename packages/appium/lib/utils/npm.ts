@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import Module from 'node:module';
 import path from 'node:path';
 
@@ -8,6 +9,7 @@ import {exec} from 'teen_process';
 import type {ExecError, TeenProcessExecOptions} from 'teen_process';
 
 import {INSTALL_LOCKFILE_RELATIVE_PATH} from '../constants.js';
+import {log} from '../logger.js';
 
 /** Options for {@link NPM.exec} */
 export interface ExecOpts {
@@ -35,6 +37,15 @@ export interface NpmInstallReceipt {
   installPath: string;
   /** Package data */
   pkg: PackageJson;
+}
+
+/** Install script policy of a package: dependency name (optionally `name@version`) -> allowed */
+export type AllowScripts = Record<string, boolean>;
+
+/** The exact version npm is going to install, and the install script policy it declares */
+export interface ResolvedRegistryPackage {
+  version: string;
+  allowScripts: AllowScripts;
 }
 
 export interface NpmExecResult {
@@ -193,21 +204,48 @@ export class NPM {
   }
 
   /**
+   * Resolves a package spec to the exact version that is going to be installed, and reads the
+   * install script policy (`allowScripts`) that this version declares for its own dependencies.
+   *
+   * npm only honors this field of the root project, so for an extension installed into
+   * `APPIUM_HOME` it has to be copied there. Returns `null` if the lookup fails (it is best effort
+   * and must never break the installation).
+   *
+   * @param cwd - Current working directory for npm command
+   * @param spec - Package spec as given to `npm install`, e.g. `appium-xcuitest-driver@^13`
+   * @param pkgName - Name of the package
+   */
+  async resolveRegistryPackage(cwd: string, spec: string, pkgName: string): Promise<ResolvedRegistryPackage | null> {
+    try {
+      // npm picks the version itself, so `before`, `engines`, tags and deprecations are all honored
+      const {json: packed} = await this.exec('pack', [spec, '--dry-run'], {json: true, cwd});
+      const first = (Array.isArray(packed) ? packed[0] : packed) as {version?: unknown} | undefined;
+      const version = typeof first?.version === 'string' ? semver.valid(first.version) : null;
+      if (!version) {
+        return null;
+      }
+      // The exact version yields a single result, so the output cannot depend on other versions
+      const {json} = await this.exec('view', [`${pkgName}@${version}`, 'allowScripts'], {json: true, cwd});
+      return {version, allowScripts: sanitizeAllowScripts(json)};
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Installs a package w/ `npm`
    */
-  async installPackage(cwd: string, installStr: string, opts: InstallPackageOpts): Promise<NpmInstallReceipt> {
+  async installPackage(cwd: string, installSpec: string, opts: InstallPackageOpts): Promise<NpmInstallReceipt> {
     const {pkgName, installType, hasAppiumDependency} = opts;
-    let dummyPkgJson: Record<string, unknown>;
-    const dummyPkgPath = path.join(cwd, 'package.json');
-    try {
-      dummyPkgJson = JSON.parse(await fs.readFile(dummyPkgPath, 'utf8')) as Record<string, unknown>;
-    } catch (err) {
-      const nodeErr = err as NodeJS.ErrnoException;
-      if (nodeErr.code === 'ENOENT') {
-        dummyPkgJson = {};
-        await fs.writeFile(dummyPkgPath, JSON.stringify(dummyPkgJson, null, 2), 'utf8');
-      } else {
-        throw err;
+    let installStr = installSpec;
+    let declaredAllowScripts: AllowScripts = {};
+    if (installType === 'npm') {
+      // A read-only lookup, so there is no need to hold the lock for it. The same exact version
+      // is used for the policy and for the installation, so they cannot diverge.
+      const resolved = await this.resolveRegistryPackage(cwd, installStr, pkgName);
+      if (resolved) {
+        installStr = `${pkgName}@${resolved.version}`;
+        declaredAllowScripts = resolved.allowScripts;
       }
     }
 
@@ -222,10 +260,35 @@ export class NPM {
     if (installType === 'local') {
       installOpts.push('--install-links=false');
     }
-    const res = await this.exec('install', [...installOpts, installStr], {
-      cwd,
-      json: true,
-      lockFile: this._getInstallLockfilePath(cwd),
+
+    // The package.json of the Appium home is modified from here on, so no one else may touch it
+    const res = await this._withInstallLock(cwd, async () => {
+      const dummyPkgPath = path.join(cwd, 'package.json');
+      let dummyPkgJson: Record<string, unknown>;
+      try {
+        dummyPkgJson = JSON.parse(await fs.readFile(dummyPkgPath, 'utf8')) as Record<string, unknown>;
+      } catch (err) {
+        const nodeErr = err as NodeJS.ErrnoException;
+        if (nodeErr.code === 'ENOENT') {
+          dummyPkgJson = {};
+          await writeJsonAtomic(dummyPkgPath, dummyPkgJson);
+        } else {
+          throw err;
+        }
+      }
+      // Strict mode checks the whole tree, so the policies of the installed extensions must stay in force
+      const installedAllowScripts = await this._readInstalledAllowScripts(cwd, dummyPkgJson, pkgName);
+      const addedAllowScripts = await this._applyDeclaredAllowScripts(
+        cwd,
+        mergePolicies(installedAllowScripts, declaredAllowScripts),
+        dummyPkgPath,
+        dummyPkgJson,
+      );
+      try {
+        return await this.exec('install', [...installOpts, installStr], {cwd, json: true});
+      } finally {
+        await this._revokeAllowScripts(cwd, dummyPkgPath, addedAllowScripts);
+      }
     });
 
     if (res.json && typeof res.json === 'object' && 'error' in res.json && res.json.error) {
@@ -255,10 +318,7 @@ export class NPM {
    */
   async uninstallPackage(cwd: string, pkg: string): Promise<void> {
     // Match installPackage: audit requests are unrelated to removing an extension.
-    await this.exec('uninstall', [pkg, '--no-audit'], {
-      cwd,
-      lockFile: this._getInstallLockfilePath(cwd),
-    });
+    await this._withInstallLock(cwd, async () => await this.exec('uninstall', [pkg, '--no-audit'], {cwd}));
   }
 
   /**
@@ -277,9 +337,176 @@ export class NPM {
     return (result.json ?? {}) as StringRecord;
   }
 
-  /** Returns path to "install" lockfile */
-  private _getInstallLockfilePath(cwd: string): string {
-    return path.join(cwd, INSTALL_LOCKFILE_RELATIVE_PATH);
+  /**
+   * Temporarily adds the install script policy declared by the extension to the `package.json` of
+   * `APPIUM_HOME`, so npm lets the dependencies it approves run their install scripts. Entries for
+   * packages the user has already decided on are skipped: a decision of the user wins over the one
+   * of the extension. The added entries are journaled, so they can be removed even if Appium dies
+   * before it does so.
+   *
+   * @returns The added entries, to be removed by {@link _revokeAllowScripts}
+   */
+  private async _applyDeclaredAllowScripts(
+    cwd: string,
+    declared: AllowScripts,
+    pkgJsonPath: string,
+    pkgJson: Record<string, unknown>,
+  ): Promise<AllowScripts> {
+    if (!Object.keys(declared).length) {
+      return {};
+    }
+    const existing = sanitizeAllowScripts(pkgJson.allowScripts);
+    // npm uses one policy source only, so a non-empty `package.json` policy hides the `.npmrc` one
+    const userEntries = Object.keys(existing).length ? {} : await this._readNpmrcAllowScripts(cwd);
+    // npm lets any matching deny win, so `name@1.0.0: false` would override a user's `name: true`
+    const decided = new Set(Object.keys({...existing, ...userEntries}).map(getPolicyKeyId));
+    const added = Object.entries(declared).filter(([key]) => !decided.has(getPolicyKeyId(key)));
+    if (!added.length) {
+      return {};
+    }
+    const addedEntries = {...userEntries, ...Object.fromEntries(added)};
+    await writeJsonAtomic(this._getAllowScriptsJournalPath(cwd), {added: addedEntries});
+    pkgJson.allowScripts = {...existing, ...addedEntries};
+    await writeJsonAtomic(pkgJsonPath, pkgJson);
+    return addedEntries;
+  }
+
+  /** The `allow-scripts` approvals the user has in the effective `.npmrc` of `cwd` */
+  private async _readNpmrcAllowScripts(cwd: string): Promise<AllowScripts> {
+    try {
+      // npm prints the list as plain comma-separated text, even with `--json`
+      const {stdout} = await this.exec('config', ['get', 'allow-scripts'], {cwd});
+      const keys = stdout.split(/[,\n]/).map((x) => x.trim());
+      return Object.fromEntries(keys.filter((x) => x && x !== 'undefined' && x !== 'null').map((key) => [key, true]));
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * Collects the install script policies declared by the registry-installed extensions of
+   * `APPIUM_HOME`, except for `excludePkg` (it is being (re)installed, so its new policy is used).
+   * They are found by the `package.json` of the home (which is consistent under the install lock,
+   * unlike the manifest, that is updated after the lock is released): a dependency with a registry
+   * version that carries the Appium extension metadata. Each entry is narrowed to the exact versions
+   * of the dependency installed for that extension (at any depth of its dependency tree), so it
+   * cannot cover other versions pulled in by a later extension.
+   */
+  private async _readInstalledAllowScripts(
+    cwd: string,
+    pkgJson: Record<string, unknown>,
+    excludePkg: string,
+  ): Promise<AllowScripts> {
+    const extensionNames = new Set<string>();
+    for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+      const deps = pkgJson[field];
+      for (const [name, spec] of Object.entries(deps && typeof deps === 'object' ? deps : {})) {
+        // local paths, Git/tarball URLs and aliases are not registry installs
+        if (typeof spec === 'string' && !/[:/]/.test(spec)) {
+          extensionNames.add(name);
+        }
+      }
+    }
+    extensionNames.delete(excludePkg);
+    const result: AllowScripts = {};
+    for (const name of extensionNames) {
+      try {
+        const extDir = path.join(cwd, 'node_modules', name);
+        const installed = JSON.parse(await fs.readFile(path.join(extDir, 'package.json'), 'utf8'));
+        if (!installed?.appium || typeof installed.appium !== 'object') {
+          continue;
+        }
+        const policy = Object.entries(sanitizeAllowScripts(installed?.allowScripts)).map(([key, allowed]) => ({
+          key,
+          allowed,
+          parsed: parsePolicyKey(key),
+        }));
+        const wanted = new Set(policy.flatMap(({parsed}) => (parsed.kind === 'name' ? [parsed.name] : [])));
+        const versions = wanted.size ? await collectInstalledVersions(cwd, extDir, wanted) : new Map();
+        for (const {key, allowed, parsed} of policy) {
+          if (parsed.kind === 'other') {
+            // tarball/git/alias identities are matched by npm as they are
+            mergeEntry(result, key, allowed);
+          } else if (parsed.kind === 'name') {
+            for (const version of versions.get(parsed.name) ?? []) {
+              if (!parsed.versions || parsed.versions.includes(version)) {
+                mergeEntry(result, `${parsed.name}@${version}`, allowed);
+              }
+            }
+          }
+        }
+      } catch {
+        // not installed or unreadable, so there is nothing to keep
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Removes the entries added by {@link _applyDeclaredAllowScripts}, so the policy of one extension
+   * does not leak into the installation of another one. Failures are reported, not thrown.
+   */
+  private async _revokeAllowScripts(cwd: string, pkgJsonPath: string, added: AllowScripts): Promise<void> {
+    if (!Object.keys(added).length) {
+      return;
+    }
+    try {
+      await removePolicyEntries(pkgJsonPath, added);
+      await fs.rimraf(this._getAllowScriptsJournalPath(cwd));
+    } catch (err) {
+      log.warn(
+        `Could not remove the install script policy added by Appium from '${pkgJsonPath}': ${(err as Error).message}. ` +
+          `Please remove these 'allowScripts' entries manually: ${Object.keys(added).join(', ')}`,
+      );
+    }
+  }
+
+  /**
+   * Removes the entries that a previous run has added and has not managed to remove (e.g. it was killed).
+   * Throws if they cannot be removed, so no further change is made while an entry is still unowned.
+   */
+  private async _recoverAllowScripts(cwd: string): Promise<void> {
+    const journalPath = this._getAllowScriptsJournalPath(cwd);
+    let journal: {added?: unknown};
+    try {
+      journal = JSON.parse(await fs.readFile(journalPath, 'utf8'));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+        return;
+      }
+      if (!(err instanceof SyntaxError)) {
+        throw err;
+      }
+      log.warn(`Ignoring the corrupted journal '${journalPath}': ${err.message}`);
+      await fs.rimraf(journalPath);
+      return;
+    }
+    const pkgJsonPath = path.join(cwd, 'package.json');
+    try {
+      await removePolicyEntries(pkgJsonPath, sanitizeAllowScripts(journal?.added));
+      await fs.rimraf(journalPath);
+    } catch (err) {
+      throw new Error(
+        `Could not remove the leftover install script policy of an interrupted installation from '${pkgJsonPath}': ` +
+          `${(err as Error).message}. Retry, or remove the entries listed in '${journalPath}' manually and delete that file`,
+        {cause: err},
+      );
+    }
+    log.info(`Removed the leftover install script policy of an interrupted installation from '${pkgJsonPath}'`);
+  }
+
+  private _getAllowScriptsJournalPath(cwd: string): string {
+    return path.join(cwd, path.dirname(INSTALL_LOCKFILE_RELATIVE_PATH), 'allow-scripts.pending.json');
+  }
+
+  /** Runs the behavior under the "install" lock, which guards everything that modifies the project */
+  private async _withInstallLock<T>(cwd: string, behavior: () => Promise<T>): Promise<T> {
+    const lockFile = path.join(cwd, INSTALL_LOCKFILE_RELATIVE_PATH);
+    await fs.mkdirp(path.dirname(lockFile));
+    return await util.getLockFileGuard<T>(lockFile)(async () => {
+      await this._recoverAllowScripts(cwd);
+      return await behavior();
+    });
   }
 
   /**
@@ -444,3 +671,173 @@ export async function resolveFrom(fromDirectory: string, moduleId: string): Prom
 }
 
 export const npm = new NPM();
+
+/** Keeps only the well-formed `name: boolean` entries of a declared policy */
+function sanitizeAllowScripts(declared: unknown): AllowScripts {
+  if (!declared || typeof declared !== 'object' || Array.isArray(declared)) {
+    return {};
+  }
+  return Object.fromEntries(Object.entries(declared).filter(([name, allowed]) => name && typeof allowed === 'boolean'));
+}
+
+/**
+ * Walks the dependency tree of the package installed at `pkgDir` the way Node resolves it (nested
+ * `node_modules` first, then the ones of the ancestors up to `root`), and returns the installed
+ * versions of the `wanted` packages found in it.
+ */
+async function collectInstalledVersions(
+  root: string,
+  pkgDir: string,
+  wanted: Set<string>,
+): Promise<Map<string, Set<string>>> {
+  const found = new Map<string, Set<string>>();
+  const visited = new Set<string>();
+  const queue = [pkgDir];
+  while (queue.length) {
+    const dir = queue.pop() as string;
+    if (visited.has(dir)) {
+      continue;
+    }
+    visited.add(dir);
+    let manifest: PackageJson;
+    try {
+      manifest = JSON.parse(await fs.readFile(path.join(dir, 'package.json'), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (dir !== pkgDir && wanted.has(manifest.name ?? '') && semver.valid(manifest.version)) {
+      const versions = found.get(manifest.name as string) ?? new Set<string>();
+      found.set(manifest.name as string, versions.add(manifest.version as string));
+    }
+    const nodeModulesDirs = [path.join(dir, 'node_modules')];
+    for (let d = dir; d !== root && path.dirname(d) !== d;) {
+      d = path.dirname(d);
+      if (path.basename(d) === 'node_modules') {
+        nodeModulesDirs.push(d);
+      }
+    }
+    const deps = new Set(
+      [manifest.dependencies, manifest.optionalDependencies, manifest.peerDependencies].flatMap((x) =>
+        Object.keys(x ?? {}),
+      ),
+    );
+    for (const dep of deps) {
+      for (const nodeModules of nodeModulesDirs) {
+        const candidate = path.join(nodeModules, dep);
+        if (await fs.exists(path.join(candidate, 'package.json'))) {
+          queue.push(candidate);
+          break;
+        }
+      }
+    }
+  }
+  return found;
+}
+
+/** Policy key that npm matches by the name and (exact) versions of a registry package */
+type PolicyKey = {kind: 'name'; name: string; versions: string[] | null} | {kind: 'other'} | {kind: 'invalid'};
+
+const PACKAGE_NAME_REGEXP = /^(?:@[^\s/@:]+\/)?[^\s/@:]+$/;
+
+/**
+ * Classifies a policy key by the grammar of npm: `name`, `name@*` and `name@<exact>||<exact>` are
+ * registry matchers; tags and ranges are ignored by npm; URLs, aliases etc. are matched as they are.
+ */
+function parsePolicyKey(key: string): PolicyKey {
+  const idx = key.indexOf('@', 1);
+  const name = idx < 0 ? key : key.slice(0, idx);
+  if (!PACKAGE_NAME_REGEXP.test(name)) {
+    return {kind: 'other'};
+  }
+  const spec = idx < 0 ? '' : key.slice(idx + 1).trim();
+  if (!spec || spec === '*') {
+    return {kind: 'name', name, versions: null};
+  }
+  const versions = spec.split('||').map((part) => semver.valid(part.trim()));
+  if (versions.every((v): v is string => v !== null)) {
+    return {kind: 'name', name, versions};
+  }
+  return /[:/]/.test(spec) ? {kind: 'other'} : {kind: 'invalid'};
+}
+
+/** What a policy key decides on: the package name for registry matchers, otherwise the key itself */
+function getPolicyKeyId(key: string): string {
+  const parsed = parsePolicyKey(key);
+  return parsed.kind === 'name' ? parsed.name : key;
+}
+
+/** Sets the entry, but never turns a deny into an allow */
+function mergeEntry(target: AllowScripts, key: string, allowed: boolean): void {
+  target[key] = allowed && target[key] !== false;
+}
+
+function mergePolicies(...policies: AllowScripts[]): AllowScripts {
+  const result: AllowScripts = {};
+  for (const policy of policies) {
+    for (const [key, allowed] of Object.entries(policy)) {
+      mergeEntry(result, key, allowed);
+    }
+  }
+  return result;
+}
+
+/** Removes the entries (only if they still have the same value) from `allowScripts` of the package.json */
+async function removePolicyEntries(pkgJsonPath: string, entries: AllowScripts): Promise<void> {
+  if (!Object.keys(entries).length) {
+    return;
+  }
+  let pkgJson: Record<string, unknown>;
+  try {
+    // npm may have updated the file in the meantime, so read it again
+    pkgJson = JSON.parse(await fs.readFile(pkgJsonPath, 'utf8'));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      return;
+    }
+    throw err;
+  }
+  const allowScripts = {...((pkgJson.allowScripts ?? {}) as AllowScripts)};
+  for (const [key, allowed] of Object.entries(entries)) {
+    if (allowScripts[key] === allowed) {
+      delete allowScripts[key];
+    }
+  }
+  if (Object.keys(allowScripts).length) {
+    pkgJson.allowScripts = allowScripts;
+  } else {
+    delete pkgJson.allowScripts;
+  }
+  await writeJsonAtomic(pkgJsonPath, pkgJson);
+}
+
+/**
+ * Replaces the file via a sibling temporary file, so an interruption cannot leave a truncated one.
+ * A symlink is followed (the link stays), and the permissions of the existing file are kept, with
+ * the temporary file private until then.
+ */
+async function writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
+  let target = filePath;
+  let mode: number | undefined;
+  try {
+    target = await fs.realpath(filePath);
+    mode = (await fs.stat(target)).mode & 0o777;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw err;
+    }
+  }
+  const tmpPath = `${target}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), {
+      encoding: 'utf8',
+      ...(mode === undefined ? {} : {mode: 0o600, flag: 'wx'}),
+    });
+    if (mode !== undefined) {
+      await fs.chmod(tmpPath, mode);
+    }
+    await fs.rename(tmpPath, target);
+  } catch (err) {
+    await fs.rimraf(tmpPath);
+    throw err;
+  }
+}

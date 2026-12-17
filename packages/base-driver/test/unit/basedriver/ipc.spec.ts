@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
 import type {IpcData, IpcMessage} from '@appium/types';
-import {sleep} from 'asyncbox';
 
 import {AppiumIpc, EVT_MESSAGE, EVT_UNSUBSCRIBED} from '../../../lib/basedriver/ipc.js';
+
+/** Lets pending callbacks run, without waiting for real time. */
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('AppiumIpc', function () {
   describe('subscriptionExists', function () {
@@ -255,7 +257,7 @@ describe('AppiumIpc', function () {
       sub1.unsubscribe(); // intentionally call without awaiting
       promises.push(ipc.publish('foo', 'baz', payload)); // intentionally call without awaiting
       // now that we've fired off a couple publishes, let's unsubscribe
-      await sleep(10);
+      await nextTurn();
       assert.strictEqual(rcvdCount, 1); // not 0 or 2
       await Promise.all(promises);
     });
@@ -271,7 +273,7 @@ describe('AppiumIpc', function () {
         sub1Res2 = ipc.getMessage<typeof payload>('foo');
       });
       await ipc.publish('foo', 'baz', payload);
-      await sleep(0); // just spin once to let the publish callback do its thing
+      await nextTurn();
       assert.deepStrictEqual(sub1Res!.data, payload);
       assert.strictEqual(sub1Res!.publisher, 'baz');
       assert.deepStrictEqual(sub1Res2!.data, payload);
@@ -315,7 +317,7 @@ describe('AppiumIpc', function () {
         data.foo = 'bad2';
       });
       await ipc.publish<MsgType>('foo', 'pub1', payload);
-      await sleep(0);
+      await nextTurn();
 
       // allowing subscribers to change the data they received should not change the original obj
       assert.deepStrictEqual(payload, {foo: 'bar'});
@@ -373,7 +375,7 @@ describe('AppiumIpc', function () {
       const sub2 = ipc.subscribe<PayloadType>('foo', 'baz');
 
       const sendLoop = async () => {
-        await sleep(50);
+        await nextTurn();
         await sub1.publish(payload1);
         await sub1.publish(payload2);
         await sub1.publish(payload3);
@@ -407,9 +409,9 @@ describe('AppiumIpc', function () {
       const sub2 = ipc.subscribe<PayloadType>('foo', 'baz');
 
       const sendLoop = async () => {
-        await sleep(20);
+        await nextTurn();
         await sub1.publish(payload1);
-        await sleep(20);
+        await nextTurn();
         sub2.unsubscribe(); // unsubscribe the receiver here but keep publishing
         await sub1.publish(payload2);
         await sub1.publish(payload3);

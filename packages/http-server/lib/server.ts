@@ -1,6 +1,8 @@
+import {X509Certificate} from 'node:crypto';
 import http from 'node:http';
 import type {Server as HttpServer} from 'node:http';
 import https from 'node:https';
+import type {Socket} from 'node:net';
 
 import {DEFAULT_BASE_PATH, METHOD_MAP} from '@appium/base-driver';
 import type {RouteConfiguringFunction} from '@appium/base-driver';
@@ -275,7 +277,11 @@ async function createServer(app: Express, cliArgs?: Partial<ServerArgs>): Promis
   const [cert, key] = (await Promise.all(certKey.map((p) => fs.readFile(p, 'utf8')))) as [string, string];
   log.debug('Enabling TLS on the server using the provided certificate');
 
-  return https.createServer({cert, key}, app) as unknown as HttpServer;
+  // Kept from the bytes just loaded. A later change to the file must not change what clients pin.
+  const tlsServer = https.createServer({cert, key}, app);
+  (tlsServer as HttpServer & Pick<AppiumServer, 'tlsCertificateFingerprint'>).tlsCertificateFingerprint =
+    new X509Certificate(cert).fingerprint256;
+  return tlsServer;
 }
 
 /**
@@ -327,44 +333,11 @@ function configureHttp({
     });
   }
 
-  // http.Server.close() only stops new connections, but we need to wait until
-  // all connections are closed and the `close` event is emitted
-  const originalClose = appiumServer.close.bind(appiumServer) as (callback?: (err?: Error | null) => void) => void;
-  appiumServer.close = async () =>
-    await new Promise<void>((_resolve, _reject) => {
-      log.info('Closing Appium HTTP server');
-      const timer = new timing.Timer().start();
-      const onTimeout = setTimeout(() => {
-        if ((gracefulShutdownTimeout ?? 0) > 0) {
-          log.info(
-            `Not all active connections have been closed within ${gracefulShutdownTimeout}ms. ` +
-              `This timeout might be customized by the --shutdown-timeout command line ` +
-              `argument. Closing the server anyway.`,
-          );
-        }
-        process.exit(process.exitCode ?? 0);
-      }, gracefulShutdownTimeout ?? 0);
-      const onClose = () => {
-        log.info(
-          `Appium HTTP server has been successfully closed after ` +
-            `${timer.getDuration().asMilliSeconds.toFixed(0)}ms`,
-        );
-        clearTimeout(onTimeout);
-        _resolve();
-      };
-      httpServer.once('close', onClose);
-      originalClose((err?: Error | null) => {
-        if (err) {
-          clearTimeout(onTimeout);
-          httpServer.removeListener('close', onClose);
-          _reject(err);
-        }
-      });
-    });
+  installGracefulClose(appiumServer, gracefulShutdownTimeout);
 
   appiumServer.once('error', (err: NodeJS.ErrnoException) => {
     if (err.code === 'EADDRNOTAVAIL') {
-      log.error('Could not start REST http interface listener. ' + 'Requested address is not available.');
+      log.error('Could not start REST http interface listener. Requested address is not available.');
     } else {
       log.error(
         'Could not start REST http interface listener. The requested ' +
@@ -378,6 +351,66 @@ function configureHttp({
   appiumServer.on('connection', (socket) => socket.setTimeout(keepAliveTimeout));
 
   return appiumServer;
+}
+
+/**
+ * Replaces `close()` of the server with one that resolves once the server has emitted `close`.
+ * With a positive `gracefulShutdownTimeout`, it waits that long for the active connections and then
+ * exits the process. Without one, it destroys the open connections instead of waiting for them.
+ *
+ * @param appiumServer - The server whose `close()` is replaced
+ * @param gracefulShutdownTimeout - How long to wait for the active connections, in milliseconds
+ */
+function installGracefulClose(appiumServer: AppiumServer, gracefulShutdownTimeout?: number): void {
+  // the sockets the server accepted and that are still open, the upgraded WebSocket ones included,
+  // which http.Server.closeAllConnections() leaves open
+  const openSockets = new Set<Socket>();
+  appiumServer.on('connection', (socket) => {
+    openSockets.add(socket);
+    socket.once('close', () => openSockets.delete(socket));
+  });
+
+  // http.Server.close() only stops new connections, but we need to wait until
+  // all connections are closed and the `close` event is emitted
+  const originalClose = appiumServer.close.bind(appiumServer) as (callback?: (err?: Error | null) => void) => void;
+  appiumServer.close = async () =>
+    await new Promise<void>((_resolve, _reject) => {
+      log.info('Closing Appium HTTP server');
+      const timer = new timing.Timer().start();
+      // Without a shutdown timeout, open connections are destroyed below instead of waited for.
+      const onTimeout =
+        (gracefulShutdownTimeout ?? 0) > 0
+          ? setTimeout(() => {
+              log.info(
+                `Not all active connections have been closed within ${gracefulShutdownTimeout}ms. ` +
+                  `This timeout might be customized by the --shutdown-timeout command line ` +
+                  `argument. Closing the server anyway.`,
+              );
+              process.exit(process.exitCode ?? 0);
+            }, gracefulShutdownTimeout)
+          : undefined;
+      const onClose = () => {
+        log.info(
+          `Appium HTTP server has been successfully closed after ` +
+            `${timer.getDuration().asMilliSeconds.toFixed(0)}ms`,
+        );
+        clearTimeout(onTimeout);
+        _resolve();
+      };
+      appiumServer.once('close', onClose);
+      originalClose((err?: Error | null) => {
+        if (err) {
+          clearTimeout(onTimeout);
+          appiumServer.removeListener('close', onClose);
+          _reject(err);
+        }
+      });
+      if (onTimeout === undefined) {
+        for (const socket of openSockets) {
+          socket.destroy();
+        }
+      }
+    });
 }
 
 async function startServer({

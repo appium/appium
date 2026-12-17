@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
-import {setTimeout as sleep} from 'node:timers/promises';
 
 import {WriteQueue} from '../../../lib/internal/write-queue.js';
 
@@ -12,14 +11,13 @@ describe('WriteQueue', function () {
       get peak() {
         return peak;
       },
-      job:
-        (ms = 5) =>
-        async () => {
-          running++;
-          peak = Math.max(peak, running);
-          await sleep(ms);
-          running--;
-        },
+      // yields to the event loop, so that the jobs submitted in the same turn overlap
+      job: () => async () => {
+        running++;
+        peak = Math.max(peak, running);
+        await new Promise((resolve) => setImmediate(resolve));
+        running--;
+      },
     };
   }
 
@@ -64,8 +62,9 @@ describe('WriteQueue', function () {
   it('should report the first failure and still wait for running jobs', async function () {
     const queue = new WriteQueue(4, 1_000_000);
     let finished = false;
+    const finishSlow = Promise.withResolvers<void>();
     await queue.submit('slow', 1, async () => {
-      await sleep(30);
+      await finishSlow.promise;
       finished = true;
     });
     await queue.submit('bad', 1, async () => {
@@ -75,7 +74,16 @@ describe('WriteQueue', function () {
       queue.submit('late', 1, async () => {}),
       /first/,
     );
-    await assert.rejects(queue.drain(), /first/);
+    let drainSettled = false;
+    const drained = assert.rejects(queue.drain(), /first/).then(() => {
+      drainSettled = true;
+    });
+    // drain() must keep waiting for the running job, however long it takes
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(drainSettled, false);
+    assert.strictEqual(finished, false);
+    finishSlow.resolve();
+    await drained;
     assert.strictEqual(finished, true);
   });
 

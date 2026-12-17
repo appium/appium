@@ -86,14 +86,14 @@
   },
   "devDependencies": {
     "@appium/oxc-config": "2.0.0-beta.0",
-    "@tsconfig/node22": "22.0.7",
+    "@tsconfig/node22": "22.0.8",
     "@types/express": "5.0.6",
     "@types/json-schema": "7.0.15",
     "@types/lockfile": "1.0.4",
     "@types/method-override": "3.0.0",
     "@types/mime-types": "3.0.1",
     "@types/morgan": "1.9.10",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/picomatch": "4.0.3",
     "@types/pluralize": "0.0.33",
     "@types/semver": "7.8.0",
@@ -114,7 +114,7 @@
     "tsd": "0.33.0",
     "typescript": "6.0.3",
     "webdriverio": "10.2.0",
-    "ws": "8.23.1"
+    "ws": "8.23.2"
   },
   "overrides": {
     "nx": {

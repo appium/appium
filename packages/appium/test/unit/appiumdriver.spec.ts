@@ -11,7 +11,6 @@ import {getTestPort, httpPost, TEST_HOST} from '@appium/driver-test-support';
 import {FakeDriver} from '@appium/fake-driver';
 import {server} from '@appium/http-server';
 import type {Capabilities, Constraints, DriverClass, NSCapabilities, W3CCapabilities} from '@appium/types';
-import {sleep} from 'asyncbox';
 import type {SinonMock, SinonSandbox, SinonStubbedMember} from 'sinon';
 import {createSandbox, stub} from 'sinon';
 import {WebSocket, WebSocketServer} from 'ws';
@@ -243,6 +242,55 @@ describe('AppiumDriver', function () {
           mockFakeDriver.verify();
         });
       }
+
+      it('exposes selected settings before startup without changing the later update', async function () {
+        fakeDriver.setProtocolW3C();
+        fakeDriver.sessionId = SESSION_ID;
+        let snapshot: typeof fakeDriver.initialSettings;
+        sandbox.stub(fakeDriver, 'createSession').callsFake(async () => {
+          snapshot = fakeDriver.initialSettings;
+          return [SESSION_ID, {...BASE_CAPS}] as any;
+        });
+        const update = sandbox.stub(fakeDriver, 'updateSettings').resolves();
+        const {error} = await appium.createSession({
+          alwaysMatch: {...W3C_CAPS.alwaysMatch, 'appium:settings[filter]': 'sheet'},
+          firstMatch: [{'appium:settings': {nested: {value: 1}}}, {'appium:settings': {unused: true}}],
+        } as any);
+        assert.equal(error, undefined);
+        assert.ok(snapshot);
+        assert.deepEqual(snapshot, {filter: 'sheet', nested: {value: 1}});
+        assert.ok(Object.isFrozen(snapshot));
+        assert.ok(Object.isFrozen(snapshot.nested));
+        assert.notEqual(snapshot.nested, update.firstCall.args[0].nested);
+        assert.ok(!Object.isFrozen(update.firstCall.args[0].nested));
+        assert.ok(update.calledOnceWithExactly({filter: 'sheet', nested: {value: 1}}));
+      });
+
+      it('leaves initialSettings unset and skips the update when no settings are supplied', async function () {
+        fakeDriver.setProtocolW3C();
+        fakeDriver.sessionId = SESSION_ID;
+        sandbox.stub(fakeDriver, 'createSession').callsFake(async () => {
+          assert.equal(fakeDriver.initialSettings, undefined);
+          return [SESSION_ID, {...BASE_CAPS}] as any;
+        });
+        const update = sandbox.stub(fakeDriver, 'updateSettings').resolves();
+        const {error} = await appium.createSession(W3C_CAPS);
+        assert.equal(error, undefined);
+        assert.ok(update.notCalled);
+      });
+
+      it('propagates startup failure without registering a session or applying settings', async function () {
+        const failure = new Error('Invalid startup setting');
+        sandbox.stub(fakeDriver, 'createSession').rejects(failure);
+        const update = sandbox.stub(fakeDriver, 'updateSettings').resolves();
+        const {error} = await appium.createSession({
+          ...W3C_CAPS,
+          alwaysMatch: {...W3C_CAPS.alwaysMatch, 'appium:settings': {filter: 42}},
+        } as any);
+        assert.equal(error, failure);
+        assert.ok(update.notCalled);
+        assert.deepEqual(Object.keys(appium.sessions), []);
+      });
 
       it('should start the idle timeout after applying initial settings', async function () {
         const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
@@ -1339,7 +1387,7 @@ describe('AppiumDriver', function () {
         assert.ok(Object.keys(appium.sessions).includes(sessionId));
         appium.sessions[sessionId].eventEmitter.emit('onUnexpectedShutdown', new Error('Oops'));
         // let event loop spin so rejection is handled
-        await sleep(1);
+        await new Promise((resolve) => setImmediate(resolve));
         assert.ok(!Object.keys(appium.sessions).includes(sessionId));
       });
       it('should remove session if inner driver unexpectedly exits with no error', async function () {
@@ -1347,7 +1395,7 @@ describe('AppiumDriver', function () {
         assert.ok(Object.keys(appium.sessions).includes(sessionId));
         appium.sessions[sessionId].eventEmitter.emit('onUnexpectedShutdown');
         // let event loop spin so rejection is handled
-        await sleep(1);
+        await new Promise((resolve) => setImmediate(resolve));
         assert.ok(!Object.keys(appium.sessions).includes(sessionId));
       });
       it('should close bidi sockets if the inner driver unexpectedly exits', async function () {
@@ -1360,7 +1408,7 @@ describe('AppiumDriver', function () {
         appium.bidiProxyClients[sessionId] = {close: track} as WebSocket;
         appium.sessions[sessionId].eventEmitter.emit('onUnexpectedShutdown', new Error('Oops'));
         // let event loop spin so rejection is handled
-        await sleep(1);
+        await new Promise((resolve) => setImmediate(resolve));
         assert.deepEqual(closed, [1001, 1000]);
         assert.strictEqual(appium.bidiSockets[sessionId], undefined);
         assert.strictEqual(appium.bidiProxyClients[sessionId], undefined);

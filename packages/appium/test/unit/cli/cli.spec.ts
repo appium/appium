@@ -83,6 +83,29 @@ describe('DriverCommand', function () {
       npmMock.verify();
     });
 
+    it('should not return an unsafe update within the current major if npm skipped it for the safe update', async function () {
+      setupDriverUpdate('1.0.0', '1.2.0', '1.1.0');
+      assert.deepStrictEqual(await (dc as any).checkForExtensionUpdate('fake'), {
+        current: '1.0.0',
+        safeUpdate: '1.1.0',
+        unsafeUpdate: null,
+        incompatibleUpdate: null,
+      });
+      npmMock.verify();
+    });
+
+    it('should report no update if npm skipped the latest same-major version and the safe one is installed', async function () {
+      (config.installedExtensions[driver] as {version: string}).version = '1.1.0';
+      setupDriverUpdate('1.1.0', '1.2.0', '1.1.0');
+      assert.deepStrictEqual(await (dc as any).checkForExtensionUpdate('fake'), {
+        current: '1.1.0',
+        safeUpdate: null,
+        unsafeUpdate: null,
+        incompatibleUpdate: null,
+      });
+      npmMock.verify();
+    });
+
     it('should not return a safe update if there is not one', async function () {
       setupDriverUpdate('1.0.0', '2.0.0', null);
       assert.deepStrictEqual(await (dc as any).checkForExtensionUpdate('fake'), {

@@ -39,7 +39,13 @@ function tar(name: string, content: string): Buffer {
   return Buffer.concat([header, data, padding, Buffer.alloc(1024)]);
 }
 
-/** A registry that serves a single package, with the publish time of each version */
+// package name -> `latest` dist-tag and the deprecated versions; `withdrawn` makes npm skip its `latest` for ranges
+const PACKAGES: Record<string, {latest: string; deprecated?: string}> = {
+  pkg: {latest: '2.0.0'},
+  withdrawn: {latest: '1.2.0', deprecated: '1.2.0'},
+};
+
+/** A registry that serves the packages above, with the publish time of each version */
 async function startRegistry(): Promise<{server: Server; url: string}> {
   const tarballs = new Map<string, Buffer>();
   for (const version of Object.keys(RELEASES)) {
@@ -51,21 +57,24 @@ async function startRegistry(): Promise<{server: Server; url: string}> {
       res.end(body);
     };
     const tarball = tarballs.get(path.posix.basename(req.url ?? ''));
-    if (req.url === '/pkg') {
+    const meta = PACKAGES[(req.url ?? '').slice(1)];
+    if (meta) {
+      const name = (req.url as string).slice(1);
       const base = `http://127.0.0.1:${(server.address() as {port: number}).port}`;
       send(
         200,
         JSON.stringify({
-          name: 'pkg',
-          'dist-tags': {latest: '2.0.0'},
+          name,
+          'dist-tags': {latest: meta.latest},
           versions: Object.fromEntries(
             Object.keys(RELEASES).map((version) => {
               const data = tarballs.get(`pkg-${version}.tgz`) as Buffer;
               return [
                 version,
                 {
-                  name: 'pkg',
+                  name,
                   version,
+                  deprecated: version === meta.deprecated ? 'withdrawn' : undefined,
                   dist: {
                     tarball: `${base}/pkg/-/pkg-${version}.tgz`,
                     shasum: createHash('sha1').update(data).digest('hex'),
@@ -190,6 +199,16 @@ describe('utils/npm release settings', function () {
       safeFrom110: null,
       safeFrom120: null,
     });
+  });
+
+  it('lets a deprecated `latest` resolve differently from the range of the installed major', async function () {
+    const cwd = await createProject('');
+    try {
+      assert.strictEqual(await npm.getLatestVersion(cwd, 'withdrawn'), '1.2.0');
+      assert.strictEqual(await npm.getLatestSafeUpgradeVersion(cwd, 'withdrawn', '1.0.0'), '1.1.0');
+    } finally {
+      await fs.rimraf(cwd);
+    }
   });
 
   it('resolves with null for an unpublished package', async function () {

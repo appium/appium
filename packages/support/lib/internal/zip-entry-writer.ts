@@ -37,6 +37,9 @@ export interface ExtractableEntry {
 }
 
 /** A file entry whose destination folder is verified; opening it is safe to run concurrently. */
+/** Called with the {@link ZipEntryWriter.fileKey} of every folder that is about to be looked up or created */
+export type BeforeFolder = (key: string) => Promise<void>;
+
 export interface PreparedFile {
   fileName: string;
   dest: string;
@@ -99,9 +102,10 @@ export class ZipEntryWriter {
   /**
    * Writes a single entry. Resource-fork (`__MACOSX/`) and nameless entries are skipped.
    *
+   * @param beforeFolder See {@link BeforeFolder}
    * @throws {Error} If the entry would end up outside of the root
    */
-  async write(entry: ExtractableEntry): Promise<void> {
+  async write(entry: ExtractableEntry, beforeFolder?: BeforeFolder): Promise<void> {
     const {fileName, mode, isDir, isSymlink, openBody} = entry;
     if (isIgnoredEntry(fileName)) {
       return;
@@ -111,7 +115,7 @@ export class ZipEntryWriter {
     const procMode = this.getExtractedMode(mode, isDir) & 0o777;
     // always ensure folders are created
     const destDir = isDir ? dest : path.dirname(dest);
-    const verifiedDir = await this.ensureDirWithinRoot(destDir, fileName, isDir ? procMode : undefined);
+    const verifiedDir = await this.ensureDirWithinRoot(destDir, fileName, isDir ? procMode : undefined, beforeFolder);
     if (isDir) {
       return;
     }
@@ -140,12 +144,13 @@ export class ZipEntryWriter {
    * Verifies the destination folder of a file entry (creating it if needed).
    * Calls must not overlap, but the prepared files can be opened concurrently.
    *
+   * @param beforeFolder See {@link BeforeFolder}
    * @throws {Error} If the entry would end up outside of the root
    */
-  async prepareFile(fileName: string, mode = 0): Promise<PreparedFile> {
+  async prepareFile(fileName: string, mode = 0, beforeFolder?: BeforeFolder): Promise<PreparedFile> {
     const dest = this.resolveWithinRoot(fileName);
     const dirPath = path.dirname(dest);
-    const verifiedDir = await this.ensureDirWithinRoot(dirPath, fileName);
+    const verifiedDir = await this.ensureDirWithinRoot(dirPath, fileName, undefined, beforeFolder);
     return {fileName, dest, dirPath, verifiedDir, mode: this.getExtractedMode(mode, false) & 0o777};
   }
 
@@ -255,29 +260,7 @@ export class ZipEntryWriter {
    * end up in the same file can be told apart from the others.
    */
   fileKey(prepared: PreparedFile): string {
-    return path.join(prepared.verifiedDir.realPath, path.basename(prepared.dest)).normalize('NFD').toLowerCase();
-  }
-
-  /**
-   * The {@link fileKey}s of the files that would be in the way of the folders the entry needs,
-   * so that the ones still being written can be waited for before the folders are created.
-   * The folders are resolved the same way as for the written files, so folder links give the same keys.
-   *
-   * @param isDir Whether the entry is a folder itself
-   */
-  async listAncestorFileKeys(fileName: string, isDir: boolean): Promise<string[]> {
-    const {dir} = this.opts;
-    const segments = path.relative(dir, this.resolveWithinRoot(fileName)).split(path.sep).filter(Boolean);
-    const keys: string[] = [];
-    let literal = dir;
-    let resolved = dir;
-    for (const segment of segments.slice(0, isDir ? segments.length : -1)) {
-      literal = path.join(literal, segment);
-      const next = path.join(resolved, segment);
-      keys.push(next.normalize('NFD').toLowerCase());
-      resolved = this.verifiedDirs.get(literal)?.realPath ?? (await this.realpathOr(next));
-    }
-    return keys;
+    return this.fileKeyOf(prepared.verifiedDir.realPath, path.basename(prepared.dest));
   }
 
   /**
@@ -408,7 +391,12 @@ export class ZipEntryWriter {
     return (mode & 0o777) === (this.getExtractedMode(0, false) & 0o777);
   }
 
-  private async ensureDirWithinRoot(dirPath: string, fileName: string, mode?: number): Promise<VerifiedDir> {
+  private async ensureDirWithinRoot(
+    dirPath: string,
+    fileName: string,
+    mode?: number,
+    beforeFolder?: BeforeFolder,
+  ): Promise<VerifiedDir> {
     const cached = this.verifiedDirs.get(dirPath);
     if (cached) {
       return cached;
@@ -439,6 +427,8 @@ export class ZipEntryWriter {
       if (current) {
         continue;
       }
+      // A file of this name may still be on its way, and must not be replaced by a folder
+      await beforeFolder?.(this.fileKeyOf(parent.realPath, segment));
       current = await this.inspectDir(currentPath, fileName);
       if (!current) {
         // The remembered parent is not looked up again by mkdir, so make sure it is still the verified one
@@ -520,13 +510,8 @@ export class ZipEntryWriter {
     }
   }
 
-  /** The real path of an existing entry, or the path itself if there is nothing there yet. */
-  private async realpathOr(target: string): Promise<string> {
-    try {
-      return await this.fs.realpath(target);
-    } catch {
-      return target;
-    }
+  private fileKeyOf(realDir: string, name: string): string {
+    return path.join(realDir, name).normalize('NFD').toLowerCase();
   }
 
   private foldKey(key: string): string {

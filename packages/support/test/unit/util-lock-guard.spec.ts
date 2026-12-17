@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import nodeFs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
@@ -81,6 +83,38 @@ describe('util lock file guard and base64', function () {
       }
       assert.ok(settled, 'the promise did not settle');
       return await promise;
+    }
+
+    /**
+     * Makes the first `times` attempts to create the lock file fail with EPERM, as Windows does
+     * while another process is deleting it. Returns a function that counts all creation attempts.
+     */
+    function failLockCreationWithEperm(times: number): () => number {
+      let attempts = 0;
+      const shouldFail = (filePath: nodeFs.PathLike, flags: unknown) =>
+        filePath === lockFile && flags === 'wx' && ++attempts <= times;
+      const eperm = () =>
+        Object.assign(new Error(`EPERM: operation not permitted, open '${lockFile}'`), {
+          code: 'EPERM',
+          syscall: 'open',
+          path: lockFile,
+        });
+      const {open, openSync} = nodeFs;
+      sandbox.stub(nodeFs, 'openSync').callsFake(((filePath, flags, ...rest) => {
+        if (shouldFail(filePath, flags)) {
+          throw eperm();
+        }
+        return openSync(filePath, flags, ...rest);
+      }) as typeof openSync);
+      sandbox.stub(nodeFs, 'open').callsFake(((filePath, flags, ...rest) => {
+        if (shouldFail(filePath, flags)) {
+          const callback = rest.pop() as (err: Error) => void;
+          process.nextTick(callback, eperm());
+          return;
+        }
+        return (open as (...args: unknown[]) => void)(filePath, flags, ...rest);
+      }) as typeof open);
+      return () => attempts;
     }
 
     beforeEach(async function () {
@@ -173,6 +207,48 @@ describe('util lock file guard and base64', function () {
       await assert.rejects(settle(p2), /not acquire lock/);
       hold.open();
       assert.strictEqual(await p1, 'hello');
+    });
+
+    it('should retry EPERM on Windows while the lock file is being released', async function () {
+      sandbox.stub(os, 'type').returns('Windows_NT');
+      const guard = util.getLockFileGuard(lockFile);
+      const hold = gate();
+      const p1 = guard(async () => {
+        await hold.promise;
+        return await append('b');
+      });
+      const attempts = failLockCreationWithEperm(2);
+      const p2 = guard(async () => await append('c'));
+      await advance(200);
+      hold.open();
+      assert.deepStrictEqual(await settle(Promise.all([p1, p2])), ['b', 'c']);
+      assert.strictEqual(await testFileContents(), 'abc');
+      assert.ok(attempts() > 2);
+      assert.strictEqual(await guard.check(), false);
+    });
+
+    it('should give up on a persistent EPERM on Windows', async function () {
+      sandbox.stub(os, 'type').returns('Windows_NT');
+      const attempts = failLockCreationWithEperm(Infinity);
+      const guard = util.getLockFileGuard(lockFile);
+      await assert.rejects(
+        settle(guard(async () => await append('b'))),
+        (err: Error) => (err.cause as NodeJS.ErrnoException).code === 'EPERM',
+      );
+      assert.strictEqual(attempts(), 11);
+      assert.strictEqual(await testFileContents(), 'a');
+    });
+
+    it('should not retry EPERM on other platforms', async function () {
+      sandbox.stub(os, 'type').returns('Linux');
+      const attempts = failLockCreationWithEperm(Infinity);
+      const guard = util.getLockFileGuard(lockFile);
+      await assert.rejects(
+        guard(async () => await append('b')),
+        (err: Error) => (err.cause as NodeJS.ErrnoException).code === 'EPERM',
+      );
+      assert.strictEqual(attempts(), 1);
+      assert.strictEqual(await testFileContents(), 'a');
     });
 
     it('should still release lock if guarded behavior fails', async function () {

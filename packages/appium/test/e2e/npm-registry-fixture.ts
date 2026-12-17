@@ -16,8 +16,13 @@ interface DriverPackage {
   distTags: Record<string, string>;
 }
 
+export interface DriverRegistry {
+  env: Record<string, string>;
+  close: () => Promise<void>;
+}
+
 /** Serves real npm tarballs for test drivers on an ephemeral loopback port. */
-export async function startDriverRegistry(packages: DriverPackage[]) {
+export async function startDriverRegistry(packages: DriverPackage[]): Promise<DriverRegistry> {
   const directory = await tempDir.openDir();
   const metadata = new Map<string, string>();
   const tarballs = new Map<string, Buffer>();

@@ -5,7 +5,7 @@ import {DRIVER_TYPE, KNOWN_DRIVERS} from '../../lib/constants.js';
 import {resolveFrom} from '../../lib/utils/index.js';
 import {assertDeepInclude, TEST_DRIVER_DIR, useDriverCli} from './cli-driver-helpers.js';
 import {runAppiumRaw, writeAppiumDependentPackageJson} from './e2e-helpers.js';
-import {startDriverRegistry} from './npm-registry-fixture.js';
+import {type DriverRegistry, startDriverRegistry} from './npm-registry-fixture.js';
 
 const PACKAGE_NAME = '@appium/test-registry-driver';
 const DRIVER_NAME = 'test-registry';
@@ -15,7 +15,7 @@ const LATEST_VERSION = '1.1.0';
 describe('Driver CLI with a local npm registry', {timeout: 150000}, function () {
   const env: Record<string, string> = {};
   const cli = useDriverCli(env);
-  let registry: Awaited<ReturnType<typeof startDriverRegistry>> | undefined;
+  let registry: DriverRegistry | undefined;
 
   before(async function () {
     registry = await startDriverRegistry([

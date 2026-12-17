@@ -60,7 +60,11 @@ export interface DriverCli {
   resetAppiumHome: () => Promise<void>;
 }
 
-/** Registers hooks which create a fresh APPIUM_HOME and the CLI runners for the enclosing suite */
+/**
+ * Registers hooks that create a fresh APPIUM_HOME and CLI runners for the enclosing suite.
+ * Each CLI call reads env by reference. If a before hook supplies values later,
+ * populate the original object with Object.assign instead of replacing it.
+ */
 export function useDriverCli(env?: Record<string, string>): DriverCli {
   const cli = {} as DriverCli;
   cli.resetAppiumHome = async () => {

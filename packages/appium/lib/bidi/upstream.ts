@@ -5,6 +5,7 @@ import {WebSocket} from 'ws';
 import type {SendData} from './common.js';
 
 interface ClientCommand {
+  originalId?: number;
   finish: () => void;
   onSuccess?: (result: BiDiResultData) => void;
 }
@@ -74,7 +75,11 @@ export class BidiUpstreamChannel {
         return;
       }
       if (response) {
-        this.releaseClientCommand(response);
+        const originalId = this.releaseClientCommand(response);
+        if (originalId !== undefined) {
+          await this.sendToClient(JSON.stringify({...response, id: originalId}), {binary: isBinary});
+          return;
+        }
       }
       await this.sendToClient(data as Buffer, {binary: isBinary});
     });
@@ -90,8 +95,9 @@ export class BidiUpstreamChannel {
   async forward(data: Buffer, onSuccess?: (result: BiDiResultData) => void): Promise<void> {
     await runWithCommandTimeout(this.driver, async () => {
       let id: number | undefined;
+      let text = data.toString('utf8');
       try {
-        const command = JSON.parse(data.toString());
+        const command = JSON.parse(text);
         if (typeof command.id === 'number') {
           id = command.id;
         }
@@ -104,13 +110,22 @@ export class BidiUpstreamChannel {
       }
       let response: Promise<void> | undefined;
       if (id !== undefined) {
+        const existing = this.clientCommands.get(id);
+        // Responses sharing an ID can arrive in either order. Give the collision its own
+        // wire ID if a response has side effects or already needs translating.
+        const translate =
+          existing && (onSuccess || [...existing].some((c) => c.onSuccess || c.originalId !== undefined));
+        const wireId = translate ? this.allocateId() : id;
+        if (translate) {
+          text = JSON.stringify({...JSON.parse(text), id: wireId});
+        }
         response = new Promise<void>((resolve) => {
-          const pending = this.clientCommands.get(id) ?? new Set();
-          pending.add({finish: resolve, onSuccess});
-          this.clientCommands.set(id, pending);
+          const pending = this.clientCommands.get(wireId) ?? new Set<ClientCommand>();
+          pending.add({finish: resolve, onSuccess, originalId: translate ? id : undefined});
+          this.clientCommands.set(wireId, pending);
         });
       }
-      await this.sendUpstream(data.toString('utf8'));
+      await this.sendUpstream(text);
       if (this.upstream.readyState !== WebSocket.OPEN) {
         this.releaseClientCommands();
       }
@@ -191,7 +206,7 @@ export class BidiUpstreamChannel {
     }
   }
 
-  private releaseClientCommand(response: CommandResponse): void {
+  private releaseClientCommand(response: CommandResponse): number | undefined {
     const pending = this.clientCommands.get(response.id);
     const command = pending?.values().next().value;
     if (!pending || !command) {
@@ -209,6 +224,7 @@ export class BidiUpstreamChannel {
       // a failing observer must not break the handling of the upstream frames
     }
     command.finish();
+    return command.originalId;
   }
 
   private terminate(): void {

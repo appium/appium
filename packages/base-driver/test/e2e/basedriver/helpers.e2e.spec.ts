@@ -5,7 +5,6 @@ import {after, afterEach, before, beforeEach, describe, it} from 'node:test';
 
 import {getTestPort, TEST_HOST} from '@appium/driver-test-support';
 import {fs, node, tempDir} from '@appium/support';
-import {sleep} from 'asyncbox';
 
 import {appUrlRules} from '../../../lib/basedriver/helpers/app-url-rules.js';
 import {configureApp} from '../../../lib/basedriver/helpers/index.js';
@@ -68,8 +67,7 @@ describe('app download and configuration', function () {
       });
       describe('server available', function () {
         // use a local server so there is no dependency on the internet
-        type HttpServerWithAsyncClose = http.Server & {close(): Promise<void>};
-        let server: HttpServerWithAsyncClose;
+        let server: http.Server;
 
         before(function () {
           const httpServer = http.createServer(function (req, res) {
@@ -133,25 +131,15 @@ describe('app download and configuration', function () {
                 res.end();
               });
           });
-          const close = httpServer.close.bind(httpServer);
-          // Replace close with async version; type assertion needed for method replacement
-          (httpServer as unknown as Record<string, () => Promise<void>>).close = async function () {
-            // pause a moment or we get ECONRESET errors
-            await sleep(1000);
-            return await new Promise<void>((resolve, reject) => {
-              httpServer.on('close', resolve);
-              close((err: Error | undefined) => {
-                if (err) {
-                  reject(err);
-                }
-              });
-            });
-          };
           httpServer.listen(port);
-          server = httpServer as HttpServerWithAsyncClose;
+          server = httpServer;
         });
         after(async function () {
-          await server.close();
+          await new Promise<void>((resolve, reject) => {
+            server.close((err) => (err ? reject(err) : resolve()));
+            // drop the sockets that are still open, so `close` does not wait for them
+            server.closeAllConnections();
+          });
         });
 
         it('should download apk file with query string', async function () {

@@ -49,5 +49,6 @@ export function adler32(str: string, seed: number | null = null): number {
     a = 15 * (a >>> 16) + (a & 65535);
     b = 15 * (b >>> 16) + (b & 65535);
   }
-  return ((b % 65521) << 16) | (a % 65521);
+  // `>>> 0` keeps the checksum unsigned when its high bit is set
+  return (((b % 65521) << 16) | (a % 65521)) >>> 0;
 }

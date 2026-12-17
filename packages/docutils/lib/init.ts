@@ -9,7 +9,7 @@ import {exec} from 'teen_process';
 
 import {NAME_MKDOCS_YML, PIP_ENV_VARS, REQUIREMENTS_TXT_PATH} from './constants.js';
 import {DocutilsError} from './error.js';
-import {parseYaml, requirePython, stringifyYaml} from './fs.js';
+import {parseMkDocsYaml, requirePython, stringifyYaml} from './fs.js';
 import {getLogger} from './logger.js';
 import type {MkDocsYml} from './model.js';
 import {createScaffoldTask} from './scaffold.js';
@@ -35,7 +35,7 @@ export const initMkDocs: ScaffoldTask<InitMkDocsOptions, MkDocsYml> = createScaf
   BASE_MKDOCS_YML,
   'MkDocs configuration',
   {
-    deserialize: parseYaml,
+    deserialize: parseMkDocsYaml,
     serialize: stringifyYaml,
     transform: (content, opts, pkg) => {
       let siteName = opts.siteName ?? content.site_name;

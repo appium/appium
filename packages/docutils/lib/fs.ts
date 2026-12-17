@@ -26,23 +26,6 @@ import {findPackageRoot, type NormalizedPackageJson, mergeDefaultsDeep, readPack
 const log = getLogger('fs');
 
 /**
- * Finds path to closest `package.json`
- *
- * Caches result
- */
-const findPkgDir = util.memoize(findPackageRoot);
-
-/**
- * Booleans of YAML 1.1 which YAML 1.2 reads as strings. MkDocs reads them as booleans.
- */
-const YAML_1_1_BOOLEAN: YAML.ScalarTag = {
-  tag: 'tag:yaml.org,2002:bool',
-  default: true,
-  test: /^(?:yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF)$/,
-  resolve: (value) => /^(?:yes|on)$/i.test(value),
-};
-
-/**
  * Parses the content of a MkDocs config file
  *
  * Only the booleans of YAML 1.1 are added. The complete 1.1 schema of `yaml` would also read
@@ -54,7 +37,7 @@ const YAML_1_1_BOOLEAN: YAML.ScalarTag = {
  * @param content YAML string
  * @returns Parsed value
  */
-export const parseYaml = <T extends JsonValue>(content: string): T =>
+export const parseMkDocsYaml = <T extends JsonValue>(content: string): T =>
   YAML.parse(content, {customTags: [YAML_1_1_BOOLEAN], stringKeys: true});
 
 /**
@@ -73,16 +56,6 @@ export const stringifyYaml = (value: JsonValue): string =>
  * @returns JSON string
  */
 export const stringifyJson = (value: JsonValue): string => JSON.stringify(value, undefined, 2);
-
-/**
- * Reads a YAML file, parses it and caches the result
- */
-const readYaml = util.memoize(async (filepath: string) =>
-  YAML.parse(await fs.readFile(filepath, 'utf8'), {
-    prettyErrors: false,
-    logLevel: 'silent',
-  }),
-);
 
 /**
  * Finds a file from `cwd`. Searches up to the package root (dir containing `package.json`).
@@ -109,32 +82,6 @@ export async function findInPkgDir(filename: string, cwd = process.cwd()): Promi
 export const findMkDocsYml = util.memoize(async (cwd = process.cwd()) => await findInPkgDir(NAME_MKDOCS_YML, cwd));
 
 /**
- * Given a directory path, finds closest `package.json` and reads it.
- * @param cwd - Current working directory
- * @param normalize - Whether or not to normalize the result. Defaults to `true`.
- * @returns A {@linkcode PackageJson} object if `normalize` is `false`, otherwise a {@linkcode NormalizedPackageJson} object
- */
-async function _readPkgJson(cwd: string, normalize?: true): Promise<{pkgPath: string; pkg: NormalizedPackageJson}>;
-async function _readPkgJson(cwd: string, normalize: false): Promise<{pkgPath: string; pkg: PackageJson}>;
-async function _readPkgJson(
-  cwd: string,
-  normalize?: boolean,
-): Promise<{pkgPath: string; pkg: PackageJson | NormalizedPackageJson}> {
-  let pkgDir: string;
-  try {
-    pkgDir = await findPkgDir(cwd);
-  } catch {
-    throw new DocutilsError(
-      `Could not find a ${NAME_PACKAGE_JSON} near ${cwd}; please create it before using this utility`,
-    );
-  }
-  const pkgPath = path.join(pkgDir, NAME_PACKAGE_JSON);
-  log.debug('Found `package.json` at %s', pkgPath);
-  const pkg = await readPackage({cwd: pkgDir, normalize: normalize !== false});
-  return {pkg, pkgPath};
-}
-
-/**
  * Given a directory to start from, reads a `package.json` file and returns its path and contents
  */
 export const readPackageJson = util.memoize(_readPkgJson);
@@ -146,8 +93,6 @@ export const readJson = util.memoize(async <T extends JsonValue>(filepath: strin
   JSON.parse(await fs.readFile(filepath, 'utf8')),
 );
 
-type WhichFunction = (cmd: string, opts?: {nothrow: boolean}) => Promise<string | null>;
-
 /**
  * Writes a string to a file
  * @param filepath - Path to file
@@ -158,21 +103,6 @@ export function writeFileString(filepath: string, content: string) {
     encoding: 'utf8',
   });
 }
-
-/**
- * `which` with memoization
- */
-const cachedWhich = util.memoize(fs.which as WhichFunction);
-
-/**
- * Finds `python` executable
- */
-const whichPython = async () => await cachedWhich(NAME_PYTHON, {nothrow: true});
-
-/**
- * Finds `python3` executable
- */
-const whichPython3 = async () => await cachedWhich(`${NAME_PYTHON}3`, {nothrow: true});
 
 /**
  * Check if `mkdocs` is installed
@@ -276,3 +206,73 @@ export const readMkDocsYml: (filepath: string, cwd?: string) => Promise<MkDocsYm
     return mkDocsYml;
   },
 );
+
+/**
+ * Booleans of YAML 1.1 which YAML 1.2 reads as strings. MkDocs reads them as booleans.
+ */
+const YAML_1_1_BOOLEAN: YAML.ScalarTag = {
+  tag: 'tag:yaml.org,2002:bool',
+  default: true,
+  test: /^(?:yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF)$/,
+  resolve: (value) => /^(?:yes|on)$/i.test(value),
+};
+
+type WhichFunction = (cmd: string, opts?: {nothrow: boolean}) => Promise<string | null>;
+
+/**
+ * Finds path to closest `package.json`
+ *
+ * Caches result
+ */
+const findPkgDir = util.memoize(findPackageRoot);
+
+/**
+ * Reads a YAML file, parses it and caches the result
+ */
+const readYaml = util.memoize(async (filepath: string) =>
+  YAML.parse(await fs.readFile(filepath, 'utf8'), {
+    prettyErrors: false,
+    logLevel: 'silent',
+  }),
+);
+
+/**
+ * Given a directory path, finds closest `package.json` and reads it.
+ * @param cwd - Current working directory
+ * @param normalize - Whether or not to normalize the result. Defaults to `true`.
+ * @returns A {@linkcode PackageJson} object if `normalize` is `false`, otherwise a {@linkcode NormalizedPackageJson} object
+ */
+async function _readPkgJson(cwd: string, normalize?: true): Promise<{pkgPath: string; pkg: NormalizedPackageJson}>;
+async function _readPkgJson(cwd: string, normalize: false): Promise<{pkgPath: string; pkg: PackageJson}>;
+async function _readPkgJson(
+  cwd: string,
+  normalize?: boolean,
+): Promise<{pkgPath: string; pkg: PackageJson | NormalizedPackageJson}> {
+  let pkgDir: string;
+  try {
+    pkgDir = await findPkgDir(cwd);
+  } catch {
+    throw new DocutilsError(
+      `Could not find a ${NAME_PACKAGE_JSON} near ${cwd}; please create it before using this utility`,
+    );
+  }
+  const pkgPath = path.join(pkgDir, NAME_PACKAGE_JSON);
+  log.debug('Found `package.json` at %s', pkgPath);
+  const pkg = await readPackage({cwd: pkgDir, normalize: normalize !== false});
+  return {pkg, pkgPath};
+}
+
+/**
+ * `which` with memoization
+ */
+const cachedWhich = util.memoize(fs.which as WhichFunction);
+
+/**
+ * Finds `python` executable
+ */
+const whichPython = async () => await cachedWhich(NAME_PYTHON, {nothrow: true});
+
+/**
+ * Finds `python3` executable
+ */
+const whichPython3 = async () => await cachedWhich(`${NAME_PYTHON}3`, {nothrow: true});

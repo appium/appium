@@ -1235,6 +1235,36 @@ describe('#zip', function () {
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
 
+    it('should release the input if the destination is already destroyed', async function () {
+      const dst = new Writable({write: (_c, _e, next) => next()});
+      dst.destroy();
+      const pending = new Readable({read() {}});
+      await assert.rejects(zip.toArchive(dst, {stream: pending, name: 'x'}), {code: 'ERR_STREAM_UNABLE_TO_PIPE'});
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.ok(pending.destroyed);
+
+      const dst2 = new Writable({write: (_c, _e, next) => next()});
+      dst2.destroy();
+      await assert.rejects(
+        zip.toArchive(dst2, {stream: fsSync.createReadStream(path.resolve(tmpRoot, 'missing.txt')), name: 'x'}),
+        {code: 'ERR_STREAM_UNABLE_TO_PIPE'},
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    it('should be rejected if the input fails while being released after its end', async function () {
+      const srcPath = path.resolve(tmpRoot, 'late-close.txt');
+      await fs.writeFile(srcPath, 'data');
+      const input = fsSync.createReadStream(srcPath, {
+        fs: {
+          ...fsSync,
+          close: (fd: number, callback: (err?: Error | null) => void) =>
+            fsSync.close(fd, () => setTimeout(() => callback(new Error('late close')), 50)),
+        } as any,
+      });
+      await assert.rejects(zip.toArchive(path.resolve(tmpRoot, 'late.zip'), {stream: input, name: 'x'}), /late close/);
+    });
+
     it('should require cwd for a file stream destination and not guess it', async function () {
       const dstPath = path.resolve(tmpRoot, 'no-cwd.zip');
       await assert.rejects(zip.toArchive(fsSync.createWriteStream(dstPath)), /must be set/);

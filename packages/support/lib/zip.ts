@@ -377,17 +377,16 @@ export async function toArchive(
     }
     throw err;
   }
-  // The destination is opened last, so invalid arguments do not leave an empty file behind
-  let output: stream.Writable;
   try {
-    output = typeof dst === 'string' ? fs.createWriteStream(dst) : dst;
+    // The destination is opened last, so invalid arguments do not leave an empty file behind
+    await pipeline(archive, typeof dst === 'string' ? fs.createWriteStream(dst) : dst);
   } catch (err) {
-    // The archive might be already filled from the input, whose failures must not be left unhandled
+    // The archive might not be owned by the pipeline (e.g. the destination is already destroyed)
+    // and its input might still fail later, which must not be left unhandled
     archive.on('error', () => {});
     archive.destroy();
     throw err;
   }
-  await pipeline(archive, output);
 }
 
 // Synchronous, so that no stream is left unwatched while waiting

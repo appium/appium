@@ -78,18 +78,29 @@ export function createZipStreamFromReadable(input: Readable, name: string, opts:
     input.destroy();
     throw err;
   }
-  zip.on('error', (err) => output.destroy(err));
-  // Reports the failures of the input, including a premature close (e.g. a destroy without an error)
-  // oxlint-disable-next-line promise/prefer-await-to-callbacks -- the output is destroyed with the failure
-  pipeline(input, bytes, (err) => {
-    if (err) {
-      output.destroy(err);
-    }
+  // The returned stream ends only after the input has been completely and successfully released,
+  // so that a late failure of the input (e.g. while closing the file) is not lost
+  const inputDone = new Promise<void>((resolve, reject) => {
+    // oxlint-disable-next-line promise/prefer-await-to-callbacks -- completion of the whole input pipeline
+    pipeline(input, bytes, (err) => (err ? reject(err) : resolve()));
   });
+  // Never waited for if the archive is closed first
+  // oxlint-disable-next-line promise/prefer-await-to-then
+  inputDone.catch(() => {});
+  const archive = new Transform({
+    transform: (chunk, _encoding, next) => next(null, chunk),
+    // oxlint-disable-next-line promise/prefer-await-to-then, promise/prefer-await-to-callbacks
+    flush: (next) => void inputDone.then(() => next(), next),
+  });
+  // Fails the archive as soon as the input does, without waiting for its end
+  // oxlint-disable-next-line promise/prefer-await-to-then
+  inputDone.catch((err) => archive.destroy(err));
+  zip.on('error', (err) => archive.destroy(err));
+  pipeline(output, archive, () => {});
   // A finished input is left alone, so that the writable side of a duplex stays usable
-  output.once('close', () => !input.readableEnded && input.destroy());
+  archive.once('close', () => !input.readableEnded && input.destroy());
   zip.end();
-  return output;
+  return archive;
 }
 
 function toMode(stats: Stats): number {

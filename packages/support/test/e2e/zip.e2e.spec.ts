@@ -1236,10 +1236,13 @@ describe('#zip', function () {
     });
 
     it('should release the input if the destination is already destroyed', async function () {
+      // The error code depends on the Node version
+      const isDestroyedDestinationError = (err: any) =>
+        ['ERR_STREAM_UNABLE_TO_PIPE', 'ERR_STREAM_PREMATURE_CLOSE'].includes(err?.code);
       const dst = new Writable({write: (_c, _e, next) => next()});
       dst.destroy();
       const pending = new Readable({read() {}});
-      await assert.rejects(zip.toArchive(dst, {stream: pending, name: 'x'}), {code: 'ERR_STREAM_UNABLE_TO_PIPE'});
+      await assert.rejects(zip.toArchive(dst, {stream: pending, name: 'x'}), isDestroyedDestinationError);
       await new Promise((resolve) => setImmediate(resolve));
       assert.ok(pending.destroyed);
 
@@ -1247,7 +1250,7 @@ describe('#zip', function () {
       dst2.destroy();
       await assert.rejects(
         zip.toArchive(dst2, {stream: fsSync.createReadStream(path.resolve(tmpRoot, 'missing.txt')), name: 'x'}),
-        {code: 'ERR_STREAM_UNABLE_TO_PIPE'},
+        isDestroyedDestinationError,
       );
       await new Promise((resolve) => setTimeout(resolve, 100));
     });

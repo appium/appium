@@ -419,11 +419,15 @@ export interface LockFileOptions {
  * On Windows, creating a lock file fails with EPERM instead of EEXIST while another process
  * is deleting it. A directory that cannot be written to also gives EPERM, so getLockFileGuard()
  * gives up after this many consecutive EPERM errors. Seeing the lock held (EEXIST) resets the count.
+ * @internal
  */
-const LOCK_EPERM_RETRIES = 10;
+export const LOCK_EPERM_RETRIES = 10;
 
-/** Delay in milliseconds before getLockFileGuard() retries after an EPERM error. */
-const LOCK_EPERM_RETRY_DELAY_MS = 100;
+/**
+ * Delay in milliseconds before getLockFileGuard() retries after an EPERM error.
+ * @internal
+ */
+export const LOCK_EPERM_RETRY_DELAY_MS = 100;
 
 /** Options for truncateString(). */
 export interface TruncateStringOptions {

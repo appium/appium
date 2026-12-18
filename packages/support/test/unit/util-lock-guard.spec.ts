@@ -237,7 +237,7 @@ describe('util lock file guard and base64', function () {
         settle(guard(async () => await append('b'))),
         (err: Error) => (err.cause as NodeJS.ErrnoException).code === 'EPERM',
       );
-      assert.strictEqual(attempts(), 11);
+      assert.strictEqual(attempts(), util.LOCK_EPERM_RETRIES + 1);
       assert.strictEqual(await testFileContents(), 'a');
     });
 
@@ -245,21 +245,26 @@ describe('util lock file guard and base64', function () {
       sandbox.stub(os, 'type').returns('Windows_NT');
       failLockCreationWithEperm(Infinity);
       const guard = util.getLockFileGuard(lockFile);
-      await assert.rejects(
-        settle(guard(async () => await append('b'))),
-        /after 1\.0s \(EPERM persisted through 10 retries\)/,
-      );
+      const elapsed = ((util.LOCK_EPERM_RETRIES * util.LOCK_EPERM_RETRY_DELAY_MS) / 1000).toFixed(1);
+      const expected = `after ${elapsed}s (EPERM persisted through ${util.LOCK_EPERM_RETRIES} retries)`;
+      await assert.rejects(settle(guard(async () => await append('b'))), (err: Error) => {
+        assert.ok(err.message.includes(expected), err.message);
+        return true;
+      });
     });
 
     it('should stop retrying EPERM on Windows when the timeout runs out', async function () {
       sandbox.stub(os, 'type').returns('Windows_NT');
       const attempts = failLockCreationWithEperm(Infinity);
-      const guard = util.getLockFileGuard(lockFile, {timeout: 0.5});
+      // The timeout ends halfway through the retries: one attempt at the start, then one after each delay
+      const retriesBeforeTimeout = Math.floor(util.LOCK_EPERM_RETRIES / 2);
+      const timeout = (retriesBeforeTimeout * util.LOCK_EPERM_RETRY_DELAY_MS) / 1000;
+      const guard = util.getLockFileGuard(lockFile, {timeout});
       await assert.rejects(
         settle(guard(async () => await append('b'))),
         (err: Error) => (err.cause as NodeJS.ErrnoException).code === 'EPERM',
       );
-      assert.ok(attempts() <= 7, `${attempts()} attempts`);
+      assert.strictEqual(attempts(), retriesBeforeTimeout + 1);
       assert.strictEqual(await testFileContents(), 'a');
     });
 
@@ -272,12 +277,13 @@ describe('util lock file guard and base64', function () {
         return await append('b');
       });
       // Each wait sees the lock held (EEXIST), then an EPERM: more than LOCK_EPERM_RETRIES in total
-      const attempts = failLockCreationWithEperm(15, {asyncOnly: true});
+      const epermCount = util.LOCK_EPERM_RETRIES + 5;
+      const attempts = failLockCreationWithEperm(epermCount, {asyncOnly: true});
       const p2 = guard(async () => await append('c'));
-      for (let i = 0; i < 100 && attempts() < 15; i++) {
+      for (let i = 0; i < 100 && attempts() < epermCount; i++) {
         await advance(100);
       }
-      assert.ok(attempts() >= 15, `${attempts()} attempts`);
+      assert.ok(attempts() >= epermCount, `${attempts()} attempts`);
       hold.open();
       assert.deepStrictEqual(await settle(Promise.all([p1, p2])), ['b', 'c']);
       assert.strictEqual(await testFileContents(), 'abc');

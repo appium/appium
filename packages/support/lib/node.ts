@@ -46,19 +46,27 @@ export function getObjectId(object: object): string {
  * @returns The same object that was passed after it was made immutable.
  */
 export function deepFreeze<T>(object: T): T {
-  let propNames: string[];
+  freezeDeep(object, new WeakSet());
+  return object;
+}
+
+function freezeDeep(value: unknown, seen: WeakSet<object>): void {
+  if (!value || typeof value !== 'object' || seen.has(value)) {
+    return;
+  }
+  // Remember visited objects so circular and shared references terminate
+  // instead of recursing until the call stack overflows.
+  seen.add(value);
+  let propNames: (string | symbol)[];
   try {
-    propNames = Object.getOwnPropertyNames(object as object);
+    propNames = Reflect.ownKeys(value);
   } catch {
-    return object;
+    return;
   }
   for (const name of propNames) {
-    const value = (object as Record<string, unknown>)[name];
-    if (value && typeof value === 'object') {
-      deepFreeze(value);
-    }
+    freezeDeep((value as Record<string | symbol, unknown>)[name], seen);
   }
-  return Object.freeze(object) as T;
+  Object.freeze(value);
 }
 
 /**

@@ -400,13 +400,6 @@ export function coerceVersion(ver: string, strict = true): string | null {
 }
 
 const SUPPORTED_OPERATORS = ['==', '!=', '>', '<', '>=', '<=', '='];
-/**
- * On Windows, creating a lock file fails with EPERM instead of EEXIST while another process
- * is deleting it. A directory that cannot be written to also gives EPERM, so such errors are
- * retried only this many times, with this delay, before getLockFileGuard() gives up.
- */
-const LOCK_EPERM_RETRIES = 10;
-const LOCK_EPERM_RETRY_DELAY_MS = 100;
 
 /** Options for toInMemoryBase64(). */
 export interface EncodingOptions {
@@ -421,6 +414,16 @@ export interface LockFileOptions {
   /** If true, attempt to unlock and retry once if the first acquisition times out (e.g. stale lock). */
   tryRecovery?: boolean;
 }
+
+/**
+ * On Windows, creating a lock file fails with EPERM instead of EEXIST while another process
+ * is deleting it. A directory that cannot be written to also gives EPERM, so getLockFileGuard()
+ * gives up after this many consecutive EPERM errors. Seeing the lock held (EEXIST) resets the count.
+ */
+const LOCK_EPERM_RETRIES = 10;
+
+/** Delay in milliseconds before getLockFileGuard() retries after an EPERM error. */
+const LOCK_EPERM_RETRY_DELAY_MS = 100;
 
 /** Options for truncateString(). */
 export interface TruncateStringOptions {
@@ -542,7 +545,8 @@ export function getLockFileGuard<T>(lockFile: string, opts: LockFileOptions = {}
     async (behavior: () => Promise<T> | T): Promise<T> => {
       let triedRecovery = false;
       let epermRetries = 0;
-      let deadline = Date.now() + timeout * 1000;
+      const startedAt = Date.now();
+      let deadline = startedAt + timeout * 1000;
       let acquired = false;
       while (!acquired) {
         try {
@@ -553,6 +557,8 @@ export function getLockFileGuard<T>(lockFile: string, opts: LockFileOptions = {}
             if (lockErr.code !== 'EEXIST') {
               throw lockErr;
             }
+            // The lock is merely held, so only consecutive EPERM errors count against the retries
+            epermRetries = 0;
             // Someone else is holding the lock (possibly grabbed it between us checking and
             // locking) -- wait for them to release it instead of failing outright.
             await lock(lockFile, {wait: Math.max(deadline - Date.now(), 0)});
@@ -560,17 +566,21 @@ export function getLockFileGuard<T>(lockFile: string, opts: LockFileOptions = {}
           acquired = true;
         } catch (e) {
           const err = e as NodeJS.ErrnoException;
-          if (err.code === 'EPERM' && isWindows() && epermRetries < LOCK_EPERM_RETRIES) {
+          if (err.code === 'EPERM' && isWindows() && epermRetries < LOCK_EPERM_RETRIES && Date.now() < deadline) {
             // The previous holder may be deleting the lock file right now
             epermRetries++;
             await sleep(LOCK_EPERM_RETRY_DELAY_MS);
-          } else if (err.message?.includes('EEXIST') && tryRecovery && !triedRecovery) {
+          } else if (err.code === 'EEXIST' && tryRecovery && !triedRecovery) {
             _lockfile.unlockSync(lockFile);
             triedRecovery = true;
             deadline = Date.now() + timeout * 1000;
           } else {
+            const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+            const epermNote =
+              err.code === 'EPERM' && epermRetries > 0 ? ` (EPERM persisted through ${epermRetries} retries)` : '';
             throw new Error(
-              `Could not acquire lock on '${lockFile}' after ${timeout}s. ` + `Original error: ${err.message}`,
+              `Could not acquire lock on '${lockFile}' after ${elapsed}s${epermNote}. ` +
+                `Original error: ${err.message}`,
               {cause: e},
             );
           }

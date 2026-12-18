@@ -87,12 +87,14 @@ describe('util lock file guard and base64', function () {
 
     /**
      * Makes the first `times` attempts to create the lock file fail with EPERM, as Windows does
-     * while another process is deleting it. Returns a function that counts all creation attempts.
+     * while another process is deleting it. With `asyncOnly`, only the polling attempts of
+     * `lockfile.lock()` fail, so the first synchronous attempt still sees the lock held (EEXIST).
+     * Returns a function that counts the attempts that can fail.
      */
-    function failLockCreationWithEperm(times: number): () => number {
+    function failLockCreationWithEperm(times: number, {asyncOnly = false} = {}): () => number {
       let attempts = 0;
-      const shouldFail = (filePath: nodeFs.PathLike, flags: unknown) =>
-        filePath === lockFile && flags === 'wx' && ++attempts <= times;
+      const shouldFail = (filePath: nodeFs.PathLike, flags: unknown, sync: boolean) =>
+        filePath === lockFile && flags === 'wx' && !(sync && asyncOnly) && ++attempts <= times;
       const eperm = () =>
         Object.assign(new Error(`EPERM: operation not permitted, open '${lockFile}'`), {
           code: 'EPERM',
@@ -101,13 +103,13 @@ describe('util lock file guard and base64', function () {
         });
       const {open, openSync} = nodeFs;
       sandbox.stub(nodeFs, 'openSync').callsFake(((filePath, flags, ...rest) => {
-        if (shouldFail(filePath, flags)) {
+        if (shouldFail(filePath, flags, true)) {
           throw eperm();
         }
         return openSync(filePath, flags, ...rest);
       }) as typeof openSync);
       sandbox.stub(nodeFs, 'open').callsFake(((filePath, flags, ...rest) => {
-        if (shouldFail(filePath, flags)) {
+        if (shouldFail(filePath, flags, false)) {
           const callback = rest.pop() as (err: Error) => void;
           process.nextTick(callback, eperm());
           return;
@@ -237,6 +239,49 @@ describe('util lock file guard and base64', function () {
       );
       assert.strictEqual(attempts(), 11);
       assert.strictEqual(await testFileContents(), 'a');
+    });
+
+    it('should report the elapsed time when EPERM persists on Windows', async function () {
+      sandbox.stub(os, 'type').returns('Windows_NT');
+      failLockCreationWithEperm(Infinity);
+      const guard = util.getLockFileGuard(lockFile);
+      await assert.rejects(
+        settle(guard(async () => await append('b'))),
+        /after 1\.0s \(EPERM persisted through 10 retries\)/,
+      );
+    });
+
+    it('should stop retrying EPERM on Windows when the timeout runs out', async function () {
+      sandbox.stub(os, 'type').returns('Windows_NT');
+      const attempts = failLockCreationWithEperm(Infinity);
+      const guard = util.getLockFileGuard(lockFile, {timeout: 0.5});
+      await assert.rejects(
+        settle(guard(async () => await append('b'))),
+        (err: Error) => (err.cause as NodeJS.ErrnoException).code === 'EPERM',
+      );
+      assert.ok(attempts() <= 7, `${attempts()} attempts`);
+      assert.strictEqual(await testFileContents(), 'a');
+    });
+
+    it('should only count consecutive EPERM errors on Windows', async function () {
+      sandbox.stub(os, 'type').returns('Windows_NT');
+      const guard = util.getLockFileGuard(lockFile);
+      const hold = gate();
+      const p1 = guard(async () => {
+        await hold.promise;
+        return await append('b');
+      });
+      // Each wait sees the lock held (EEXIST), then an EPERM: more than LOCK_EPERM_RETRIES in total
+      const attempts = failLockCreationWithEperm(15, {asyncOnly: true});
+      const p2 = guard(async () => await append('c'));
+      for (let i = 0; i < 100 && attempts() < 15; i++) {
+        await advance(100);
+      }
+      assert.ok(attempts() >= 15, `${attempts()} attempts`);
+      hold.open();
+      assert.deepStrictEqual(await settle(Promise.all([p1, p2])), ['b', 'c']);
+      assert.strictEqual(await testFileContents(), 'abc');
+      assert.strictEqual(await guard.check(), false);
     });
 
     it('should not retry EPERM on other platforms', async function () {

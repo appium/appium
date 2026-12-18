@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import {readdirSync} from 'node:fs';
+import fsSync, {readdirSync} from 'node:fs';
 import {utimes} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {Readable} from 'node:stream';
+import {Duplex, Readable, Writable} from 'node:stream';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 import zlib from 'node:zlib';
 
@@ -1128,6 +1128,229 @@ describe('#zip', function () {
         }),
         'Foo Bar',
       );
+    });
+  });
+
+  describe('toArchive from a stream', function () {
+    it('should store the stream as a single entry', async function () {
+      const dstPath = path.resolve(tmpRoot, 'stream.zip');
+      await zip.toArchive(dstPath, {
+        stream: Readable.from([Buffer.from('Hello '), Buffer.from('Stream')]),
+        name: 'a/b.txt',
+      });
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'stream-out'));
+      assert.strictEqual(await fs.readFile(path.resolve(tmpRoot, 'stream-out', 'a', 'b.txt'), 'utf8'), 'Hello Stream');
+    });
+
+    it('should write into a writable stream', async function () {
+      const chunks: Buffer[] = [];
+      const dst = new Writable({
+        write(chunk: Buffer, _enc, next) {
+          chunks.push(chunk);
+          next();
+        },
+      });
+      await zip.toArchive(dst, {stream: Readable.from([Buffer.from('Hi')]), name: 'x.txt'});
+      const dstPath = path.resolve(tmpRoot, 'from-writable.zip');
+      await fs.writeFile(dstPath, Buffer.concat(chunks));
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'writable-out'));
+      assert.strictEqual(await fs.readFile(path.resolve(tmpRoot, 'writable-out', 'x.txt'), 'utf8'), 'Hi');
+    });
+
+    it('should archive a folder into a writable stream and require the folder', async function () {
+      const folder = path.resolve(assetsPath, 'unzipped');
+      const dstPath = path.resolve(tmpRoot, 'folder-to-writable.zip');
+      await zip.toArchive(fsSync.createWriteStream(dstPath), {cwd: folder});
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'folder-out'));
+      assert.strictEqual(
+        await fs.readFile(path.resolve(tmpRoot, 'folder-out', 'test-dir', 'a.txt'), 'utf8'),
+        'Hello World',
+      );
+      const dst = new Writable({write: (_c, _e, n) => n()});
+      await assert.rejects(zip.toArchive(dst), /must be set/);
+      assert.ok(dst.destroyed);
+    });
+
+    it('should be rejected if the input is destroyed without an error', async function () {
+      const input = new Readable({read() {}});
+      const pending = zip.toArchive(path.resolve(tmpRoot, 'cancelled.zip'), {stream: input, name: 'x'});
+      input.destroy();
+      await assert.rejects(pending, /premature close/i);
+      const destroyed = new Readable({read() {}});
+      destroyed.destroy();
+      await assert.rejects(
+        zip.toArchive(path.resolve(tmpRoot, 'cancelled2.zip'), {stream: destroyed, name: 'x'}),
+        /premature close/i,
+      );
+    });
+
+    it('should exclude a file-backed destination located inside the source folder', async function () {
+      const folder = path.resolve(tmpRoot, 'self-src');
+      await fs.mkdir(folder, {recursive: true});
+      await fs.writeFile(path.resolve(folder, 'a.txt'), 'a');
+      const dstPath = path.resolve(folder, 'self.zip');
+      await zip.toArchive(fsSync.createWriteStream(dstPath), {cwd: folder});
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'self-out'));
+      assert.deepEqual(await fs.readdir(path.resolve(tmpRoot, 'self-out')), ['a.txt']);
+    });
+
+    it('should exclude a destination stream created from a Buffer path', async function () {
+      const folder = path.resolve(tmpRoot, 'buf-src');
+      await fs.mkdir(folder, {recursive: true});
+      await fs.writeFile(path.resolve(folder, 'a.txt'), 'a');
+      const dstPath = path.resolve(folder, 'buf.zip');
+      await zip.toArchive(fsSync.createWriteStream(Buffer.from(dstPath)), {cwd: folder});
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'buf-out'));
+      assert.deepEqual(await fs.readdir(path.resolve(tmpRoot, 'buf-out')), ['a.txt']);
+    });
+
+    it('should exclude the destination of an open file handle located inside the source folder', async function () {
+      const folder = path.resolve(tmpRoot, 'handle-src');
+      await fs.mkdir(folder, {recursive: true});
+      await fs.writeFile(path.resolve(folder, 'a.txt'), 'a');
+      const dstPath = path.resolve(folder, 'self.zip');
+      const handle = await fsSync.promises.open(dstPath, 'w');
+      await zip.toArchive(handle.createWriteStream(), {cwd: folder});
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'handle-out'));
+      assert.deepEqual(await fs.readdir(path.resolve(tmpRoot, 'handle-out')), ['a.txt']);
+    });
+
+    it('should not fail with an unhandled error if the destination cannot be created', async function () {
+      await assert.rejects(
+        zip.toArchive('bad\0name', {
+          stream: fsSync.createReadStream(path.resolve(tmpRoot, 'missing.txt')),
+          name: 'x',
+        }),
+        {code: 'ERR_INVALID_ARG_VALUE'},
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    it('should reject if the input fails while the destination is an open file handle', async function () {
+      const handle = await fsSync.promises.open(path.resolve(tmpRoot, 'handle-dst.zip'), 'w');
+      await assert.rejects(
+        zip.toArchive(handle.createWriteStream(), {
+          stream: fsSync.createReadStream(path.resolve(tmpRoot, 'missing.txt')),
+          name: 'x',
+        }),
+        {code: 'ENOENT'},
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    it('should release the input if the destination is already destroyed', async function () {
+      // The error code depends on the Node version
+      const isDestroyedDestinationError = (err: any) =>
+        ['ERR_STREAM_UNABLE_TO_PIPE', 'ERR_STREAM_PREMATURE_CLOSE'].includes(err?.code);
+      const dst = new Writable({write: (_c, _e, next) => next()});
+      dst.destroy();
+      const pending = new Readable({read() {}});
+      await assert.rejects(zip.toArchive(dst, {stream: pending, name: 'x'}), isDestroyedDestinationError);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.ok(pending.destroyed);
+
+      const dst2 = new Writable({write: (_c, _e, next) => next()});
+      dst2.destroy();
+      await assert.rejects(
+        zip.toArchive(dst2, {stream: fsSync.createReadStream(path.resolve(tmpRoot, 'missing.txt')), name: 'x'}),
+        isDestroyedDestinationError,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    it('should be rejected if the input fails while being released after its end', async function () {
+      const srcPath = path.resolve(tmpRoot, 'late-close.txt');
+      await fs.writeFile(srcPath, 'data');
+      const input = fsSync.createReadStream(srcPath, {
+        fs: {
+          ...fsSync,
+          close: (fd: number, callback: (err?: Error | null) => void) =>
+            fsSync.close(fd, () => setTimeout(() => callback(new Error('late close')), 50)),
+        } as any,
+      });
+      await assert.rejects(zip.toArchive(path.resolve(tmpRoot, 'late.zip'), {stream: input, name: 'x'}), /late close/);
+    });
+
+    it('should require cwd for a file stream destination and not guess it', async function () {
+      const dstPath = path.resolve(tmpRoot, 'no-cwd.zip');
+      await assert.rejects(zip.toArchive(fsSync.createWriteStream(dstPath)), /must be set/);
+    });
+
+    it('should ignore the path of a generic writable', async function () {
+      const folder = path.resolve(tmpRoot, 'generic-src');
+      await fs.mkdir(folder, {recursive: true});
+      await fs.writeFile(path.resolve(folder, 'a.txt'), 'a');
+      const chunks: Buffer[] = [];
+      const dst = Object.assign(
+        new Writable({
+          write(chunk: Buffer, _enc, next) {
+            chunks.push(chunk);
+            next();
+          },
+        }),
+        {path: '/api-with-no-local-folder/archive'},
+      );
+      await zip.toArchive(dst, {cwd: folder});
+      assert.ok(Buffer.concat(chunks).length > 0);
+    });
+
+    it('should not fail with an unhandled error if the setup fails while the streams are still opening', async function () {
+      await assert.rejects(
+        zip.toArchive(path.resolve(tmpRoot, 'bad-name.zip'), {
+          stream: fsSync.createReadStream(path.resolve(tmpRoot, 'missing.txt')),
+          name: '../bad',
+        }),
+        /invalid relative path/,
+      );
+      await assert.rejects(
+        zip.toArchive(fsSync.createWriteStream(path.resolve(tmpRoot, 'no', 'such', 'dir.zip'))),
+        /must be set/,
+      );
+      // Give the pending open errors time to surface
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    it('should leave the writable side of a finished duplex input usable', async function () {
+      const input = new Duplex({allowHalfOpen: true, read() {}, write: (_c, _e, next) => next()});
+      input.push(Buffer.from('Hi'));
+      input.push(null);
+      await zip.toArchive(path.resolve(tmpRoot, 'duplex.zip'), {stream: input, name: 'x.txt'});
+      assert.ok(!input.destroyed);
+      input.end();
+    });
+
+    it('should reject if the input provides something other than bytes', async function () {
+      await assert.rejects(
+        zip.toArchive(path.resolve(tmpRoot, 'objects.zip'), {stream: Readable.from([{foo: 1}]), name: 'x'}),
+        /must provide bytes/,
+      );
+    });
+
+    it('should accept an input of strings and typed arrays', async function () {
+      const dstPath = path.resolve(tmpRoot, 'mixed.zip');
+      await zip.toArchive(dstPath, {stream: Readable.from(['He', new Uint8Array([108, 108, 111])]), name: 'x.txt'});
+      await zip.extractAllTo(dstPath, path.resolve(tmpRoot, 'mixed-out'));
+      assert.strictEqual(await fs.readFile(path.resolve(tmpRoot, 'mixed-out', 'x.txt'), 'utf8'), 'Hello');
+    });
+
+    it('should not create the destination or leak the input if the entry name is invalid', async function () {
+      const dstPath = path.resolve(tmpRoot, 'invalid-name.zip');
+      const input = new Readable({read() {}});
+      await assert.rejects(zip.toArchive(dstPath, {stream: input, name: '../x'}), /invalid relative path/);
+      assert.ok(input.destroyed);
+      const dst = new Writable({write: (_c, _e, n) => n()});
+      await assert.rejects(zip.toArchive(dst, {stream: new Readable({read() {}}), name: '/abs'}), /absolute path/);
+      assert.ok(dst.destroyed);
+      assert.ok(!(await fs.exists(dstPath)));
+    });
+
+    it('should be rejected and destroy the output if the stream fails', async function () {
+      const input = new Readable({
+        read() {
+          this.destroy(new Error('boom'));
+        },
+      });
+      await assert.rejects(zip.toArchive(path.resolve(tmpRoot, 'bad.zip'), {stream: input, name: 'x'}), /boom/);
     });
   });
 

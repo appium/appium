@@ -114,6 +114,12 @@ describe('configureHttp Host validation on native WebSocket upgrades', function 
     assert.strictEqual(wsServer.upgraded, false);
   });
 
+  it('should reject an unbracketed IPv6 Host before the handler runs', async function () {
+    const {status} = await upgrade('::1:4723');
+    assert.strictEqual(status, 403);
+    assert.strictEqual(wsServer.upgraded, false);
+  });
+
   it('should allow a WebSocket upgrade with an IP-literal Host', async function () {
     const req = http.request({
       host: '127.0.0.1',

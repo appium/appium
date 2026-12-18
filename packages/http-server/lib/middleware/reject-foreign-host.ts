@@ -126,6 +126,9 @@ export function rejectForeignHostUpgrade(socket: Duplex): void {
  * followed by `:<port>`. Anything else (an unterminated bracket, a non-IPv6 literal
  * inside the brackets, or trailing characters after the closing bracket) returns `null`,
  * so a malformed value can never shrink to a substring that matches an allowed hostname.
+ * An unbracketed IPv6 literal is also rejected: a Host header has at most one colon
+ * (the port separator), and without this check `::1:4723` would shrink to `::1` and be
+ * accepted even though the value is not a valid Host header.
  *
  * A single trailing dot is stripped from non-bracketed names: `localhost.:4723` and
  * `myhost.local.:4723` are valid absolute-FQDN forms of an otherwise allowed host.
@@ -142,6 +145,11 @@ function hostHeaderName(host: string): string | null {
       return null;
     }
     return inner.toLowerCase();
+  }
+  // Only one colon is possible without brackets: the port separator.
+  const colon = host.indexOf(':');
+  if (colon !== -1 && host.indexOf(':', colon + 1) !== -1) {
+    return null;
   }
   return host.replace(/:\d+$/, '').replace(/\.$/, '').toLowerCase();
 }

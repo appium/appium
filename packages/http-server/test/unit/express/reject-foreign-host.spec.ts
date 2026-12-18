@@ -77,6 +77,14 @@ describe('rejectForeignHosts', function () {
     }
   });
 
+  it('should reject unbracketed IPv6 literals', async function () {
+    for (const host of ['::1', '::1:4723', '2001:db8::1', '2001:db8::1:4723', '::ffff:127.0.0.1']) {
+      const {nextCalled, res} = await runMiddleware(host);
+      assert.strictEqual(nextCalled, false, host);
+      assert.strictEqual(res.statusCode, 403, host);
+    }
+  });
+
   it('should reject a bracketed IPv6 literal with a zone id', async function () {
     const {nextCalled, res} = await runMiddleware('[::1%evil.com]:80');
     assert.strictEqual(nextCalled, false);

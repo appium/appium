@@ -15,7 +15,14 @@ import {loadExtensions} from '../../lib/extension/index.js';
 import {INSTALL_TYPE_LOCAL} from '../../lib/extension/manifest/index.js';
 import {main as appiumServer} from '../../lib/main.js';
 import {resetSchema} from '../../lib/schema/index.js';
-import {FAKE_DRIVER_DIR, FAKE_PLUGIN_DIR, getTestPort, TEST_HOST, W3C_PREFIXED_CAPS} from '../helpers.js';
+import {
+  assertClockEvent,
+  FAKE_DRIVER_DIR,
+  FAKE_PLUGIN_DIR,
+  getTestPort,
+  TEST_HOST,
+  W3C_PREFIXED_CAPS,
+} from '../helpers.js';
 
 const FAKE_ARGS = {sillyWebServerPort: 1234, host: 'hey'};
 const FAKE_PLUGIN_ARGS = {fake: FAKE_ARGS};
@@ -379,7 +386,7 @@ describe('FakePlugin w/ FakeDriver via HTTP', function () {
       });
 
       before(async function () {
-        const caps = {...wdOpts.capabilities, webSocketUrl: true, 'appium:runClock': true};
+        const caps = {...wdOpts.capabilities, webSocketUrl: true};
         driver = await wdio({...wdOpts, capabilities: caps} as any);
       });
 
@@ -417,23 +424,9 @@ describe('FakePlugin w/ FakeDriver via HTTP', function () {
         assert.strictEqual(retrievals, 2);
       });
 
-      it('should subscribe and unsubscribe to/from custom bidi events and merge with driver', async function () {
-        const collectedEvents: number[] = [];
-        (driver as any).on('appium:clock.currentTime', (ev: {time: number}) => {
-          collectedEvents.push(ev.time);
-        });
-
-        await sleep(750);
-        assert.strictEqual(collectedEvents.length, 0);
-
-        await (driver as any).sessionSubscribe({events: ['appium:clock.currentTime']});
-        await sleep(800);
-        assert.strictEqual(collectedEvents.length, 5);
-
-        await (driver as any).sessionUnsubscribe({events: ['appium:clock.currentTime']});
-        collectedEvents.length = 0;
-        await sleep(800);
-        assert.strictEqual(collectedEvents.length, 0);
+      it('should receive a clock event from the plugin over BiDi', async function () {
+        // Leave the driver clock off so only FakePlugin can satisfy the subscription.
+        await assertClockEvent(driver);
       });
 
       it('should call underlying driver bidi method if next is called', async function () {

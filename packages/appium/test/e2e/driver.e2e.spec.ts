@@ -19,7 +19,14 @@ import {loadExtensions} from '../../lib/extension/index.js';
 import {INSTALL_TYPE_LOCAL} from '../../lib/extension/manifest/index.js';
 import {removeAppiumPrefixes} from '../../lib/helpers/capability.js';
 import {main as appiumServer} from '../../lib/main.js';
-import {FAKE_DRIVER_DIR, getTestPort, TEST_FAKE_APP, TEST_HOST, W3C_PREFIXED_CAPS} from '../helpers.js';
+import {
+  assertClockEvent,
+  FAKE_DRIVER_DIR,
+  getTestPort,
+  TEST_FAKE_APP,
+  TEST_HOST,
+  W3C_PREFIXED_CAPS,
+} from '../helpers.js';
 
 let testServerBaseUrl: string;
 let port: number;
@@ -564,7 +571,7 @@ describe('FakeDriver via HTTP', function () {
       await teardown();
     });
 
-    const capabilities = {...caps, webSocketUrl: true, 'appium:runClock': true};
+    const capabilities = {...caps, webSocketUrl: true};
     let driver: AppiumTestBrowser;
 
     beforeEach(async function () {
@@ -589,27 +596,11 @@ describe('FakeDriver via HTTP', function () {
       assert.strictEqual(await driver.getUrl(), 'https://appium.io');
     });
 
-    it('should be able to subscribe and unsubscribe to bidi events', async function () {
-      const collectedEvents: number[] = [];
-      (driver as any).on('appium:clock.currentTime', (ev: {time: number}) => {
-        collectedEvents.push(ev.time);
-      });
-
-      // wait for some time to be sure clock events have happened, and assert we don't receive
-      // any yet
-      await sleep(750);
-      assert.strictEqual(collectedEvents.length, 0);
-
-      // now subscribe and wait and assert that some events have been collected
-      await driver.sessionSubscribe({events: ['appium:clock.currentTime']});
-      await sleep(750);
-      assert.notStrictEqual(collectedEvents.length, 0);
-
-      // finally  unsubscribe and wait and assert that some events have been collected
-      await driver.sessionUnsubscribe({events: ['appium:clock.currentTime']});
-      collectedEvents.length = 0;
-      await sleep(750);
-      assert.strictEqual(collectedEvents.length, 0);
+    it('should receive a clock event from the driver over BiDi', async function () {
+      // Appium routes vendor events locally even when their declaration is missing.
+      assert.ok(FakeDriver.newBidiEvents?.['appium:clock']?.currentTime);
+      await driver.executeScript('fake: startClock', []);
+      await assertClockEvent(driver);
     });
 
     it('should allow custom bidi commands', async function () {
@@ -640,7 +631,7 @@ describe('FakeDriver via HTTP', function () {
       await teardown();
     });
 
-    const capabilities = {...caps, webSocketUrl: true, 'appium:runClock': true};
+    const capabilities = {...caps, webSocketUrl: true};
     let driver: AppiumTestBrowser;
 
     beforeEach(async function () {

@@ -37,7 +37,7 @@
   },
   "dependencies": {
     "oxfmt": "^0.83.0",
-    "oxlint": "~1.97.0",
+    "oxlint": "~1.98.0",
     "oxlint-tsgolint": "^7.0.2001"
   },
   "engines": {

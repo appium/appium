@@ -134,7 +134,11 @@ export class NPM {
   async resolveVersion(cwd: string, spec: string): Promise<string | null> {
     try {
       const {json: packed} = await this.exec('pack', [spec, '--dry-run'], {json: true, cwd});
-      const first = (Array.isArray(packed) ? packed[0] : packed) as {version?: unknown} | undefined;
+      // npm >= 12 keys the result by package name instead of returning an array
+      const entry = (Array.isArray(packed) ? packed[0] : packed) as Record<string, unknown> | undefined;
+      const first = (typeof entry?.version === 'string' ? entry : Object.values(entry ?? {})[0]) as
+        | {version?: unknown}
+        | undefined;
       return typeof first?.version === 'string' ? semver.valid(first.version) : null;
     } catch (err) {
       if (!(err instanceof Error) || !/\b(E404|ETARGET|ENOVERSIONS)\b/.test(err.message)) {
@@ -202,7 +206,7 @@ export class NPM {
       }
       // The exact version yields a single result, so the output cannot depend on other versions
       const {json} = await this.exec('view', [`${pkgName}@${version}`, 'allowScripts'], {json: true, cwd});
-      return {version, allowScripts: sanitizeAllowScripts(json)};
+      return {version, allowScripts: sanitizeAllowScripts(unwrapSingleObject(json))};
     } catch {
       return null;
     }
@@ -310,7 +314,7 @@ export class NPM {
       cwd,
       json: true,
     });
-    return (result.json ?? {}) as StringRecord;
+    return (unwrapSingleObject(result.json) ?? {}) as StringRecord;
   }
 
   /**
@@ -647,6 +651,12 @@ export async function resolveFrom(fromDirectory: string, moduleId: string): Prom
 }
 
 export const npm = new NPM();
+
+/** npm >= 12 wraps the `--json` result of `view`/`info` for an object field into a one-element array */
+function unwrapSingleObject(json: unknown): unknown {
+  const [only] = Array.isArray(json) && json.length === 1 ? json : [];
+  return only && typeof only === 'object' && !Array.isArray(only) ? only : json;
+}
 
 /** Keeps only the well-formed `name: boolean` entries of a declared policy */
 function sanitizeAllowScripts(declared: unknown): AllowScripts {

@@ -740,6 +740,14 @@ describe('utils/npm', function () {
       );
     });
 
+    it('reads the policy that npm 12 wraps into an array', async function (t) {
+      const {npm} = mockNpm(t, {pack: {pkg: {name: 'pkg', version: '1.2.0'}}, view: [{a: true}]});
+      assert.deepStrictEqual(await npm.resolveRegistryPackage('/some/cwd', 'pkg', 'pkg'), {
+        version: '1.2.0',
+        allowScripts: {a: true},
+      });
+    });
+
     it('returns an empty policy if the package declares none', async function (t) {
       // npm prints nothing if the field is missing
       const {npm} = mockNpm(t, {pack: [{name: 'pkg', version: '1.2.0'}], view: undefined});
@@ -838,6 +846,12 @@ describe('utils/npm', function () {
         ]);
       });
 
+      it('reads the result that npm 12 keys by the package name', async function (t) {
+        const npm = new NPM();
+        t.mock.method(npm, 'exec', async () => ({json: {pkg: {name: 'pkg', version: '1.2.3'}}}));
+        assert.strictEqual(await npm.resolveVersion(process.cwd(), 'pkg'), '1.2.3');
+      });
+
       it('returns null if npm does not print a version', async function (t) {
         const npm = new NPM();
         t.mock.method(npm, 'exec', async () => ({json: []}));
@@ -860,6 +874,24 @@ describe('utils/npm', function () {
           throw unrelated;
         });
         await assert.rejects(npm.resolveVersion(process.cwd(), 'pkg'), unrelated);
+      });
+    });
+
+    describe('getPackageInfo()', function () {
+      const info = async (t: TestContext, json: unknown) => {
+        const npm = new NPM();
+        t.mock.method(npm, 'exec', async () => ({json}));
+        return await npm.getPackageInfo('pkg', ['x']);
+      };
+
+      it('returns the info as is', async function (t) {
+        assert.deepStrictEqual(await info(t, {a: 1}), {a: 1});
+        assert.deepStrictEqual(await info(t, ['1.0.0']), ['1.0.0']);
+        assert.deepStrictEqual(await info(t, undefined), {});
+      });
+
+      it('unwraps the object that npm 12 puts into an array', async function (t) {
+        assert.deepStrictEqual(await info(t, [{a: 1}]), {a: 1});
       });
     });
 

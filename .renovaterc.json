@@ -1,6 +1,12 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>appium/appium-workflows//renovate/default"],
+  "packageRules": [
+    {
+      "matchPackageNames": ["oxfmt", "oxlint", "oxlint-tsgolint"],
+      "groupName": "oxc-related packages"
+    },
+  ],
   "schedule": ["after 10pm", "before 5:00am"],
   "timezone": "America/Vancouver"
 }

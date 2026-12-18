@@ -85,3 +85,57 @@ project.
 This strategy is *only* recommended if you are already using `npm` for your project.
 Otherwise, it is recommended that you use Appium's Extension CLI and, if necessary, adjust
 `APPIUM_HOME` to change the location of stored extensions.
+
+## Embedding Appium in an `npm` Package
+
+If you publish a package that starts Appium itself, such as a tool that ships Appium together with
+the drivers it needs, the drivers can end up installed in different places depending on the package
+manager and the project that uses your package. Pass imported drivers to `main()` to select and
+load them without installing them through Appium's Extension CLI:
+
+```js
+import {main} from 'appium';
+import * as uiautomator2 from 'appium-uiautomator2-driver';
+import uiautomator2Pkg from 'appium-uiautomator2-driver/package.json' with {type: 'json'};
+import XCUITestDriver from 'appium-xcuitest-driver';
+import xcuitestPkg from 'appium-xcuitest-driver/package.json' with {type: 'json'};
+
+await main({
+  useDrivers: [
+    {driver: XCUITestDriver, packageJson: xcuitestPkg},
+    {driver: uiautomator2, packageJson: uiautomator2Pkg},
+  ],
+});
+```
+
+Pass each driver's imported class or module namespace together with its own `package.json`.
+An ESM driver using package exports must expose `./package.json` for this import.
+Appium reads `driverName`, `automationName`, `platformNames` and `mainClass` from the
+manifest's `appium` block. For a module namespace it loads the export named by `mainClass`.
+It does not infer driver names from class names or require you to repeat the supported platforms.
+Missing or invalid metadata causes a `TypeError` at startup.
+
+Imported drivers stay in memory and are not added to `extensions.yaml`. Startup still initializes
+`APPIUM_HOME`, reads or creates the manifest, and checks home permissions unless `noPermsCheck`
+is set. String entries still select installed drivers.
+
+The broader driver inputs are accepted by `main()` only. CLI/config arguments, `init()` results and
+driver `updateServer` hooks keep their string-array contract. For installed-only selections,
+hooks receive the selected driver names, or an empty array when all installed drivers are selected
+by default. When imported classes are supplied, hooks receive the names of
+the active drivers.
+
+Each server keeps its directly supplied classes in its own driver configuration, even when multiple
+servers share an `APPIUM_HOME`. A directly supplied class takes precedence over an installed
+driver with the same `automationName`, with a warning if that installed driver was explicitly
+requested. Only active drivers contribute hooks and routes or match
+a session. Startup rejects conflicting embedded driver names or automation names, and rejects
+one class being activated under two different names. Installed-only selections retain their
+existing behavior.
+
+Appium warns if an imported package declares a `peerDependencies.appium` range that excludes the
+running version. Supplying a class does **not** register its `appium.schema` with the server.
+An embedded-only driver therefore gets no schema defaults or driver-specific CLI options. Its
+`driver.<name>` settings in a config file can be rejected as unknown. Values passed programmatically
+in `args.driver.<name>` are not validated against the imported schema. Install the driver through the
+extension CLI if you need schema-based configuration.

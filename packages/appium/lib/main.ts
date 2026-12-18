@@ -9,6 +9,7 @@ import type {
   CliCommandServer,
   CliCommandSetupSubcommand,
   CliExtensionSubcommand,
+  MainArgs,
 } from 'appium/types/index.js';
 
 import {AppiumInitializer} from './bootstrap/appium-initializer.js';
@@ -36,13 +37,16 @@ export async function init<
 /**
  * Initializes Appium's config. Starts server if appropriate and resolves the
  * server instance if so; otherwise resolves with `undefined`.
+ * `useDrivers` accepts installed names or `{driver, packageJson}` entries
+ * pairing an imported class or module namespace with its driver manifest.
  */
 export async function main<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
->(args?: Args<Cmd, SubCmd>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
-  const initResult = await init(args);
-  return mainRunner.run(initResult, args);
+>(args?: MainArgs<Cmd, SubCmd>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
+  const {initArgs, embeddedSelection} = splitUseDrivers<Cmd, SubCmd>(args);
+  const initResult = await init(initArgs);
+  return mainRunner.run(initResult, initArgs, embeddedSelection);
 }
 
 // NOTE: backwards compat for scripts referencing `build/lib/main.js` directly.
@@ -59,3 +63,23 @@ export {finalizeSchema, getSchema, validate} from './schema/schema.js';
 export const resolveAppiumHome = resolveAppiumHomeUtil;
 
 export type {ExtCommandInitResult, InitResult, ServerInitData};
+
+function splitUseDrivers<
+  Cmd extends CliCommand,
+  SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void,
+>(args?: MainArgs<Cmd, SubCmd>): {initArgs?: Args<Cmd, SubCmd>; embeddedSelection?: MainArgs['useDrivers']} {
+  const initArgs = args as Args<Cmd, SubCmd> | undefined;
+  if (!args || (args.subcommand && args.subcommand !== 'server')) {
+    return {initArgs};
+  }
+
+  const {useDrivers} = args as MainArgs;
+  if (useDrivers?.some((entry) => typeof entry !== 'string')) {
+    const installedDriverNames = useDrivers.filter((entry) => typeof entry === 'string');
+    return {
+      initArgs: {...args, useDrivers: installedDriverNames} as Args<Cmd, SubCmd>,
+      embeddedSelection: useDrivers,
+    };
+  }
+  return {initArgs};
+}

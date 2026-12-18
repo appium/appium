@@ -136,6 +136,7 @@ describe('AppiumDriver', function () {
 
       // stub does not satisfy DriverConfig typing
       (appium as any).driverConfig = {
+        getAutomationNames: () => ({}),
         findMatchingDriver: sandbox.stub().returns({
           driver: mockedDriverReturnerClass,
           version: '1.2.3',
@@ -875,6 +876,7 @@ describe('AppiumDriver', function () {
         }
         class ProbeDriver extends BaseDriver<Constraints> {}
         (appium as any).driverConfig = {
+          getAutomationNames: () => ({}),
           findMatchingDriver: sandbox.stub().returns({driver: ProbeDriver, version: '1.2.3', driverName: 'probe'}),
         };
         setPluginClassesForTest(appium, new Map<any, string>([[SessionStatePlugin, 'state']]));
@@ -1011,6 +1013,7 @@ describe('AppiumDriver', function () {
             driverName: 'fake',
           });
           (appium as any).driverConfig = {
+            getAutomationNames: () => ({}),
             findMatchingDriver: sandbox
               .stub()
               .onFirstCall()
@@ -1070,6 +1073,7 @@ describe('AppiumDriver', function () {
         }
         class ProbeDriver extends BaseDriver<Constraints> {}
         (appium as any).driverConfig = {
+          getAutomationNames: () => ({}),
           findMatchingDriver: sandbox
             .stub()
             .onFirstCall()
@@ -1115,7 +1119,7 @@ describe('AppiumDriver', function () {
 
         // stub does not satisfy DriverConfig typing
         (appium as any).driverConfig = {
-          installedExtensions: {[driverName]: {automationName}},
+          getAutomationNames: () => ({[driverName]: automationName}),
           findMatchingDriver: sandbox.stub().returns({
             driver: mockedDriverReturnerClass,
             version: '1.2.3',
@@ -1298,10 +1302,7 @@ describe('AppiumDriver', function () {
         >[0]);
         const warn = sandbox.stub(appium.log, 'warn');
         (appium as any).driverConfig = {
-          installedExtensions: {
-            'my-driver': {automationName: 'MyAutomation'},
-            other: {automationName: 'MY-DRIVER'},
-          },
+          getAutomationNames: () => ({'my-driver': 'MyAutomation', other: 'MY-DRIVER'}),
         };
         appium.configureGlobalFeatures();
         const driver = new BaseDriver();

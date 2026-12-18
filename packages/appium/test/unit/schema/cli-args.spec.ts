@@ -7,6 +7,7 @@ import type {ArgumentOptions} from 'argparse';
 import {PLUGIN_TYPE} from '../../../lib/constants.js';
 import {toParserArgs} from '../../../lib/schema/cli-args.js';
 import {finalizeSchema, registerSchema, resetSchema} from '../../../lib/schema/index.js';
+import type {DeferredLogMessage} from '../../../lib/utils/deferred-log.js';
 
 type ParserArgSpec = ArgumentOptions & {
   type?: (v: string) => unknown;
@@ -14,7 +15,19 @@ type ParserArgSpec = ArgumentOptions & {
 
 type ParserArgsMap = Record<string, ParserArgSpec>;
 
+function numberWarning(value: string, flag: string): DeferredLogMessage {
+  const fallback = `The value of ${flag} was coerced`;
+  return {text: `The value '${value}' of ${flag} was coerced`, fallback};
+}
+
+function withheldWarning(flag: string): DeferredLogMessage {
+  const fallback = `The value of ${flag} was coerced`;
+  return {text: fallback, fallback};
+}
+
 describe('cli-args', function () {
+  let coerced: DeferredLogMessage[];
+
   interface GetArgsOpts {
     extName?: string;
     extType?: string;
@@ -27,7 +40,8 @@ describe('cli-args', function () {
       await registerSchema(extType as ExtensionType, extName, schema as Parameters<typeof registerSchema>[2]);
     }
     await finalizeSchema();
-    return Object.fromEntries(toParserArgs()) as ParserArgsMap;
+    coerced = [];
+    return Object.fromEntries(toParserArgs((warning) => coerced.push(warning))) as ParserArgsMap;
   }
 
   beforeEach(resetSchema);
@@ -103,6 +117,12 @@ describe('cli-args', function () {
 
           it('should parse the value as a float', function () {
             assert.strictEqual(result['--plugin-blob-foo'].type!('10.5'), 10.5);
+            assert.deepStrictEqual(coerced, []);
+          });
+
+          it('should report the value when it is coerced', function () {
+            assert.strictEqual(result['--plugin-blob-foo'].type!('7abc'), 7);
+            assert.deepStrictEqual(coerced, [numberWarning('7abc', '--plugin-blob-foo')]);
           });
 
           it('should contain a SCREAMING_SNAKE_CASE `metavar` prop', function () {
@@ -120,7 +140,44 @@ describe('cli-args', function () {
           });
 
           it('should parse the value as an integer', function () {
+            assert.strictEqual(result['--plugin-blob-foo'].type!('4723'), 4723);
+            assert.strictEqual(result['--plugin-blob-foo'].type!('+10'), 10);
+            assert.deepStrictEqual(coerced, []);
+          });
+
+          it('should report the value when it is coerced', function () {
             assert.strictEqual(result['--plugin-blob-foo'].type!('10.5'), 10);
+            assert.strictEqual(result['--plugin-blob-foo'].type!('4723abc'), 4723);
+            assert.strictEqual(result['--plugin-blob-foo'].type!('0x10'), 0);
+            assert.deepStrictEqual(coerced, [
+              numberWarning('10.5', '--plugin-blob-foo'),
+              numberWarning('4723abc', '--plugin-blob-foo'),
+              numberWarning('0x10', '--plugin-blob-foo'),
+            ]);
+          });
+
+          for (const value of [
+            '4723\nWARN forged',
+            '4723\u001b[2Kforged',
+            '4723\u009b2Kforged',
+            '4723\u2028WARN forged',
+            '4723\u2029WARN forged',
+            '4723\u202eforged',
+            '4723\u200bforged',
+            '4723\u2066forged',
+          ]) {
+            it(`should leave out a coerced value that could forge the log line: ${JSON.stringify(value)}`, function () {
+              assert.strictEqual(result['--plugin-blob-foo'].type!(value), 4723);
+              assert.deepStrictEqual(coerced, [withheldWarning('--plugin-blob-foo')]);
+            });
+          }
+
+          it('should leave a long coerced value and its numeric prefix out of the warning', function () {
+            const value = `10-${'a'.repeat(92)}-private`;
+            assert.strictEqual(result['--plugin-blob-foo'].type!(value), 10);
+            assert.deepStrictEqual(coerced, [withheldWarning('--plugin-blob-foo')]);
+            assert.ok(!coerced[0].text.includes('private'));
+            assert.ok(!coerced[0].fallback.includes('10'));
           });
 
           it('should contain a SCREAMING_SNAKE_CASE `metavar` prop', function () {

@@ -114,7 +114,7 @@
     "tsd": "0.33.0",
     "typescript": "6.0.3",
     "webdriverio": "10.2.0",
-    "ws": "8.23.2"
+    "ws": "8.23.3"
   },
   "overrides": {
     "nx": {

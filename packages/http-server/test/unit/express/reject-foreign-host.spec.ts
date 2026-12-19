@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 
+import sinon from 'sinon';
+
+import {log} from '../../../lib/logger.js';
 import {createHostValidator, rejectForeignHosts} from '../../../lib/middleware/index.js';
 
 function fakeRes() {
@@ -82,6 +85,47 @@ describe('rejectForeignHosts', function () {
       const {nextCalled, res} = await runMiddleware(host);
       assert.strictEqual(nextCalled, false, host);
       assert.strictEqual(res.statusCode, 403, host);
+    }
+  });
+
+  it('should escape control characters in the rejection warning', async function () {
+    const warn = sinon.stub(log, 'warn');
+    try {
+      const {nextCalled, res} = await runMiddleware('evil\u0085host');
+      assert.strictEqual(nextCalled, false);
+      assert.strictEqual(res.statusCode, 403);
+      assert.strictEqual(warn.callCount, 1);
+      const message = String(warn.firstCall.args[0]);
+      assert.ok(!message.includes('\u0085'), 'raw U+0085 must not reach the log');
+      assert.ok(message.includes('\\u0085'), 'U+0085 should be escaped');
+    } finally {
+      warn.restore();
+    }
+  });
+
+  it('should rate-limit repeated rejection warnings per validator', async function () {
+    const clock = sinon.useFakeTimers({now: 1_000_000, toFake: ['Date']});
+    const warn = sinon.stub(log, 'warn');
+    try {
+      const mw = rejectForeignHosts(createHostValidator([]));
+      const run = (host: string) =>
+        new Promise<number>((resolve) => {
+          const res = fakeRes();
+          const req: any = {headers: {host}, url: '/status'};
+          void mw(req, res, () => resolve(200));
+          setImmediate(() => resolve(res.statusCode));
+        });
+      for (let i = 0; i < 20; i++) {
+        assert.strictEqual(await run(`evil-${i}.example`), 403);
+      }
+      assert.strictEqual(warn.callCount, 1);
+      clock.tick(10_000);
+      assert.strictEqual(await run('evil-again.example'), 403);
+      assert.strictEqual(warn.callCount, 2);
+      assert.match(String(warn.secondCall.args[0]), /\(19 similar warning\(s\) suppressed\)/);
+    } finally {
+      warn.restore();
+      clock.restore();
     }
   });
 

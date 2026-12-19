@@ -43,11 +43,37 @@ export function createHostValidator(allowedHostnames: string[] = []): HostPredic
   };
 }
 
+/** Minimum interval between rejection warnings for one validator, in milliseconds. */
+const WARNING_WINDOW_MS = 10_000;
+
+interface WarningState {
+  windowStart: number;
+  suppressed: number;
+}
+
+/** Per-validator warning state, so HTTP and WebSocket rejections share one limit. */
+const warningStates = new WeakMap<HostPredicate, WarningState>();
+
+/**
+ * Escapes a Host value for a single log line: JSON quoting handles C0 controls and quotes,
+ * and C1 controls (U+0080-U+009F, which JSON.stringify leaves raw) are escaped explicitly.
+ *
+ * @param host - Raw `Host` header value
+ * @returns Escaped, length-capped value
+ */
+function escapeHostForLog(host: string | undefined): string {
+  return JSON.stringify(String(host ?? '').slice(0, 255)).replace(
+    /[\u0080-\u009f]/g,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
+
 /**
  * Returns true when the Host header may access the server and logs a warning otherwise.
  *
  * The Express middleware and the native WebSocket upgrade path both need this decision, so
- * they share it rather than duplicating the check and its warning message.
+ * they share it rather than duplicating the check and its warning message. Rejection warnings
+ * are rate-limited per validator so rejected traffic cannot flood the log.
  *
  * @param host - Raw `Host` header value
  * @param isAllowed - Predicate returned by {@linkcode createHostValidator}
@@ -57,11 +83,24 @@ export function ensureAllowedHost(host: string | undefined, isAllowed: HostPredi
   if (isAllowed(host === undefined ? undefined : String(host))) {
     return true;
   }
-  // Node accepts Host values up to ~16KB; cap what a client can inject into the log.
-  log.warn(
-    `Rejected a ${subject} whose Host header '${String(host ?? '').slice(0, 255)}' is neither an IP ` +
-      `address, a loopback name, nor an allowed hostname (possible DNS rebinding)`,
-  );
+  const now = Date.now();
+  let state = warningStates.get(isAllowed);
+  if (!state) {
+    state = {windowStart: -Infinity, suppressed: 0};
+    warningStates.set(isAllowed, state);
+  }
+  if (now - state.windowStart >= WARNING_WINDOW_MS) {
+    const suppressed = state.suppressed;
+    state.windowStart = now;
+    state.suppressed = 0;
+    log.warn(
+      `Rejected a ${subject} whose Host header ${escapeHostForLog(host)} is neither an IP ` +
+        `address, a loopback name, nor an allowed hostname (possible DNS rebinding)` +
+        (suppressed > 0 ? ` (${suppressed} similar warning(s) suppressed)` : ''),
+    );
+  } else {
+    state.suppressed += 1;
+  }
   return false;
 }
 

@@ -1056,7 +1056,7 @@ describe('deny-foreign-hosts server boundary', function () {
     }
   });
 
-  for (const address of ['0.0.0.0', '::']) {
+  for (const address of ['0.0.0.0', '::', '']) {
     it(`keeps the hostname BiDi advertises reachable when listening on ${address}`, async (t) => {
       // some CI containers have no IPv6 loopback; binding to '::' then connecting to
       // '::1' fails for reasons unrelated to the Host check

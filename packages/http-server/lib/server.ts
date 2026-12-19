@@ -180,7 +180,7 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
         });
 
         const protocol = appiumServer.isSecure() ? 'https' : 'http';
-        const displayAddress = hostname ?? V4_BROADCAST_IP;
+        const displayAddress = hostname || V4_BROADCAST_IP;
         const bracketedAddress = net.formatHostnameForUrl(displayAddress);
         logServerAddress(`${protocol}://${bracketedAddress}:${port}${normalizedBasePath}`);
 
@@ -190,27 +190,6 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
       }
     })();
   });
-}
-
-/**
- * Hostnames the server can be addressed by, in addition to IP literals and loopback names.
- *
- * BiDi advertises the machine hostname when the server listens on a broadcast address, so keep
- * that name reachable instead of making the URL the server hands out unusable. `hostname` is
- * what gets bound, so it takes precedence over `cliArgs.address` for programmatic callers.
- *
- * @param hostname - Address the server binds to, if provided
- * @param cliArgs - Server CLI arguments
- * @returns Hostnames to add to the DNS-rebinding allowlist
- */
-function resolveAllowedHostnames(hostname: string | undefined, cliArgs: Partial<ServerArgs>): string[] {
-  const allowedHostnames = [hostname, cliArgs.address].filter(
-    (h): h is string => typeof h === 'string' && h.length > 0 && !isBroadcastIp(h),
-  );
-  if (isBroadcastIp(hostname ?? cliArgs.address ?? V4_BROADCAST_IP)) {
-    allowedHostnames.push(os.hostname());
-  }
-  return allowedHostnames;
 }
 
 /**
@@ -495,4 +474,27 @@ function hasShouldUpgradeCallback(server: HttpServer): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Hostnames the server can be addressed by, in addition to IP literals and loopback names.
+ *
+ * Both `hostname` and `cliArgs.address` are allowlisted. `hostname` only determines the
+ * broadcast check: when the bind address is `0.0.0.0`, `::`, or `''` (all interfaces), BiDi
+ * advertises the machine hostname, so keep that name reachable instead of making the URL the
+ * server hands out unusable.
+ *
+ * @param hostname - Address the server binds to, if provided
+ * @param cliArgs - Server CLI arguments
+ * @returns Hostnames to add to the DNS-rebinding allowlist
+ */
+function resolveAllowedHostnames(hostname: string | undefined, cliArgs: Partial<ServerArgs>): string[] {
+  const allowedHostnames = [hostname, cliArgs.address].filter(
+    (h): h is string => typeof h === 'string' && h.length > 0 && !isBroadcastIp(h),
+  );
+  const bindAddress = hostname ?? cliArgs.address ?? V4_BROADCAST_IP;
+  if (bindAddress === '' || isBroadcastIp(bindAddress)) {
+    allowedHostnames.push(os.hostname());
+  }
+  return allowedHostnames;
 }

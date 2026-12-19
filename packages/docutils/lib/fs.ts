@@ -30,10 +30,19 @@ const log = getLogger('fs');
  *
  * Only the booleans of YAML 1.1 are added. The complete 1.1 schema of `yaml` would also read
  * strings such as `.` (as in `base_path: .`) as numbers, which MkDocs does not. Keys always stay
- * strings, so a page title such as `No` in `nav` is kept.
+ * strings, so a page title such as `No` in `nav` is kept. A complex key such as `? [a, b]` throws.
  *
- * Writing the result back is lossy. Comments and custom tags such as `!!python/name` or `!ENV` are
- * dropped, unquoted dates become strings, and `012` (octal in YAML 1.1) becomes `12`.
+ * Writing the result back is lossy:
+ * - Comments are dropped.
+ * - Custom tags lose the tag and keep only their value: `!!python/name:x` becomes `""`,
+ *   `!ENV FOO` becomes `"FOO"`, and `!ENV [COPY, "none"]` becomes a plain list.
+ * - A `<<` merge key is read as a plain `<<` key and written back as `"<<": *a1`. PyYAML only
+ *   merges a plain `<<`, so the merge is lost.
+ * - Unquoted dates become strings, and `012` (octal in YAML 1.1) becomes `12`.
+ * - Plain scalars that the YAML 1.2 core schema and PyYAML read differently can change type:
+ *   `1e3` and `0o17` become numbers, and `1_000` is written back as `"1_000"`.
+ *
+ * Other exotic scalars are out of scope.
  * @param content YAML string
  * @returns Parsed value
  */

@@ -204,9 +204,13 @@ export class NPM {
       if (!version) {
         return null;
       }
-      // The exact version yields a single result, so the output cannot depend on other versions
-      const {json} = await this.exec('view', [`${pkgName}@${version}`, 'allowScripts'], {json: true, cwd});
-      return {version, allowScripts: sanitizeAllowScripts(unwrapSingleObject(json))};
+      // The exact version yields a single result. The whole manifest is read: npm 12 wraps it into
+      // an array, but a field keeps its own type, so a malformed policy stays distinguishable
+      const {json} = await this.exec('view', [`${pkgName}@${version}`], {json: true, cwd});
+      const manifest = (Array.isArray(json) && json.length === 1 ? json[0] : json) as
+        | {allowScripts?: unknown}
+        | undefined;
+      return {version, allowScripts: sanitizeAllowScripts(manifest?.allowScripts)};
     } catch {
       return null;
     }
@@ -652,7 +656,7 @@ export async function resolveFrom(fromDirectory: string, moduleId: string): Prom
 
 export const npm = new NPM();
 
-/** npm >= 12 wraps the `--json` result of `view`/`info` for an object field into a one-element array */
+/** npm >= 12 wraps the `--json` result of `info` for an object field into a one-element array */
 function unwrapSingleObject(json: unknown): unknown {
   const [only] = Array.isArray(json) && json.length === 1 ? json : [];
   return only && typeof only === 'object' && !Array.isArray(only) ? only : json;

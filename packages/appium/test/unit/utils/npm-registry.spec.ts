@@ -45,9 +45,16 @@ function tar(name: string, content: string): Buffer {
 // package name -> `latest` dist-tag and the deprecated versions; `withdrawn` makes npm skip its `latest` for ranges
 const PACKAGES: Record<
   string,
-  {latest: string; deprecated?: string; releases?: Record<string, string>; servers?: Record<string, string>}
+  {
+    latest: string;
+    deprecated?: string;
+    releases?: Record<string, string>;
+    servers?: Record<string, string>;
+    allowScripts?: Record<string, unknown>;
+  }
 > = {
-  pkg: {latest: '2.0.0'},
+  // `1.0.0` declares a malformed policy
+  pkg: {latest: '2.0.0', allowScripts: {'1.0.0': [{native: true}], '1.1.0': {native: true}}},
   withdrawn: {latest: '1.2.0', deprecated: '1.2.0'},
   // `3.0.0` needs a newer server; only `2.1.0` is too recent for the release settings
   majors: {
@@ -79,7 +86,7 @@ async function startRegistry(): Promise<{server: Server; url: string}> {
     const meta = PACKAGES[(req.url ?? '').slice(1)];
     if (meta) {
       const name = (req.url as string).slice(1);
-      const {releases = RELEASES, servers = {}} = meta;
+      const {releases = RELEASES, servers = {}, allowScripts = {}} = meta;
       const base = `http://127.0.0.1:${(server.address() as {port: number}).port}`;
       send(
         200,
@@ -94,6 +101,7 @@ async function startRegistry(): Promise<{server: Server; url: string}> {
                 {
                   name,
                   version,
+                  allowScripts: allowScripts[version],
                   deprecated: version === meta.deprecated ? 'withdrawn' : undefined,
                   // like real extensions, declare both fields: npm prints a lone field without its name
                   ...(servers[version] && {
@@ -271,6 +279,19 @@ describe('utils/npm release settings', function () {
       }
     });
   }
+
+  it('reads the policy of a version and rejects a malformed one', async function () {
+    const cwd = await createProject('');
+    try {
+      const policy = async (version: string) =>
+        (await npm.resolveRegistryPackage(cwd, `pkg@${version}`, 'pkg'))?.allowScripts;
+      assert.deepStrictEqual(await policy('1.1.0'), {native: true});
+      assert.deepStrictEqual(await policy('1.0.0'), {});
+      assert.deepStrictEqual(await policy('1.2.0'), {});
+    } finally {
+      await fs.rimraf(cwd);
+    }
+  });
 
   it('resolves with null for an unpublished package', async function () {
     const cwd = await createProject('');

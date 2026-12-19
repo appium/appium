@@ -1432,7 +1432,8 @@ async function getRemoteExtensionVersionReq(pkgName: string, pkgVer?: string, cw
     ['peerDependencies', 'dependencies'],
     cwd,
   );
-  const requiredVersionPair = Object.values(allDeps)
+  // npm 12 wraps the fields for a single version in an array.
+  const requiredVersionPair = Object.values((Array.isArray(allDeps) ? allDeps[0] : allDeps) ?? {})
     .flatMap((dep) => Object.entries(dep ?? {}))
     .find(([name]) => name === 'appium');
   return requiredVersionPair ? (requiredVersionPair[1] as string | null) : null;

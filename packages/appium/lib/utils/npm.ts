@@ -132,7 +132,7 @@ export class NPM {
   async getLatestVersion(cwd: string, pkg: string): Promise<string | null> {
     try {
       const result = await this.exec('view', [pkg, 'dist-tags'], {json: true, cwd});
-      const json = result.json as {latest?: string} | undefined;
+      const json = (Array.isArray(result.json) ? result.json[0] : result.json) as {latest?: string} | undefined;
       return json?.latest ?? null;
     } catch (err) {
       if (!(err instanceof Error) || !err.message.includes('E404')) {

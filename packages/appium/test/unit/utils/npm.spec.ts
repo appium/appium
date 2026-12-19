@@ -830,6 +830,12 @@ describe('utils/npm', function () {
       ]);
     });
 
+    it('getLatestVersion() reads the array returned by npm 12', async function (t) {
+      const npm = new NPM();
+      t.mock.method(npm, 'exec', async () => ({json: [{latest: '2.0.0'}]}));
+      assert.strictEqual(await npm.getLatestVersion(process.cwd(), 'pkg'), '2.0.0');
+    });
+
     it('getLatestVersion() resolves with null for an unpublished package', async function (t) {
       const npm = new NPM();
       t.mock.method(npm, 'exec', async () => {

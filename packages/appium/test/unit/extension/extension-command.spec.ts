@@ -338,6 +338,11 @@ describe('ExtensionCommand', function () {
         assert.deepStrictEqual(queriedVersions(), [`${pkgName}@2.0.0`]);
       });
 
+      it('rejects incompatible peer requirements returned as an array by npm 12', async function () {
+        infoStub.resolves([{peerDependencies: {appium: TOO_NEW}, dependencies: {helper: '1.0.0'}}]);
+        await assert.rejects(findCompatible('3.0.0'), /cannot be installed because the server version it requires/);
+      });
+
       it('should throw if a specific incompatible version was requested', async function () {
         stubRegistry({'1.0.0': TOO_OLD, '2.0.0': COMPATIBLE, '3.0.0': TOO_NEW});
         await assert.rejects(findCompatible('3.0.0'), /cannot be installed because the server version it requires/);

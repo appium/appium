@@ -41,25 +41,32 @@ export function getObjectId(object: object): string {
  * is returned.
  * ! This function changes the given object,
  * so it becomes immutable.
+ * Circular and shared references are supported. Objects nested under
+ * symbol keys are frozen as well. A function passed as the top-level
+ * argument is frozen together with its own properties; nested functions
+ * are left untouched.
  *
  * @param object - Any valid ECMA object
  * @returns The same object that was passed after it was made immutable.
  */
 export function deepFreeze<T>(object: T): T {
-  freezeDeep(object, new WeakSet());
+  freezeDeep(object, new WeakSet(), true);
   return object;
 }
 
-function freezeDeep(value: unknown, seen: WeakSet<object>): void {
-  if (!value || typeof value !== 'object' || seen.has(value)) {
+function freezeDeep(value: unknown, seen: WeakSet<object>, isRoot = false): void {
+  const isObject = !!value && typeof value === 'object';
+  // A top-level function was frozen by the previous implementation, so keep
+  // accepting it at the root; nested functions stay untouched as before.
+  if ((!isObject && !(isRoot && typeof value === 'function')) || seen.has(value as object)) {
     return;
   }
   // Remember visited objects so circular and shared references terminate
   // instead of recursing until the call stack overflows.
-  seen.add(value);
+  seen.add(value as object);
   let propNames: (string | symbol)[];
   try {
-    propNames = Reflect.ownKeys(value);
+    propNames = Reflect.ownKeys(value as object);
   } catch {
     return;
   }

@@ -16,6 +16,7 @@ export {createBase64EncodeStream} from './base64-encode-stream.js';
 export {createZipStream, type ZipArchiveOptions} from './zip-archive.js';
 export type {EntryFs, ExtractFs, MoveFs} from './fs-like.js';
 export {MoveOperation, type MvOptions} from './move-operation.js';
+export {acquireLockFile, LOCK_EPERM_RETRIES, LOCK_EPERM_RETRY_DELAY_MS} from './lock-file.js';
 export {isPlainObject} from './plain-object.js';
 export {isWindows} from './platform.js';
 export {toBufferDeep, toBufferIfBinaryLike} from './plist-buffers.js';

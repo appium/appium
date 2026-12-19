@@ -1,7 +1,7 @@
 import {createReadStream, type Stats} from 'node:fs';
 import {lstat, readlink, realpath, stat} from 'node:fs/promises';
 import path from 'node:path';
-import type {Readable} from 'node:stream';
+import {pipeline, type Readable, Transform} from 'node:stream';
 
 import picomatch from 'picomatch';
 import {ZipFile} from 'yazl';
@@ -19,6 +19,8 @@ export interface ZipArchiveOptions {
   ignore?: string[];
   /** Full path to a file that must not be added, e.g. the archive being written into the source folder */
   exclude?: string;
+  /** Identity of an open file that must not be added, for when its path is not known */
+  excludeFile?: {dev: number; ino: number};
 }
 
 /**
@@ -41,6 +43,65 @@ export function createZipStream(srcPath: string, opts: ZipArchiveOptions): Reada
     }
   })();
   return output;
+}
+
+/**
+ * Creates a ZIP archive stream with a single entry compressed from the given stream.
+ * The input is destroyed if the output is closed early, and any failure destroys the returned stream.
+ * The input must provide bytes (buffers or strings), anything else fails the archive.
+ *
+ * @param input The entry contents
+ * @param name The entry name inside the archive
+ * @param opts Compression options
+ */
+export function createZipStreamFromReadable(input: Readable, name: string, opts: {level: number}): Readable {
+  const zip = new ZipFile();
+  const output = zip.outputStream as Readable;
+  // yazl would fail with an uncaught error on anything but buffers
+  const bytes = new Transform({
+    writableObjectMode: true,
+    transform(chunk: unknown, _encoding, next) {
+      if (typeof chunk === 'string') {
+        next(null, Buffer.from(chunk));
+      } else if (ArrayBuffer.isView(chunk)) {
+        next(null, Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength));
+      } else {
+        next(new TypeError(`The entry stream must provide bytes, but got ${typeof chunk}`));
+      }
+    },
+  });
+  try {
+    // Throws on an invalid entry name
+    zip.addReadStream(bytes, name, {compressionLevel: opts.level});
+  } catch (err) {
+    // A pending failure of the input (e.g. a missing file) must not become an unhandled error
+    input.on('error', () => {});
+    input.destroy();
+    throw err;
+  }
+  // The returned stream ends only after the input has been completely and successfully released,
+  // so that a late failure of the input (e.g. while closing the file) is not lost
+  const inputDone = new Promise<void>((resolve, reject) => {
+    // oxlint-disable-next-line promise/prefer-await-to-callbacks -- completion of the whole input pipeline
+    pipeline(input, bytes, (err) => (err ? reject(err) : resolve()));
+  });
+  // Never waited for if the archive is closed first
+  // oxlint-disable-next-line promise/prefer-await-to-then
+  inputDone.catch(() => {});
+  const archive = new Transform({
+    transform: (chunk, _encoding, next) => next(null, chunk),
+    // oxlint-disable-next-line promise/prefer-await-to-then, promise/prefer-await-to-callbacks
+    flush: (next) => void inputDone.then(() => next(), next),
+  });
+  // Fails the archive as soon as the input does, without waiting for its end
+  // oxlint-disable-next-line promise/prefer-await-to-then
+  inputDone.catch((err) => archive.destroy(err));
+  zip.on('error', (err) => archive.destroy(err));
+  pipeline(output, archive, () => {});
+  // A finished input is left alone, so that the writable side of a duplex stays usable
+  archive.once('close', () => !input.readableEnded && input.destroy());
+  zip.end();
+  return archive;
 }
 
 function toMode(stats: Stats): number {
@@ -86,8 +147,12 @@ async function addEntry(
   }
 }
 
+function isSameFile(stats: Stats, file?: {dev: number; ino: number}): boolean {
+  return Boolean(file) && stats.ino === file?.ino && stats.dev === file?.dev;
+}
+
 async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: ZipArchiveOptions): Promise<void> {
-  const {level, pattern, ignore, exclude} = opts;
+  const {level, pattern, ignore, exclude, excludeFile} = opts;
   const resolved = path.resolve(srcPath);
   // The root is followed if it is a symlink, while the entries below it are not
   if (!(await stat(resolved)).isDirectory()) {
@@ -113,7 +178,7 @@ async function populate(zip: ZipFile, output: Readable, srcPath: string, opts: Z
     if (output.destroyed) {
       return;
     }
-    if (absPath === root || absPath === excluded) {
+    if (absPath === root || absPath === excluded || isSameFile(stats, excludeFile)) {
       continue;
     }
     const name = path.relative(root, absPath).split(path.sep).join('/');

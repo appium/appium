@@ -184,7 +184,7 @@ export function createScaffoldTask<Opts extends ScaffoldTaskOptions, T extends J
         log.debug('Tried to apply patch:\n\n%s', patch);
       } else {
         try {
-          await writeFileString(dest, finalDestContent);
+          await writeFileString(dest, serialize(finalDestContent));
           if (isNew) {
             log.success('Initialized %s', description);
           } else {

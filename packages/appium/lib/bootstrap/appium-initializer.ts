@@ -27,10 +27,11 @@ import {
   isSetupCommandArgs,
 } from '../schema/cli-args-guards.js';
 import {getDefaultsForSchema} from '../schema/schema.js';
+import type {DeferredLogMessage} from '../utils/deferred-log.js';
 import {defaultsDeep, resolveAppiumHome} from '../utils/index.js';
 import {readConfigFile} from './config-file.js';
 import type {InitResult, PreConfigArgs} from './init-types.js';
-import {determineAppiumHomeSource, preflightChecks} from './main-helpers.js';
+import {determineAppiumHomeSource, emitDeferredLogWarnings, preflightChecks} from './main-helpers.js';
 import {adjustNodePath, requireDir, showDebugInfo} from './node-helpers.js';
 import {getNonDefaultServerArgs, showConfig} from './startup-config.js';
 
@@ -60,7 +61,7 @@ export class AppiumInitializer {
 
     const {driverConfig, pluginConfig} = await loadExtensions(appiumHome, listExtensionData);
 
-    const {preConfigArgs, throwInsteadOfExit} = await this.parsePreConfigArgs(args);
+    const {preConfigArgs, throwInsteadOfExit, warnings} = await this.parsePreConfigArgs(args);
     this.throwInsteadOfExit = throwInsteadOfExit;
 
     const configResult = await readConfigFile(preConfigArgs.configFile);
@@ -74,6 +75,7 @@ export class AppiumInitializer {
         pluginConfig,
         appiumHome,
         appiumHomeSourceName,
+        warnings,
       );
     }
 
@@ -91,7 +93,9 @@ export class AppiumInitializer {
   private async parsePreConfigArgs<
     Cmd extends CliCommand,
     SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void,
-  >(args?: Args<Cmd, SubCmd>): Promise<{preConfigArgs: PreConfigArgs; throwInsteadOfExit: boolean}> {
+  >(
+    args?: Args<Cmd, SubCmd>,
+  ): Promise<{preConfigArgs: PreConfigArgs; throwInsteadOfExit: boolean; warnings: DeferredLogMessage[]}> {
     const parser = await getParser();
     let throwInsteadOfExit = false;
 
@@ -105,10 +109,11 @@ export class AppiumInitializer {
         subcommand: args.subcommand ?? SERVER_SUBCOMMAND,
       } as PreConfigArgs;
       ArgParser.normalizeServerArgs(preConfigArgs);
-      return {preConfigArgs, throwInsteadOfExit};
+      return {preConfigArgs, throwInsteadOfExit, warnings: []};
     }
 
-    return {preConfigArgs: parser.parseArgs() as PreConfigArgs, throwInsteadOfExit};
+    const {args: preConfigArgs, warnings} = parser.parseArgsWithWarnings();
+    return {preConfigArgs: preConfigArgs as PreConfigArgs, throwInsteadOfExit, warnings};
   }
 
   private assertConfigFileOk(configResult: Awaited<ReturnType<typeof readConfigFile>>): void {
@@ -133,6 +138,7 @@ export class AppiumInitializer {
     pluginConfig: ExtensionConfigs['pluginConfig'],
     appiumHome: string,
     appiumHomeSourceName: string,
+    warnings: DeferredLogMessage[],
   ): Promise<InitResult<Cmd>> {
     const defaults = getDefaultsForSchema(false);
     const serverArgs = defaultsDeep(
@@ -145,6 +151,7 @@ export class AppiumInitializer {
     if (preConfigArgs.showConfig) {
       showConfig(getNonDefaultServerArgs(preConfigArgs as Args), configResult, defaults, serverArgs);
       this.printValidationSummaries(driverConfig, pluginConfig);
+      await emitDeferredLogWarnings(warnings, serverArgs.logFilters);
       return {} as InitResult<Cmd>;
     }
 
@@ -155,6 +162,7 @@ export class AppiumInitializer {
         appiumHome,
       });
       this.printValidationSummaries(driverConfig, pluginConfig);
+      await emitDeferredLogWarnings(warnings, serverArgs.logFilters);
       return {} as InitResult<Cmd>;
     }
 
@@ -162,6 +170,8 @@ export class AppiumInitializer {
     // Deferred from loadExtensions() so these render through the now-active (Winston-backed) logger.
     this.printValidationSummaries(driverConfig, pluginConfig);
     await this.applyLogFilters(serverArgs);
+    // Filters are already loaded. Passing them again would swallow a bad rule.
+    await emitDeferredLogWarnings(warnings);
 
     if (!serverArgs.noPermsCheck) {
       await requireDir(appiumHome, true, appiumHomeSourceName);

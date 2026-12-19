@@ -90,5 +90,19 @@ describe('node utilities', function () {
       assert.strictEqual(node.deepFreeze(obj), obj);
       assert.ok(Object.isFrozen(shared));
     });
+
+    it('should freeze objects nested under symbol keys', function () {
+      const sym = Symbol('state');
+      const obj = {[sym]: {n: 0}};
+      assert.strictEqual(node.deepFreeze(obj), obj);
+      assert.ok(Object.isFrozen(obj[sym]));
+    });
+
+    it('should freeze a top-level function and its own properties', function () {
+      const fn: any = Object.assign(() => {}, {opts: {a: 1}});
+      assert.strictEqual(node.deepFreeze(fn), fn);
+      assert.ok(Object.isFrozen(fn));
+      assert.ok(Object.isFrozen(fn.opts));
+    });
   });
 });

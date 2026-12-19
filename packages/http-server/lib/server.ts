@@ -3,6 +3,7 @@ import http from 'node:http';
 import type {Server as HttpServer} from 'node:http';
 import https from 'node:https';
 import type {Socket} from 'node:net';
+import os from 'node:os';
 
 import {DEFAULT_BASE_PATH, METHOD_MAP} from '@appium/base-driver';
 import type {RouteConfiguringFunction} from '@appium/base-driver';
@@ -33,10 +34,13 @@ import {
   handleUpgrade,
   parseJsonBody,
   rejectBrowserOrigin,
+  rejectForeignHosts,
   rejectInvalidJsonOnExtensionRoutes,
+  createHostValidator,
   tryHandleWebSocketUpgrade,
+  type HostPredicate,
 } from './middleware/index.js';
-import {logServerAddress, V4_BROADCAST_IP} from './network.js';
+import {isBroadcastIp, logServerAddress, V4_BROADCAST_IP} from './network.js';
 import {
   addWebSocketHandler,
   getWebSocketHandlers,
@@ -69,6 +73,8 @@ export interface ConfigureServerOpts {
   extraMethodMap?: MethodMap<ExternalDriver>;
   webSocketsMapping?: StringRecord;
   useLegacyUpgradeHandler?: boolean;
+  /** Predicate that decides whether a request's Host header is allowed; `undefined` disables the check. */
+  isAllowedHost?: HostPredicate;
   /** Router mounted before any route is registered; see {@linkcode AppiumServer.frontRouter}. */
   frontRouter: Router;
 }
@@ -82,6 +88,8 @@ export interface ConfigureHttpOpts {
   allowCors?: boolean;
   keepAliveTimeout: number;
   gracefulShutdownTimeout?: number;
+  /** Predicate that decides whether a request's Host header is allowed; `undefined` disables the check. */
+  isAllowedHost?: HostPredicate;
 }
 
 /** Options for {@linkcode startServer} */
@@ -121,6 +129,10 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
     // configureHttp can still reject via the listener registered below.
     void (async () => {
       try {
+        const isAllowedHost =
+          cliArgs.denyForeignHosts === true
+            ? createHostValidator(resolveAllowedHostnames(hostname, cliArgs))
+            : undefined;
         const appiumServer = configureHttp({
           httpServer,
           basePath: normalizedBasePath,
@@ -128,12 +140,14 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
           allowCors,
           keepAliveTimeout,
           gracefulShutdownTimeout: cliArgs.shutdownTimeout,
+          isAllowedHost,
         });
         const useLegacyUpgradeHandler = !hasShouldUpgradeCallback(httpServer);
         configureServer({
           app,
           addRoutes: routeConfiguringFunction,
           allowCors,
+          isAllowedHost,
           basePath: normalizedBasePath,
           extraMethodMap,
           webSocketsMapping: appiumServer.webSocketsMapping,
@@ -167,7 +181,7 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
         });
 
         const protocol = appiumServer.isSecure() ? 'https' : 'http';
-        const displayAddress = hostname ?? V4_BROADCAST_IP;
+        const displayAddress = hostname || V4_BROADCAST_IP;
         const bracketedAddress = net.formatHostnameForUrl(displayAddress);
         logServerAddress(`${protocol}://${bracketedAddress}:${port}${normalizedBasePath}`);
 
@@ -189,6 +203,7 @@ export function configureServer(opts: ConfigureServerOpts): void {
     app,
     addRoutes,
     allowCors = false,
+    isAllowedHost,
     basePath: rawBasePath = DEFAULT_BASE_PATH,
     extraMethodMap = {},
     webSocketsMapping = {},
@@ -199,6 +214,9 @@ export function configureServer(opts: ConfigureServerOpts): void {
 
   app.use(endLogFormatter);
   app.use(handleLogContext);
+  if (isAllowedHost) {
+    app.use(rejectForeignHosts(isAllowedHost));
+  }
   // Apply before parsing, routing, and idempotent replay so error and proxy responses are covered too.
   app.use((_req, res, next) => {
     res.setHeader('Cache-Control', 'no-cache');
@@ -291,13 +309,14 @@ async function createServer(app: Express, cliArgs?: Partial<ServerArgs>): Promis
  * @param opts - Configuration options
  * @returns The same server instance typed as AppiumServer
  */
-function configureHttp({
+export function configureHttp({
   httpServer,
   basePath,
   reject,
   allowCors,
   keepAliveTimeout,
   gracefulShutdownTimeout,
+  isAllowedHost,
 }: ConfigureHttpOpts): AppiumServer {
   const appiumServer = Object.assign(httpServer, {
     webSocketsMapping: {},
@@ -318,6 +337,8 @@ function configureHttp({
     (
       appiumServer as unknown as {shouldUpgradeCallback?: (req: http.IncomingMessage) => boolean}
     ).shouldUpgradeCallback = (req) => String(req.headers?.upgrade ?? '').toLowerCase() === 'websocket';
+    // the native upgrade path bypasses the Express middleware entirely, so the
+    // Host check must be applied here too, before any WebSocket handler runs
     appiumServer.on('upgrade', (req, socket, head) => {
       if (
         !tryHandleWebSocketUpgrade({
@@ -326,6 +347,7 @@ function configureHttp({
           head,
           webSocketsMapping: appiumServer.webSocketsMapping,
           allowCors,
+          isAllowedHost,
         })
       ) {
         socket.destroy();
@@ -457,4 +479,27 @@ function hasShouldUpgradeCallback(server: HttpServer): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Hostnames the server can be addressed by, in addition to IP literals and loopback names.
+ *
+ * Both `hostname` and `cliArgs.address` are allowlisted. `hostname` only determines the
+ * broadcast check: when the bind address is `0.0.0.0`, `::`, or `''` (all interfaces), BiDi
+ * advertises the machine hostname, so keep that name reachable instead of making the URL the
+ * server hands out unusable.
+ *
+ * @param hostname - Address the server binds to, if provided
+ * @param cliArgs - Server CLI arguments
+ * @returns Hostnames to add to the DNS-rebinding allowlist
+ */
+function resolveAllowedHostnames(hostname: string | undefined, cliArgs: Partial<ServerArgs>): string[] {
+  const allowedHostnames = [hostname, cliArgs.address].filter(
+    (h): h is string => typeof h === 'string' && h.length > 0 && !isBroadcastIp(h),
+  );
+  const bindAddress = hostname ?? cliArgs.address ?? V4_BROADCAST_IP;
+  if (bindAddress === '' || isBroadcastIp(bindAddress)) {
+    allowedHostnames.push(os.hostname());
+  }
+  return allowedHostnames;
 }

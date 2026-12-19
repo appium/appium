@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import {fs, tempDir} from '@appium/support';
+import semver from 'semver';
 import sinon, {createSandbox} from 'sinon';
 
 import DriverCommand from '../../../lib/cli/driver-command.js';
@@ -49,11 +50,22 @@ describe('DriverCommand', function () {
     // the `appium` requirement per extension version; missing means compatible
     let reqs: Record<string, string>;
     let stableVersions: string[];
+    // versions that the release settings exclude
+    let tooRecent: string[];
 
     beforeEach(function () {
       npmMock = sandbox.mock(npm);
       reqs = {};
       stableVersions = [];
+      tooRecent = [];
+      // npm picks the newest eligible version of the major
+      sandbox.stub(npm, 'resolveVersion').callsFake((async (_cwd: string, spec: string) => {
+        const major = Number(spec.slice(pkgName.length + 2));
+        return (
+          stableVersions.filter((v) => semver.major(v) === major && !tooRecent.includes(v)).sort(semver.rcompare)[0] ??
+          null
+        );
+      }) as any);
       infoStub = sandbox.stub(npm, 'getPackageInfo').callsFake((async (spec: string, entries: string[]) => {
         if (entries.includes('versions')) {
           return stableVersions;
@@ -141,6 +153,34 @@ describe('DriverCommand', function () {
       // registry lookups must use the same cwd (and thus `.npmrc`) as the version lookups
       assert.ok(infoStub.args.length > 0);
       assert.ok(infoStub.args.every((args: unknown[]) => args[2] === appiumHome));
+      npmMock.verify();
+    });
+
+    it('should fall back to the newest eligible version of a major if the newest one is excluded by the release settings', async function () {
+      setupDriverUpdate('1.0.0', '3.0.0', '1.5.3');
+      stableVersions = ['3.0.0', '2.1.0', '2.0.0', '1.5.3'];
+      reqs = {'3.0.0': '^999.0.0'};
+      tooRecent = ['2.1.0'];
+      assert.deepStrictEqual(await (dc as any).checkForExtensionUpdate('fake'), {
+        current: '1.0.0',
+        safeUpdate: '1.5.3',
+        unsafeUpdate: '2.0.0',
+        incompatibleUpdate: {version: '3.0.0', serverRange: '^999.0.0'},
+      });
+      npmMock.verify();
+    });
+
+    it('should skip a major in the fallback if the release settings exclude all of its versions', async function () {
+      setupDriverUpdate('1.0.0', '3.0.0', '1.5.3');
+      stableVersions = ['3.0.0', '2.0.0', '1.5.3'];
+      reqs = {'3.0.0': '^999.0.0'};
+      tooRecent = ['2.0.0'];
+      assert.deepStrictEqual(await (dc as any).checkForExtensionUpdate('fake'), {
+        current: '1.0.0',
+        safeUpdate: '1.5.3',
+        unsafeUpdate: null,
+        incompatibleUpdate: {version: '3.0.0', serverRange: '^999.0.0'},
+      });
       npmMock.verify();
     });
 

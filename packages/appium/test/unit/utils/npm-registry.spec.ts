@@ -8,6 +8,9 @@ import {gzipSync} from 'node:zlib';
 
 import {fs, tempDir} from '@appium/support';
 
+import DriverCommand from '../../../lib/cli/driver-command.js';
+import {loadExtensions} from '../../../lib/extension/index.js';
+import {Manifest} from '../../../lib/extension/manifest/manifest.js';
 import {NPM} from '../../../lib/utils/npm.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -40,16 +43,32 @@ function tar(name: string, content: string): Buffer {
 }
 
 // package name -> `latest` dist-tag and the deprecated versions; `withdrawn` makes npm skip its `latest` for ranges
-const PACKAGES: Record<string, {latest: string; deprecated?: string}> = {
+const PACKAGES: Record<
+  string,
+  {latest: string; deprecated?: string; releases?: Record<string, string>; servers?: Record<string, string>}
+> = {
   pkg: {latest: '2.0.0'},
   withdrawn: {latest: '1.2.0', deprecated: '1.2.0'},
+  // `3.0.0` needs a newer server; only `2.1.0` is too recent for the release settings
+  majors: {
+    latest: '3.0.0',
+    releases: {
+      '1.0.0': '2020-01-01T00:00:00.000Z',
+      '2.0.0': '2021-01-01T00:00:00.000Z',
+      '3.0.0': '2022-01-01T00:00:00.000Z',
+      '2.1.0': RECENT,
+    },
+    servers: {'3.0.0': '^999.0.0', '2.0.0': '*', '2.1.0': '*', '1.0.0': '*'},
+  },
 };
 
 /** A registry that serves the packages above, with the publish time of each version */
 async function startRegistry(): Promise<{server: Server; url: string}> {
   const tarballs = new Map<string, Buffer>();
-  for (const version of Object.keys(RELEASES)) {
-    tarballs.set(`pkg-${version}.tgz`, gzipSync(tar('package/package.json', JSON.stringify({name: 'pkg', version}))));
+  for (const [name, {releases = RELEASES}] of Object.entries(PACKAGES)) {
+    for (const version of Object.keys(releases)) {
+      tarballs.set(`${name}-${version}.tgz`, gzipSync(tar('package/package.json', JSON.stringify({name, version}))));
+    }
   }
   const server = createServer((req, res) => {
     const send = (code: number, body: Buffer | string, type: string) => {
@@ -60,6 +79,7 @@ async function startRegistry(): Promise<{server: Server; url: string}> {
     const meta = PACKAGES[(req.url ?? '').slice(1)];
     if (meta) {
       const name = (req.url as string).slice(1);
+      const {releases = RELEASES, servers = {}} = meta;
       const base = `http://127.0.0.1:${(server.address() as {port: number}).port}`;
       send(
         200,
@@ -67,16 +87,21 @@ async function startRegistry(): Promise<{server: Server; url: string}> {
           name,
           'dist-tags': {latest: meta.latest},
           versions: Object.fromEntries(
-            Object.keys(RELEASES).map((version) => {
-              const data = tarballs.get(`pkg-${version}.tgz`) as Buffer;
+            Object.keys(releases).map((version) => {
+              const data = tarballs.get(`${name}-${version}.tgz`) as Buffer;
               return [
                 version,
                 {
                   name,
                   version,
                   deprecated: version === meta.deprecated ? 'withdrawn' : undefined,
+                  // like real extensions, declare both fields: npm prints a lone field without its name
+                  ...(servers[version] && {
+                    peerDependencies: {appium: servers[version]},
+                    dependencies: {'some-dep': '^1.0.0'},
+                  }),
                   dist: {
-                    tarball: `${base}/pkg/-/pkg-${version}.tgz`,
+                    tarball: `${base}/${name}/-/${name}-${version}.tgz`,
                     shasum: createHash('sha1').update(data).digest('hex'),
                     integrity: `sha512-${createHash('sha512').update(data).digest('base64')}`,
                   },
@@ -84,7 +109,7 @@ async function startRegistry(): Promise<{server: Server; url: string}> {
               ];
             }),
           ),
-          time: {created: RELEASES['1.0.0'], modified: RECENT, ...RELEASES},
+          time: {created: releases['1.0.0'], modified: RECENT, ...releases},
         }),
         'application/json',
       );
@@ -210,6 +235,42 @@ describe('utils/npm release settings', function () {
       await fs.rimraf(cwd);
     }
   });
+
+  for (const settings of ['before=2024-01-01', 'min-release-age=30']) {
+    it(`falls back to a release that is eligible under \`${settings}\` if the latest one needs a newer server`, async function (t) {
+      if (settings.startsWith('min-release-age') && !supportsMinReleaseAge) {
+        return t.skip('npm does not support min-release-age');
+      }
+      const cwd = await createProject(settings);
+      try {
+        Manifest.getInstance.cache = new Map();
+        const {driverConfig} = await loadExtensions(cwd);
+        Object.assign(driverConfig.installedExtensions, {
+          fake: {
+            version: '1.0.0',
+            pkgName: 'majors',
+            automationName: 'Fake',
+            platformNames: ['Fake'],
+            mainClass: 'FakeDriver',
+            installType: 'npm',
+            installSpec: 'majors',
+            installPath: '',
+          },
+        });
+        const updates = await (new DriverCommand({config: driverConfig, json: true}) as any).checkForExtensionUpdate(
+          'fake',
+        );
+        assert.deepStrictEqual(updates, {
+          current: '1.0.0',
+          safeUpdate: null,
+          unsafeUpdate: '2.0.0',
+          incompatibleUpdate: {version: '3.0.0', serverRange: '^999.0.0'},
+        });
+      } finally {
+        await fs.rimraf(cwd);
+      }
+    });
+  }
 
   it('resolves with null for an unpublished package', async function () {
     const cwd = await createProject('');

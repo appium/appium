@@ -596,14 +596,18 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
         const latestOfMajors = await getRemoteExtensionLatestStableMajors(pkgName, appiumHome);
         unsafeUpdate = null;
         for (const v of latestOfMajors) {
-          if (semver.major(v) <= currentMajor) {
+          const major = semver.major(v);
+          if (major <= currentMajor) {
             break;
           }
+          // `v` may be excluded by the release settings, so let npm pick what it would install
+          const candidate = await npm.resolveVersion(appiumHome, `${pkgName}@^${major}`);
           if (
-            v !== incompatibleUpdate.version &&
-            !isServerRangeViolated(serverVersion, await getRemoteExtensionVersionReq(pkgName, v, appiumHome))
+            candidate &&
+            candidate !== incompatibleUpdate.version &&
+            !isServerRangeViolated(serverVersion, await getRemoteExtensionVersionReq(pkgName, candidate, appiumHome))
           ) {
-            unsafeUpdate = v;
+            unsafeUpdate = candidate;
             break;
           }
         }

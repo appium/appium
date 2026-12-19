@@ -9,9 +9,11 @@ import {fs, tempDir} from '@appium/support';
 import {APPIUM_VER} from '../../lib/helpers/build.js';
 import {npm} from '../../lib/utils/index.js';
 
+export const DRIVER_DEPENDENCY = '@appium/test-registry-dependency';
+
 interface DriverPackage {
   name: string;
-  driverName: string;
+  driverName?: string;
   versions: string[];
   distTags: Record<string, string>;
 }
@@ -43,7 +45,9 @@ export async function startDriverRegistry(packages: DriverPackage[]): Promise<Dr
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    for (const pkg of packages) {
+    const dependency = {name: DRIVER_DEPENDENCY, versions: ['1.0.0'], distTags: {latest: '1.0.0'}};
+    const appium = {name: 'appium', versions: [APPIUM_VER], distTags: {latest: APPIUM_VER}};
+    for (const pkg of [appium, dependency, ...packages]) {
       metadata.set(pkg.name, await buildPackument(pkg, directory, url, tarballs));
     }
     return {env: {npm_config_registry: url, npm_config_cache: path.join(directory, 'cache')}, close};
@@ -75,22 +79,25 @@ async function buildPackument(
   tarballs: Map<string, Buffer>,
 ) {
   const versionsByName: Record<string, object> = {};
-  const packageDir = path.join(directory, driverName);
+  const packageDir = path.join(directory, driverName ?? name);
   await fs.mkdirp(packageDir);
   await fs.writeFile(path.join(packageDir, 'index.cjs'), 'exports.TestDriver = class TestDriver {};\n');
   for (const version of versions) {
-    const manifest = {
-      name,
-      version,
-      main: 'index.cjs',
-      peerDependencies: {appium: APPIUM_VER},
-      appium: {
-        driverName,
-        automationName: driverName,
-        platformNames: ['Test'],
-        mainClass: 'TestDriver',
-      },
-    };
+    const manifest = driverName
+      ? {
+          name,
+          version,
+          main: 'index.cjs',
+          dependencies: {[DRIVER_DEPENDENCY]: '^1.0.0'},
+          peerDependencies: {appium: APPIUM_VER},
+          appium: {
+            driverName,
+            automationName: driverName,
+            platformNames: ['Test'],
+            mainClass: 'TestDriver',
+          },
+        }
+      : {name, version, main: 'index.cjs'};
     const {tarballPath, data, integrity} = await packVersion(packageDir, directory, manifest);
     tarballs.set(tarballPath, data);
     versionsByName[version] = {...manifest, dist: {tarball: url + tarballPath, integrity}};
@@ -105,7 +112,8 @@ async function packVersion(packageDir: string, directory: string, manifest: obje
     [packageDir, '--pack-destination', directory, '--ignore-scripts', '--offline'],
     {cwd: directory, json: true},
   );
-  const [{filename}] = json as {filename: string}[];
+  // npm 12 keys pack results by package name. Earlier versions return an array.
+  const [{filename}] = Object.values(json as Record<string, {filename: string}>);
   const data = await fs.readFile(path.join(directory, filename));
   const tarballPath = `/tarballs/${filename}`;
   const integrity = `sha512-${createHash('sha512').update(data).digest('base64')}`;

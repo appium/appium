@@ -1,18 +1,22 @@
 import assert from 'node:assert/strict';
+import {writeFile} from 'node:fs/promises';
+import path from 'node:path';
 import {after, before, beforeEach, describe, it} from 'node:test';
 
 import {DRIVER_TYPE, KNOWN_DRIVERS} from '../../lib/constants.js';
+import {APPIUM_VER} from '../../lib/helpers/build.js';
 import {resolveFrom} from '../../lib/utils/index.js';
 import {assertDeepInclude, TEST_DRIVER_DIR, useDriverCli} from './cli-driver-helpers.js';
-import {runAppiumRaw, writeAppiumDependentPackageJson} from './e2e-helpers.js';
-import {type DriverRegistry, startDriverRegistry} from './npm-registry-fixture.js';
+import {runAppiumRaw} from './e2e-helpers.js';
+import {DRIVER_DEPENDENCY, type DriverRegistry, startDriverRegistry} from './npm-registry-fixture.js';
 
 const PACKAGE_NAME = '@appium/test-registry-driver';
 const DRIVER_NAME = 'test-registry';
 const OLDER_VERSION = '1.0.0';
-const LATEST_VERSION = '1.1.0';
+const SAFE_VERSION = '1.1.0';
+const LATEST_VERSION = '2.0.0';
 
-describe('Driver CLI with a local npm registry', {timeout: 150000}, function () {
+describe('Driver CLI with a local npm registry', {timeout: 600000}, function () {
   const env: Record<string, string> = {};
   const cli = useDriverCli(env);
   let registry: DriverRegistry | undefined;
@@ -22,7 +26,7 @@ describe('Driver CLI with a local npm registry', {timeout: 150000}, function () 
       {
         name: PACKAGE_NAME,
         driverName: DRIVER_NAME,
-        versions: [OLDER_VERSION, LATEST_VERSION],
+        versions: [OLDER_VERSION, SAFE_VERSION, LATEST_VERSION],
         distTags: {latest: LATEST_VERSION, previous: OLDER_VERSION},
       },
       {
@@ -37,7 +41,10 @@ describe('Driver CLI with a local npm registry', {timeout: 150000}, function () 
 
   beforeEach(async function () {
     await cli.resetAppiumHome();
-    await writeAppiumDependentPackageJson(cli.appiumHome);
+    await writeFile(
+      path.join(cli.appiumHome, 'package.json'),
+      JSON.stringify({name: 'my-project', devDependencies: {appium: APPIUM_VER}}),
+    );
   });
 
   after(async function () {
@@ -53,6 +60,8 @@ describe('Driver CLI with a local npm registry', {timeout: 150000}, function () 
     });
     const list = await cli.runList(['--installed']);
     assertDeepInclude(list.uiautomator2, ret.uiautomator2);
+    const driver = await resolveFrom(cli.appiumHome, `${KNOWN_DRIVERS.uiautomator2}/package.json`);
+    await resolveFrom(path.dirname(driver), `${DRIVER_DEPENDENCY}/package.json`);
   });
 
   for (const [suffix, expectedVersion] of [
@@ -94,10 +103,11 @@ describe('Driver CLI with a local npm registry', {timeout: 150000}, function () 
     await resolveFrom(cli.appiumHome, `${KNOWN_DRIVERS.uiautomator2}/package.json`);
   });
 
-  it('reports the newer compatible version with --updates', async function () {
+  it('reports safe and major updates with --updates', async function () {
     await cli.runInstall([`${PACKAGE_NAME}@${OLDER_VERSION}`, '--source', 'npm']);
     const list = await cli.runList(['--updates']);
-    assert.strictEqual(list[DRIVER_NAME].updateVersion, LATEST_VERSION);
+    assert.strictEqual(list[DRIVER_NAME].updateVersion, SAFE_VERSION);
+    assert.strictEqual(list[DRIVER_NAME].unsafeUpdateVersion, LATEST_VERSION);
     const result = await runAppiumRaw(cli.appiumHome, [DRIVER_TYPE, 'list', '--updates'], {env});
     if ('command' in result) {
       throw result;

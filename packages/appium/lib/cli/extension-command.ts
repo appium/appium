@@ -573,13 +573,14 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
     let unsafeUpdate = await npm.getLatestVersion(appiumHome, pkgName);
     let safeUpdate = await npm.getLatestSafeUpgradeVersion(appiumHome, pkgName, version);
     let incompatibleUpdate: PossibleUpdates['incompatibleUpdate'] = null;
+    const currentMajor = semver.coerce(version)?.major ?? 0;
     if (unsafeUpdate !== null && !util.compareVersions(unsafeUpdate, '>', version)) {
       // the latest version is not greater than the current version, so there's no possible update
       unsafeUpdate = null;
       safeUpdate = null;
     }
-    if (unsafeUpdate && unsafeUpdate === safeUpdate) {
-      // the latest update is the same as the safe update, which means it's not actually unsafe
+    if (unsafeUpdate && semver.major(unsafeUpdate) <= currentMajor) {
+      // only a higher major is unsafe; npm may skip a same-major `latest` (e.g. deprecated) for the safe update
       unsafeUpdate = null;
     }
     if (safeUpdate && !util.compareVersions(safeUpdate, '>', version)) {
@@ -592,18 +593,21 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
       if (isServerRangeViolated(serverVersion, serverRange)) {
         incompatibleUpdate = {version: unsafeUpdate, serverRange};
         // fall back to the newest older major that the installed server can run
-        const currentMajor = semver.coerce(version)?.major ?? 0;
         const latestOfMajors = await getRemoteExtensionLatestStableMajors(pkgName, appiumHome);
         unsafeUpdate = null;
         for (const v of latestOfMajors) {
-          if (semver.major(v) <= currentMajor) {
+          const major = semver.major(v);
+          if (major <= currentMajor) {
             break;
           }
+          // `v` may be excluded by the release settings, so let npm pick what it would install
+          const candidate = await npm.resolveVersion(appiumHome, `${pkgName}@^${major}`);
           if (
-            v !== incompatibleUpdate.version &&
-            !isServerRangeViolated(serverVersion, await getRemoteExtensionVersionReq(pkgName, v, appiumHome))
+            candidate &&
+            candidate !== incompatibleUpdate.version &&
+            !isServerRangeViolated(serverVersion, await getRemoteExtensionVersionReq(pkgName, candidate, appiumHome))
           ) {
-            unsafeUpdate = v;
+            unsafeUpdate = candidate;
             break;
           }
         }

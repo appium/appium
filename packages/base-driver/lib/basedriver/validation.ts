@@ -3,8 +3,31 @@ import type {Constraint} from '@appium/types';
 
 import {log} from '../helpers/logger.js';
 
+/** Category for non-fatal warnings emitted during capability constraint validation. */
+export type ValidationWarningCode = 'deprecated' | 'coercion';
+
+/** Warning emitted during capability constraint validation without failing validation. */
+export type ValidationWarning = {
+  /** Capability name associated with the warning. */
+  capability: string;
+  /** Warning category. */
+  code: ValidationWarningCode;
+  /** Human-readable warning message. */
+  message: string;
+};
+
+/** Structured result returned by {@linkcode Validator.validateWithWarnings}. */
+export type ValidationResult = {
+  /** Map of capability names to validation error reasons, or `null` when valid. */
+  errors: Record<string, string[]> | null;
+  /** Non-fatal warnings collected during validation. */
+  warnings: ValidationWarning[];
+};
+
+type ValidatorFn = (value: any, options: any, key: string, warn: (warning: ValidationWarning) => void) => string | null;
+
 export class Validator {
-  private readonly _validators: Record<keyof Constraint, (value: any, options?: any, key?: string) => string | null> = {
+  private readonly _validators: Record<keyof Constraint, ValidatorFn> = {
     isString: (value: any, options?: any): string | null => {
       if (value === undefined || options == null) {
         return null;
@@ -16,7 +39,7 @@ export class Validator {
 
       return options ? 'must be of type string' : null;
     },
-    isNumber: (value: any, options?: any): string | null => {
+    isNumber: (value: any, options: any, key: string, warn: (warning: ValidationWarning) => void): string | null => {
       if (value === undefined || options == null) {
         return null;
       }
@@ -27,7 +50,11 @@ export class Validator {
 
       // allow a string value
       if (options && typeof value === 'string' && !isNaN(Number(value))) {
-        log.warn('Number capability passed in as string. Functionality may be compromised.');
+        warn({
+          capability: key,
+          code: 'coercion',
+          message: 'Number capability passed in as string. Functionality may be compromised.',
+        });
         return null;
       }
 
@@ -71,12 +98,15 @@ export class Validator {
 
       return options ? 'must be of type array' : null;
     },
-    deprecated: (value: any, options?: any, key?: string): string | null => {
+    deprecated: (value: any, options: any, key: string, warn: (warning: ValidationWarning) => void): string | null => {
       if (value !== undefined && options) {
-        log.warn(
-          `The '${key}' capability has been deprecated and must not be used anymore. ` +
+        warn({
+          capability: key,
+          code: 'deprecated',
+          message:
+            `The '${key}' capability has been deprecated and must not be used anymore. ` +
             `Please check the driver documentation for possible alternatives.`,
-        );
+        });
       }
       return null;
     },
@@ -114,8 +144,26 @@ export class Validator {
     },
   };
 
+  /**
+   * Validates values against constraints and logs any non-fatal warnings.
+   */
   validate(values: Record<string, any>, constraints: Record<string, Constraint>): Record<string, string[]> | null {
+    const {errors, warnings} = this.validateWithWarnings(values, constraints);
+    for (const warning of warnings) {
+      log.warn(warning.message);
+    }
+    return errors;
+  }
+
+  /**
+   * Validates values against constraints and returns both errors and warnings without logging.
+   */
+  validateWithWarnings(values: Record<string, any>, constraints: Record<string, Constraint>): ValidationResult {
     const result: Record<string, string[]> = {};
+    const warnings: ValidationWarning[] = [];
+    const recordWarning = (warning: ValidationWarning) => {
+      warnings.push(warning);
+    };
     for (const [key, constraint] of Object.entries(constraints)) {
       const value = values[key];
       for (const [validatorName, options] of Object.entries(constraint)) {
@@ -123,7 +171,7 @@ export class Validator {
           continue;
         }
 
-        const validationError = this._validators[validatorName as keyof Constraint](value, options, key);
+        const validationError = this._validators[validatorName as keyof Constraint](value, options, key, recordWarning);
         if (validationError == null) {
           continue;
         }
@@ -135,7 +183,10 @@ export class Validator {
         }
       }
     }
-    return util.isEmpty(result) ? null : result;
+    return {
+      errors: util.isEmpty(result) ? null : result,
+      warnings,
+    };
   }
 }
 

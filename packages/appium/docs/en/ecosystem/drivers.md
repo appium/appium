@@ -87,6 +87,18 @@ appium driver install wincore
 appium driver install xcuitest
 ```
 
+### [ApkSim](https://github.com/appium/appium-apksim-driver/)
+
+* Target: Android applications (mobile)
+* Modes: Native, Hybrid, Web
+
+This driver is experimental driver on the top of `apksim` available [Android CLI](https://developer.android.com/tools/agents/android-cli) as an experimental feature.
+The driver could have breaking changes as well.
+
+```
+TBD
+```
+
 ## Other Drivers
 
 These drivers are not maintained by the Appium team and can be used to target other platforms:

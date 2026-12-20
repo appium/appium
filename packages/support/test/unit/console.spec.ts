@@ -28,6 +28,17 @@ describe('console', function () {
       assert.strictEqual(stripColors('hello\x1b[2Kworld'), 'helloworld');
       assert.strictEqual(stripColors('before\x1b[1Gafter'), 'beforeafter');
     });
+
+    it('should strip OSC sequences ended by BEL or ST', function () {
+      assert.strictEqual(stripColors('\x1b]0;title\x07text'), 'text');
+      assert.strictEqual(stripColors('\x1b]0;title\x1b\\text'), 'text');
+    });
+
+    it('should keep the text between OSC sequences ended by ST', function () {
+      const link = '\x1b]8;;https://appium.io\x1b\\click here\x1b]8;;\x1b\\';
+      assert.strictEqual(stripColors(link), 'click here');
+      assert.strictEqual(stripColors('a\x1b]0;x\x1b\\b\x1b]0;y\x07c'), 'abc');
+    });
   });
 
   describe('CliConsole', function () {

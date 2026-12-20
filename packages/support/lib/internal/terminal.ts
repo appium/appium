@@ -4,7 +4,7 @@ import {Writable} from 'node:stream';
 const ANSI_CSI_RE = // eslint-disable-next-line no-control-regex
   /\x1b\[[0-?]*[ -/]*[@-~]/g;
 const ANSI_OSC_RE = // eslint-disable-next-line no-control-regex
-  /\x1b\][^\x07]*(?:\x07|\x1b\\)/g;
+  /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 
 /** Removes ANSI escape sequences (CSI and OSC) from a string. */
 export function stripAnsi(text: string): string {

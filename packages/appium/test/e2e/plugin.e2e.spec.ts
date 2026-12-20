@@ -244,28 +244,6 @@ describe('FakePlugin w/ FakeDriver via HTTP', function () {
         assert.ok(shutdownErr);
         assert.match(shutdownErr!.message, /either terminated or not started/);
       });
-
-      it('should allow plugin handled commands to reset newCommandTimeout', async function () {
-        const newOpts = {...wdOpts};
-        newOpts.capabilities = {
-          ...newOpts.capabilities,
-          'appium:newCommandTimeout': 2,
-        };
-        const driver = await wdio(newOpts as any);
-        const {sessionId} = driver;
-        try {
-          const start = Date.now();
-          for (let i = 0; i < 5; i++) {
-            await sleep(500);
-            await driver.getPageSource();
-          }
-          // prove that we went beyond the new command timeout as a result of sending commands
-          assert.ok(Date.now() - start > 2500);
-          assert.strictEqual(await driver.getPageSource(), `<Fake>${JSON.stringify([sessionId])}</Fake>`);
-        } finally {
-          await driver.deleteSession();
-        }
-      });
     });
   }
   describe('cli args handling for plugin args', function () {

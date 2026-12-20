@@ -128,7 +128,7 @@ describe('buildSite', function () {
     });
 
     it('should report the site_dir from mkdocs.yml relative to the directory of mkdocs.yml', async function () {
-      // readMkDocsYml always returns site_dir resolved against the directory of mkdocs.yml
+      // readMkDocsYml returns site_dir resolved against the directory of the file that declares it
       readMkDocsYml.mock.mockImplementation(async () => ({site_dir: path.join(PROJECT_DIR, 'public')}));
       await buildSite({cwd: WORK_DIR});
 
@@ -164,18 +164,50 @@ describe('buildSite', function () {
   });
 
   describe('serve', function () {
-    it('should run mkdocs serve in the background with siteDir and serveOpts instead of building', async function () {
-      const serveOpts = {cwd: WORK_DIR};
-      const siteDir = path.join(WORK_DIR, 'out');
-      await buildSite({cwd: WORK_DIR, serve: true, siteDir, serveOpts, execOpts: {timeout: 1000}});
+    /** Arguments of every `spawnBackgroundProcess` call */
+    function serveCalls() {
+      return spawnBackgroundProcess.mock.calls.map((call) => call.arguments);
+    }
 
-      assert.deepEqual(
-        spawnBackgroundProcess.mock.calls.map((call) => call.arguments),
-        [[PYTHON_PATH, ['-m', 'mkdocs', 'serve', '-f', MKDOCS_YML_PATH, '-d', siteDir], serveOpts]],
-      );
+    it('should run mkdocs serve in the background with serveOpts instead of building', async function () {
+      const serveOpts = {cwd: WORK_DIR};
+      await buildSite({cwd: WORK_DIR, serve: true, serveOpts, execOpts: {timeout: 1000}});
+
+      assert.deepEqual(serveCalls(), [[PYTHON_PATH, ['-m', 'mkdocs', 'serve', '-f', MKDOCS_YML_PATH], serveOpts]]);
       assert.equal(execWithErrorHandling.mock.callCount(), 0);
       assert.equal(readMkDocsYml.mock.callCount(), 0);
+      assert.deepEqual(messages('warn'), []);
       assert.deepEqual(messages('success'), []);
+    });
+
+    it('should warn and not pass siteDir to mkdocs serve', async function () {
+      const siteDir = path.join(WORK_DIR, 'out');
+      await buildSite({cwd: WORK_DIR, serve: true, siteDir});
+
+      assert.deepEqual(serveCalls(), [[PYTHON_PATH, ['-m', 'mkdocs', 'serve', '-f', MKDOCS_YML_PATH], {}]]);
+      const warnings = messages('warn');
+      assert.equal(warnings.length, 1);
+      assert.match(warnings[0] ?? '', new RegExp(`^Ignoring site dir ${escapeRegExp(siteDir)}:`));
+    });
+
+    for (const [opts, devAddr] of [
+      [{port: 9000, host: '0.0.0.0'}, '0.0.0.0:9000'],
+      [{port: 9000}, 'localhost:9000'],
+      [{host: '0.0.0.0'}, '0.0.0.0:8000'],
+    ] as const) {
+      it(`should pass ${JSON.stringify(opts)} to mkdocs serve as -a ${devAddr}`, async function () {
+        await buildSite({cwd: WORK_DIR, serve: true, ...opts});
+
+        assert.deepEqual(serveCalls(), [
+          [PYTHON_PATH, ['-m', 'mkdocs', 'serve', '-f', MKDOCS_YML_PATH, '-a', devAddr], {}],
+        ]);
+      });
+    }
+
+    it('should not pass the dev server address to mkdocs build', async function () {
+      await buildSite({cwd: WORK_DIR, port: 9000, host: '0.0.0.0'});
+
+      assert.deepEqual(execCalls(), [[PYTHON_PATH, ['-m', 'mkdocs', 'build', '-f', MKDOCS_YML_PATH], {}]]);
     });
 
     it('should reject with the error when the serve process cannot be started', async function () {
@@ -187,13 +219,10 @@ describe('buildSite', function () {
       await assert.rejects(buildSite({cwd: WORK_DIR, serve: true}), err);
     });
 
-    it('should pass empty serve options when serveOpts is not given', async function () {
+    it('should pass empty serve options and no dev server address when neither is given', async function () {
       await buildSite({cwd: WORK_DIR, serve: true});
 
-      assert.deepEqual(
-        spawnBackgroundProcess.mock.calls.map((call) => call.arguments),
-        [[PYTHON_PATH, ['-m', 'mkdocs', 'serve', '-f', MKDOCS_YML_PATH], {}]],
-      );
+      assert.deepEqual(serveCalls(), [[PYTHON_PATH, ['-m', 'mkdocs', 'serve', '-f', MKDOCS_YML_PATH], {}]]);
     });
   });
 

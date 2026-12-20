@@ -319,6 +319,39 @@ describe('DriverConfig', function () {
       });
     });
 
+    describe('getProblems() and getWarnings()', function () {
+      describe('when the extension data is `null` (e.g. an empty YAML value for a manifest entry)', function () {
+        let driverConfig: any;
+
+        beforeEach(function () {
+          driverConfig = DriverConfig.create(manifest);
+        });
+
+        it('should report the entry as invalid', async function () {
+          assert.deepStrictEqual(await driverConfig.getProblems('broken', null), [
+            {
+              err: 'Invalid or missing `version` field in my `package.json` and/or `extensions.yaml` (must be a string)',
+              val: undefined,
+            },
+            {
+              err: 'Invalid or missing `name` field in my `package.json` and/or `extensions.yaml` (must be a string)',
+              val: undefined,
+            },
+            {
+              err: 'Invalid or missing `appium.mainClass` field in my `package.json` and/or `mainClass` field in `extensions.yaml` (must be a string)',
+              val: undefined,
+            },
+            {err: 'Missing or incorrect supported platformNames list.', val: undefined},
+            {err: 'Missing or incorrect automationName', val: undefined},
+          ]);
+        });
+
+        it('should not return warnings', async function () {
+          assert.deepStrictEqual(await driverConfig.getWarnings('broken', null), []);
+        });
+      });
+    });
+
     describe('getSchemaProblems()', function () {
       let driverConfig: any;
 

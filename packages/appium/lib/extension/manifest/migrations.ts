@@ -1,5 +1,5 @@
 import type {ExtensionType} from '@appium/types';
-import type {ExtRecord, ManifestDataVersions} from 'appium/types/index.js';
+import type {ExtManifest, ExtRecord, ManifestDataVersions} from 'appium/types/index.js';
 
 import {CURRENT_SCHEMA_REV, DRIVER_TYPE, PLUGIN_TYPE} from '../../constants.js';
 import {log} from '../../logger.js';
@@ -16,19 +16,25 @@ export interface MigratableManifest {
 
 type Migration = (manifest: MigratableManifest) => boolean | Promise<boolean>;
 
+/**
+ * Returns the entries of all drivers and plugins in the manifest.
+ *
+ * Entries that are not objects (e.g. `null` from a hand-edited `extensions.yaml`) are skipped;
+ * extension validation reports them later.
+ */
+function getAllExtensionData(manifest: MigratableManifest): ExtManifest<ExtensionType>[] {
+  const drivers = manifest.getExtensionData(DRIVER_TYPE);
+  const plugins = manifest.getExtensionData(PLUGIN_TYPE);
+  return [...Object.values(drivers), ...Object.values(plugins)].filter(
+    (metadata) => typeof metadata === 'object' && metadata !== null,
+  );
+}
+
 const Migrations: Partial<Record<keyof ManifestDataVersions, Migration>> = {
-  [SCHEMA_REV_3]: (manifest) => {
-    const drivers = manifest.getExtensionData(DRIVER_TYPE);
-    const plugins = manifest.getExtensionData(PLUGIN_TYPE);
-    const allExtData = [...Object.values(drivers), ...Object.values(plugins)];
-    return allExtData.some((metadata) => !('installPath' in metadata));
-  },
+  [SCHEMA_REV_3]: (manifest) => getAllExtensionData(manifest).some((metadata) => !('installPath' in metadata)),
   [SCHEMA_REV_4]: (manifest) => {
     if (manifest.schemaRev < SCHEMA_REV_4) {
-      const drivers = manifest.getExtensionData(DRIVER_TYPE);
-      const plugins = manifest.getExtensionData(PLUGIN_TYPE);
-      const allExtData = [...Object.values(drivers), ...Object.values(plugins)];
-      return allExtData.some((metadata) => metadata.installType === 'npm');
+      return getAllExtensionData(manifest).some((metadata) => metadata.installType === 'npm');
     }
     return false;
   },

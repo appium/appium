@@ -123,19 +123,25 @@ export class NPM {
   }
 
   /**
-   * Gets the latest published version of a package from npm registry.
+   * Resolves a package spec to the exact version that npm would install under its active
+   * configuration: tags, `engines`, deprecations, `before` and `min-release-age` are all honored,
+   * unlike the plain registry metadata (`npm view`), which lists the versions that are too recent.
    *
-   * @param cwd - Current working directory for npm command
-   * @param pkg - Package name to query
-   * @returns Latest version string, or `null` if package not found (e.g. 404)
+   * @param cwd - Current working directory for npm command, which determines the `.npmrc` that is used
+   * @param spec - Package spec as given to `npm install`, e.g. `appium-xcuitest-driver@^13`
+   * @returns Exact version, or `null` if the package or a matching version does not exist
    */
-  async getLatestVersion(cwd: string, pkg: string): Promise<string | null> {
+  async resolveVersion(cwd: string, spec: string): Promise<string | null> {
     try {
-      const result = await this.exec('view', [pkg, 'dist-tags'], {json: true, cwd});
-      const json = result.json as {latest?: string} | undefined;
-      return json?.latest ?? null;
+      const {json: packed} = await this.exec('pack', [spec, '--dry-run'], {json: true, cwd});
+      // npm >= 12 keys the result by package name instead of returning an array
+      const entry = (Array.isArray(packed) ? packed[0] : packed) as Record<string, unknown> | undefined;
+      const first = (typeof entry?.version === 'string' ? entry : Object.values(entry ?? {})[0]) as
+        | {version?: unknown}
+        | undefined;
+      return typeof first?.version === 'string' ? semver.valid(first.version) : null;
     } catch (err) {
-      if (!(err instanceof Error) || !err.message.includes('E404')) {
+      if (!(err instanceof Error) || !/\b(E404|ETARGET|ENOVERSIONS)\b/.test(err.message)) {
         throw err;
       }
       return null;
@@ -143,9 +149,19 @@ export class NPM {
   }
 
   /**
+   * Gets the latest version of a package that npm would install from the registry.
+   *
+   * @param cwd - Current working directory for npm command
+   * @param pkg - Package name to query
+   * @returns Latest version string, or `null` if package not found (e.g. 404)
+   */
+  async getLatestVersion(cwd: string, pkg: string): Promise<string | null> {
+    return await this.resolveVersion(cwd, `${pkg}@latest`);
+  }
+
+  /**
    * Gets the latest version of a package that is a safe upgrade from the current version
-   * (same major, no prereleases). Fetches versions from npm and delegates to
-   * {@link NPM.getLatestSafeUpgradeFromVersions}.
+   * (same major, no prereleases), and that npm would install from the registry.
    *
    * @param cwd - Current working directory for npm command
    * @param pkg - Package name to query
@@ -153,19 +169,13 @@ export class NPM {
    * @returns Latest safe upgrade version string, or `null` if none or package not found
    */
   async getLatestSafeUpgradeVersion(cwd: string, pkg: string, curVersion: string): Promise<string | null> {
-    try {
-      const result = await this.exec('view', [pkg, 'versions'], {json: true, cwd});
-      const allVersions = result.json;
-      if (!Array.isArray(allVersions)) {
-        return null;
-      }
-      return this.getLatestSafeUpgradeFromVersions(curVersion, allVersions as string[]);
-    } catch (err) {
-      if (!(err instanceof Error) || !err.message.includes('E404')) {
-        throw err;
-      }
-      return null;
+    const curSemver = semver.parse(curVersion) ?? semver.parse(semver.coerce(curVersion));
+    if (curSemver === null) {
+      throw new Error(`Could not parse current version '${curVersion}'`);
     }
+    const version = await this.resolveVersion(cwd, `${pkg}@^${curSemver.major}`);
+    // npm may have to settle for an older release than the current one (e.g. `min-release-age`)
+    return version && semver.gte(version, curSemver) ? version : null;
   }
 
   /**
@@ -173,34 +183,6 @@ export class NPM {
    */
   async list(cwd: string, pkg?: string): Promise<unknown> {
     return (await this.exec('list', pkg ? [pkg] : [], {cwd, json: true})).json;
-  }
-
-  /**
-   * Given a current version and a list of all versions for a package, return the version which is
-   * the highest safely-upgradable version (meaning not crossing any major revision boundaries, and
-   * not including any alpha/beta/rc versions)
-   */
-  getLatestSafeUpgradeFromVersions(curVersion: string, allVersions: string[]): string | null {
-    let safeUpgradeVer: semver.SemVer | null = null;
-    const curSemver = semver.parse(curVersion) ?? semver.parse(semver.coerce(curVersion));
-    if (curSemver === null) {
-      throw new Error(`Could not parse current version '${curVersion}'`);
-    }
-    for (const testVer of allVersions) {
-      const testSemver = semver.parse(testVer) ?? semver.parse(semver.coerce(testVer));
-      if (
-        testSemver === null ||
-        testSemver.prerelease.length > 0 ||
-        curSemver.compare(testSemver) === 1 ||
-        testSemver.major > curSemver.major
-      ) {
-        continue;
-      }
-      if (safeUpgradeVer === null || testSemver.compare(safeUpgradeVer) === 1) {
-        safeUpgradeVer = testSemver;
-      }
-    }
-    return safeUpgradeVer ? safeUpgradeVer.format() : null;
   }
 
   /**
@@ -218,15 +200,17 @@ export class NPM {
   async resolveRegistryPackage(cwd: string, spec: string, pkgName: string): Promise<ResolvedRegistryPackage | null> {
     try {
       // npm picks the version itself, so `before`, `engines`, tags and deprecations are all honored
-      const {json: packed} = await this.exec('pack', [spec, '--dry-run'], {json: true, cwd});
-      const first = (Array.isArray(packed) ? packed[0] : packed) as {version?: unknown} | undefined;
-      const version = typeof first?.version === 'string' ? semver.valid(first.version) : null;
+      const version = await this.resolveVersion(cwd, spec);
       if (!version) {
         return null;
       }
-      // The exact version yields a single result, so the output cannot depend on other versions
-      const {json} = await this.exec('view', [`${pkgName}@${version}`, 'allowScripts'], {json: true, cwd});
-      return {version, allowScripts: sanitizeAllowScripts(json)};
+      // The exact version yields a single result. The whole manifest is read: npm 12 wraps it into
+      // an array, but a field keeps its own type, so a malformed policy stays distinguishable
+      const {json} = await this.exec('view', [`${pkgName}@${version}`], {json: true, cwd});
+      const manifest = (Array.isArray(json) && json.length === 1 ? json[0] : json) as
+        | {allowScripts?: unknown}
+        | undefined;
+      return {version, allowScripts: sanitizeAllowScripts(manifest?.allowScripts)};
     } catch {
       return null;
     }
@@ -334,7 +318,7 @@ export class NPM {
       cwd,
       json: true,
     });
-    return (result.json ?? {}) as StringRecord;
+    return (unwrapSingleObject(result.json) ?? {}) as StringRecord;
   }
 
   /**
@@ -671,6 +655,12 @@ export async function resolveFrom(fromDirectory: string, moduleId: string): Prom
 }
 
 export const npm = new NPM();
+
+/** npm >= 12 wraps the `--json` result of `info` for an object field into a one-element array */
+function unwrapSingleObject(json: unknown): unknown {
+  const [only] = Array.isArray(json) && json.length === 1 ? json : [];
+  return only && typeof only === 'object' && !Array.isArray(only) ? only : json;
+}
 
 /** Keeps only the well-formed `name: boolean` entries of a declared policy */
 function sanitizeAllowScripts(declared: unknown): AllowScripts {

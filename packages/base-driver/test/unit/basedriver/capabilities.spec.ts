@@ -17,7 +17,7 @@ import {
   STANDARD_CAPS,
   validateCaps,
 } from '../../../lib/basedriver/capabilities.js';
-import {isW3cCaps} from '../../../lib/helpers/capabilities.js';
+import {fixCaps, isW3cCaps} from '../../../lib/helpers/capabilities.js';
 import {errors} from '../../../lib/protocol/errors.js';
 
 /** W3C caps argument for parseCaps, processCapabilities, findNonPrefixedCaps, promoteAppiumOptions */
@@ -171,6 +171,41 @@ describe('caps', function () {
         );
       });
 
+      it('accepts decimal numeric strings for "isNumber" constraints', function () {
+        for (const value of ['42', ' 42 ', '-3.5', '.5', '1e3']) {
+          assert.deepStrictEqual(
+            validateCaps({foo: value} as unknown as Capabilities<{foo: {isNumber: true}}>, {
+              foo: {isNumber: true},
+            }),
+            {foo: value},
+          );
+        }
+      });
+
+      it('keeps accepting blank strings as legacy no-op values for "isNumber" constraints', function () {
+        for (const value of ['', '   ']) {
+          assert.deepStrictEqual(
+            validateCaps({foo: value} as unknown as Capabilities<{foo: {isNumber: true}}>, {
+              foo: {isNumber: true},
+            }),
+            {foo: value},
+          );
+        }
+      });
+
+      it('rejects non-decimal and non-finite strings for "isNumber" constraints', function () {
+        for (const value of ['0x10', 'Infinity', '-Infinity', 'NaN', '12abc', '1.2.3']) {
+          assert.throws(
+            () =>
+              validateCaps({foo: value} as unknown as Capabilities<{foo: {isNumber: true}}>, {
+                foo: {isNumber: true},
+              }),
+            /'foo' must be of type number/,
+            value,
+          );
+        }
+      });
+
       it('returns invalid argument error if "isBoolean" constraint not met on property', function () {
         assert.throws(
           () =>
@@ -209,6 +244,33 @@ describe('caps', function () {
       };
 
       assert.deepStrictEqual(validateCaps(caps as unknown as Capabilities<typeof constraints>, constraints), caps);
+    });
+  });
+
+  describe('#fixCaps', function () {
+    const constraints = {
+      valid: {isNumber: true},
+      hex: {isNumber: true},
+      infinity: {isNumber: true},
+      trailing: {isNumber: true},
+      blank: {isNumber: true},
+    };
+
+    it('converts valid decimal numeric strings and leaves invalid ones unchanged', function () {
+      const warnings: string[] = [];
+      const testLog = {warn: (message: string) => warnings.push(message)} as any;
+      const caps = fixCaps(
+        {valid: ' 42 ', hex: '0x10', infinity: 'Infinity', trailing: '12abc', blank: '   '} as any,
+        constraints,
+        testLog,
+      );
+
+      assert.strictEqual(caps.valid, 42);
+      assert.strictEqual((caps as any).hex, '0x10');
+      assert.strictEqual((caps as any).infinity, 'Infinity');
+      assert.strictEqual((caps as any).trailing, '12abc');
+      assert.strictEqual((caps as any).blank, '   ');
+      assert.strictEqual(warnings.length, 5);
     });
   });
 

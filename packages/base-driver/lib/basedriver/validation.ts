@@ -1,6 +1,7 @@
 import {util} from '@appium/support';
 import type {Constraint} from '@appium/types';
 
+import {parseNumericString} from '../helpers/capabilities.js';
 import {log} from '../helpers/logger.js';
 
 export class Validator {
@@ -26,7 +27,11 @@ export class Validator {
       }
 
       // allow a string value
-      if (options && typeof value === 'string' && !isNaN(Number(value))) {
+      if (
+        options &&
+        typeof value === 'string' &&
+        (value.trim() === '' || parseNumericString(value) !== null)
+      ) {
         log.warn('Number capability passed in as string. Functionality may be compromised.');
         return null;
       }

@@ -549,6 +549,61 @@ describe('AppiumDriver', function () {
         }
       });
     });
+
+    describe('newCommandTimeout', function () {
+      let appium: InstanceType<typeof AppiumModule.AppiumDriver>;
+
+      beforeEach(function () {
+        [appium] = getDriverAndFakeDriver();
+        // FakeDriver publishes a clock lifecycle message on a timer during IPC setup.
+        sandbox.stub(fakeDriver, 'onIpcInit').resolves();
+      });
+
+      async function startSession() {
+        const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+        const {value, error} = await appium.executeCommand('createSession', {
+          ...W3C_CAPS,
+          alwaysMatch: {...W3C_CAPS.alwaysMatch, 'appium:newCommandTimeout': 0.25},
+        });
+        assert.ifError(error);
+        assert.ok(Array.isArray(value));
+        const [sessionId] = value;
+        assert.equal(typeof sessionId, 'string');
+        return {clock, sessionId};
+      }
+
+      it('should expire the inner session at its original deadline despite umbrella status requests', async function () {
+        const {clock, sessionId} = await startSession();
+
+        await clock.tickAsync(125);
+        const status = await appium.executeCommand('getStatus');
+        assert.partialDeepStrictEqual(status.value, {ready: true});
+        await clock.tickAsync(124);
+        assert.ok(appium.sessionExists(sessionId));
+        await clock.tickAsync(1);
+        assert.ok(!appium.driverForSession(sessionId));
+      });
+
+      it('should restart the inner timeout when a plugin handles a command without calling next', async function () {
+        class SourcePlugin extends BasePlugin {
+          /** Return the source without forwarding the command to the driver. */
+          async getPageSource() {
+            return '<plugin/>';
+          }
+        }
+        setPluginClassesForTest(appium, new Map([[SourcePlugin, 'source']]));
+        const {clock, sessionId} = await startSession();
+
+        await clock.tickAsync(125);
+        const source = await appium.executeCommand('getPageSource', sessionId);
+        assert.equal(source.value, '<plugin/>');
+        await clock.tickAsync(249);
+        assert.ok(appium.sessionExists(sessionId));
+        await clock.tickAsync(1);
+        assert.ok(!appium.driverForSession(sessionId));
+      });
+    });
+
     describe('deleteSession', function () {
       let appium: InstanceType<typeof AppiumModule.AppiumDriver>;
       let mockFakeDriver: SinonMock;

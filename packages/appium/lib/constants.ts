@@ -46,6 +46,7 @@ export const MOBILE_DRIVERS = Object.freeze({
 
 export const DESKTOP_DRIVERS = Object.freeze({
   mac2: 'appium-mac2-driver',
+  linux: '@appium/linux-driver',
   wincore: 'appium-wincore-driver',
 } as const);
 

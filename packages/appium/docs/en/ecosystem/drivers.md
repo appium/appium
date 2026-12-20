@@ -42,6 +42,15 @@ appium driver install espresso
 appium driver install gecko
 ```
 
+### [Linux](https://appium.github.io/appium-linux-driver/)
+
+* Target: Linux desktop applications (GNOME/KDE, Wayland and X11)
+* Modes: Native, Hybrid
+
+```sh title="Install This Driver"
+appium driver install linux
+```
+
 ### [Mac2](https://appium.github.io/appium-mac2-driver/)
 
 * Target: macOS applications

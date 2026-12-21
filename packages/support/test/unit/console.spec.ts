@@ -39,6 +39,11 @@ describe('console', function () {
       assert.strictEqual(stripColors(link), 'click here');
       assert.strictEqual(stripColors('a\x1b]0;x\x1b\\b\x1b]0;y\x07c'), 'abc');
     });
+
+    it('should strip OSC sequences whose payload contains other escapes', function () {
+      assert.strictEqual(stripColors('\x1b]0;\x1b[31mred\x1b[0m\x07text'), 'text');
+      assert.strictEqual(stripColors('\x1b]0;\x1b[1mbold\x1b[0m\x1b\\text'), 'text');
+    });
   });
 
   describe('CliConsole', function () {

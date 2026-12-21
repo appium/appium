@@ -29,7 +29,7 @@
       
       
       <link rel="icon" href="../../assets/images/appium-logo.png">
-      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
     
     
       
@@ -128,7 +128,7 @@
     
       <link rel="stylesheet" href="../../assets/stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3989,6 +3989,11 @@ log of Appium, and <code>console</code> for the browser.</p>
 </span></code></pre></div>
 <p>works as well, on both sides. If a shared event was subscribed on one side only, the downstream
 server may reject the command. Unsubscribe by ID in that case.</p>
+<p>Appium treats an empty <code>contexts</code> list as global, just like an omitted list. If <code>contexts</code> is
+nonempty and the removal targets both Appium and the browser (including a shared event such as
+<code>log.entryAdded</code>), use subscription IDs. Appium accepts removal by name in that case only after
+the downstream server has returned a subscription without an ID on this connection. Appium
+forwards browser-only removals to the downstream server, which decides whether to accept them.</p>
 <h2 id="subscriptions-with-contexts">Subscriptions with <code>contexts</code><a class="headerlink" href="#subscriptions-with-contexts" title="Permanent link">&para;</a></h2>
 <p><code>contexts</code> is sent to both sides unchanged, but they interpret it differently:</p>
 <ul>
@@ -4002,8 +4007,9 @@ rejected by the downstream server, and with the ID of a browsing context it only
 entries. Do not pass <code>contexts</code> to get both kinds of events: subscribe globally instead.</p>
 <h2 id="good-to-know">Good to know<a class="headerlink" href="#good-to-know" title="Permanent link">&para;</a></h2>
 <ul>
-<li>A subscription ID is valid on the connection that created it. An ID that was created on another
-  connection, or by other means, is passed to the downstream server, which rejects it.</li>
+<li>Appium tracks its own subscription IDs per connection. It forwards unrecognized IDs to the
+  downstream server, which determines their scope. A server that shares subscription IDs across
+  a browser session can accept an ID created through another connection to that session.</li>
 <li>Appium removes its part of the subscriptions of a connection when the connection closes.</li>
 <li>The events of Appium cover the whole session, so they also reach the other connections that
   subscribed to them. A forwarded connection only receives the events that it has subscribed to itself.</li>
@@ -4014,7 +4020,11 @@ entries. Do not pass <code>contexts</code> to get both kinds of events: subscrib
   them, also for a subscription that is then rejected.</li>
 <li><code>session.unsubscribe</code> removes the downstream part first. If Appium then fails to remove its own part,
   the error is returned although the downstream part is already gone. Send the same command again to
-  finish the removal. An unknown ID is rejected before anything is removed.</li>
+  finish the removal. If the downstream server rejects an ID, Appium returns the error before
+  removing its local subscriptions.</li>
+<li>Each connection can retain up to 100 partially completed mixed removals by name and 100 mixed
+  ID batches with browser IDs already removed. At either limit, Appium returns <code>invalid argument</code>
+  for a new removal that needs a slot of that kind. Retrying a pending request can free a slot.</li>
 <li>A connection can have up to 1000 records of subscriptions that Appium forwards untouched to a
   downstream server that returns no subscription IDs (e.g., Chromedriver 133), one for each browsing
   context, channel and set of user contexts. Subscriptions share a record when they have the same
@@ -4047,7 +4057,7 @@ entries. Do not pass <code>contexts</code> to get both kinds of events: subscrib
     <span class="md-icon" title="最終更新日">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月7日 10:05:03 UTC"><span class="timeago" datetime="2026-12-07T10:05:03+00:00" locale="ja"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月7日 10:05:03 UTC">2026-12-07</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月10日 09:11:58 UTC"><span class="timeago" datetime="2026-12-10T09:11:58+00:00" locale="ja"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月10日 09:11:58 UTC">2026-12-10</span>
   </span>
 
     
@@ -4206,7 +4216,7 @@ entries. Do not pass <code>contexts</code> to get both kinds of events: subscrib
           </form>
         </aside>
       </div>
-      <script>var consent=__md_get("__consent");if(consent)for(var input of document.forms.consent.elements)input.name&&(input.checked=consent[input.name]||!1);else"file:"!==location.protocol&&setTimeout((function(){document.querySelector("[data-md-component=consent]").hidden=!1}),250);var form=document.forms.consent;for(var action of["submit","reset"])form.addEventListener(action,(function(e){if(e.preventDefault(),"reset"===e.type)for(var n of document.forms.consent.elements)n.name&&(n.checked=!1);__md_set("__consent",Object.fromEntries(Array.from(new FormData(form).keys()).map((function(e){return[e,!0]})))),location.hash="",location.reload()}))</script>
+      <script>var consent=__md_get("__consent");if(consent)for(var input of document.forms.consent.elements)input.name&&(input.checked=consent[input.name]||!1);else"file:"!==location.protocol&&setTimeout(function(){document.querySelector("[data-md-component=consent]").hidden=!1},250);var form=document.forms.consent;for(var action of["submit","reset"])form.addEventListener(action,function(e){if(e.preventDefault(),"reset"===e.type)for(var n of document.forms.consent.elements)n.name&&(n.checked=!1);__md_set("__consent",Object.fromEntries(Array.from(new FormData(form).keys()).map(function(e){return[e,!0]}))),location.hash="",location.reload()})</script>
     
     
       

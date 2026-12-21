@@ -33,7 +33,7 @@ appium setup browser
 
 Installs the following extensions for desktop application testing:
 
-- Drivers: `mac2`[^1], `wincore`[^2]
+- Drivers: `mac2`[^1], `wincore`[^2], `linux`[^3]
 - Plugins: `images`, `inspector`
 
 #### Usage
@@ -76,3 +76,5 @@ appium setup reset
 [^1]: Only installed if the host machine is running macOS.
 
 [^2]: Only installed if the host machine is running Windows.
+
+[^3]: Only installed if the host machine is running Linux.

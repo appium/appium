@@ -29,7 +29,7 @@
       
       
       <link rel="icon" href="../../assets/images/appium-logo.png">
-      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-ProperDocs 1.6.7, mkdocs-material-9.8.3">
     
     
       
@@ -128,7 +128,7 @@
     
       <link rel="stylesheet" href="../../assets/stylesheets/extra.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1667,10 +1667,32 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#devtools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DevTools
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#gestures" class="md-nav__link">
     <span class="md-ellipsis">
       
         Gestures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#grid-node" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grid Node
       
     </span>
   </a>
@@ -3966,10 +3988,32 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#devtools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DevTools
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#gestures" class="md-nav__link">
     <span class="md-ellipsis">
       
         Gestures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#grid-node" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Grid Node
       
     </span>
   </a>
@@ -4158,35 +4202,45 @@ Appium server installation</p>
 <p>Supported by: <code>@AppiumTestDistribution</code></p>
 <div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-device-farm
 </span></code></pre></div>
+<h3 id="devtools"><a href="https://github.com/mykola-mokhnach/appium-devtools-plugin">DevTools</a><a class="headerlink" href="#devtools" title="Permanent link">&para;</a></h3>
+<p>Expose Chromium DevTools from Android devices</p>
+<p>Supported by: <code>@mykola-mokhnach</code></p>
+<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-devtools-plugin
+</span></code></pre></div>
 <h3 id="gestures"><a href="https://github.com/AppiumTestDistribution/appium-gestures-plugin">Gestures</a><a class="headerlink" href="#gestures" title="Permanent link">&para;</a></h3>
 <p>Perform basic gestures using W3C Actions</p>
 <p>Supported by: <code>@AppiumTestDistribution</code></p>
-<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-gestures-plugin
+<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-gestures-plugin
+</span></code></pre></div>
+<h3 id="grid-node"><a href="https://github.com/mykola-mokhnach/appium-grid-node-plugin">Grid Node</a><a class="headerlink" href="#grid-node" title="Permanent link">&para;</a></h3>
+<p>Register the Appium server as a native Selenium Grid 4 node, without a separate relay process</p>
+<p>Supported by: <code>@mykola-mokhnach</code></p>
+<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>@appium/grid-node-plugin
 </span></code></pre></div>
 <h3 id="interceptor"><a href="https://github.com/AppiumTestDistribution/appium-interceptor-plugin">Interceptor</a><a class="headerlink" href="#interceptor" title="Permanent link">&para;</a></h3>
 <p>Intercept and mock API requests and responses</p>
 <p>Supported by: <code>@AppiumTestDistribution</code></p>
-<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-interceptor
+<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-interceptor
 </span></code></pre></div>
 <h3 id="manina"><a href="https://github.com/Manina-AI/appium-manina-plugin">Manina</a><a class="headerlink" href="#manina" title="Permanent link">&para;</a></h3>
 <p>Find elements by a plain-language description, located on a screenshot by a vision model</p>
 <p>Supported by: <code>@Manina-AI</code></p>
-<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-manina-plugin
+<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-manina-plugin
 </span></code></pre></div>
 <h3 id="ocr"><a href="https://github.com/jlipps/appium-ocr-plugin">OCR</a><a class="headerlink" href="#ocr" title="Permanent link">&para;</a></h3>
 <p>Find elements via OCR text</p>
 <p>Supported by: <code>@jlipps</code></p>
-<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-ocr-plugin
+<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-ocr-plugin
 </span></code></pre></div>
 <h3 id="reporter"><a href="https://github.com/AppiumTestDistribution/appium-reporter-plugin">Reporter</a><a class="headerlink" href="#reporter" title="Permanent link">&para;</a></h3>
 <p>Generate standalone consolidated HTML reports with screenshots</p>
 <p>Supported by: <code>@AppiumTestDistribution</code></p>
-<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-reporter-plugin
+<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-reporter-plugin
 </span></code></pre></div>
 <h3 id="wait"><a href="https://github.com/AppiumTestDistribution/appium-wait-plugin">Wait</a><a class="headerlink" href="#wait" title="Permanent link">&para;</a></h3>
 <p>Manage global element wait timeouts</p>
 <p>Supported by: <code>@AppiumTestDistribution</code></p>
-<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-wait-plugin
+<div class="language-sh highlight"><span class="filename">Install This Plugin</span><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a>appium<span class="w"> </span>plugin<span class="w"> </span>install<span class="w"> </span>--source<span class="o">=</span>npm<span class="w"> </span>appium-wait-plugin
 </span></code></pre></div>
 
 
@@ -4208,7 +4262,7 @@ Appium server installation</p>
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月7日 10:05:03 UTC"><span class="timeago" datetime="2026-12-07T10:05:03+00:00" locale="zh"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月7日 10:05:03 UTC">2026-12-07</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月14日 12:12:40 UTC"><span class="timeago" datetime="2026-12-14T12:12:40+00:00" locale="zh"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月14日 12:12:40 UTC">2026-12-14</span>
   </span>
 
     
@@ -4367,7 +4421,7 @@ Appium server installation</p>
           </form>
         </aside>
       </div>
-      <script>var consent=__md_get("__consent");if(consent)for(var input of document.forms.consent.elements)input.name&&(input.checked=consent[input.name]||!1);else"file:"!==location.protocol&&setTimeout((function(){document.querySelector("[data-md-component=consent]").hidden=!1}),250);var form=document.forms.consent;for(var action of["submit","reset"])form.addEventListener(action,(function(e){if(e.preventDefault(),"reset"===e.type)for(var n of document.forms.consent.elements)n.name&&(n.checked=!1);__md_set("__consent",Object.fromEntries(Array.from(new FormData(form).keys()).map((function(e){return[e,!0]})))),location.hash="",location.reload()}))</script>
+      <script>var consent=__md_get("__consent");if(consent)for(var input of document.forms.consent.elements)input.name&&(input.checked=consent[input.name]||!1);else"file:"!==location.protocol&&setTimeout(function(){document.querySelector("[data-md-component=consent]").hidden=!1},250);var form=document.forms.consent;for(var action of["submit","reset"])form.addEventListener(action,function(e){if(e.preventDefault(),"reset"===e.type)for(var n of document.forms.consent.elements)n.name&&(n.checked=!1);__md_set("__consent",Object.fromEntries(Array.from(new FormData(form).keys()).map(function(e){return[e,!0]}))),location.hash="",location.reload()})</script>
     
     
       

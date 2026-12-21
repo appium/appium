@@ -15,7 +15,6 @@ import type {
 
 export const ATTR_PREFIX = '@_';
 export const IDX_PATH_PREFIX = `${ATTR_PREFIX}indexPath`;
-export const IDX_PREFIX = `${ATTR_PREFIX}index`;
 
 // the parser runs with preserveOrder, so every node is an object like {[nodeName]: childNodes,
 // ':@': attrs} inside its parent's list of children, and text content is {'#text': value}
@@ -87,12 +86,12 @@ export function getUniversalAttrName(attrName: string, platform: string): string
 export function transformNode(
   nodeObj: any,
   platform: string,
-  {metadata, addIndexPath, parentPath}: TransformNodeOptions,
+  {metadata, addIndexPath, parentPath, siblingIndex = 0}: TransformNodeOptions,
   unknowns: UnknownNames = {nodes: new Set(), attrs: new Set()},
 ): UnknownNames {
-  const nodeName = Object.keys(nodeObj).find((key) => key !== ATTRS_KEY);
+  const nodeName = getNodeName(nodeObj);
   // text content has no name or attributes to translate
-  if (!nodeName || nodeName === TEXT_NODE_NAME) {
+  if (!nodeName) {
     return unknowns;
   }
 
@@ -102,11 +101,11 @@ export function transformNode(
   let thisIndexPath = parentPath || '';
 
   if (attrs.length && addIndexPath) {
-    if (!attrs.includes(IDX_PREFIX)) {
-      throw new Error(`Index path is required but node found with no 'index' attribute`);
-    }
-
-    thisIndexPath = `${parentPath || ''}/${attrsObj[IDX_PREFIX] as string}`;
+    // use the position among the sibling nodes rather than the 'index' attribute. the driver runs
+    // the translated query against this same source, where only the position counts, and on android
+    // the attribute is the accessibility child index: the server leaves invisible children out of
+    // the source without renumbering the others, so the attribute can skip numbers
+    thisIndexPath = `${parentPath || ''}/${siblingIndex}`;
     attrsObj[IDX_PATH_PREFIX] = thisIndexPath;
   }
 
@@ -148,10 +147,26 @@ export function transformChildNodes(
   {metadata, addIndexPath, parentPath}: TransformNodeOptions,
   unknowns: UnknownNames = {nodes: new Set(), attrs: new Set()},
 ): UnknownNames {
+  let siblingIndex = 0;
   for (const childObj of childNodes) {
-    transformNode(childObj, platform, {metadata, addIndexPath, parentPath: parentPath || ''}, unknowns);
+    transformNode(childObj, platform, {metadata, addIndexPath, parentPath: parentPath || '', siblingIndex}, unknowns);
+    // xpath positions count element nodes only, not text content
+    if (getNodeName(childObj)) {
+      siblingIndex++;
+    }
   }
   return unknowns;
+}
+
+/**
+ * Gets the name of a node object in the ordered form the parser produces
+ *
+ * @param nodeObj - The node object
+ * @returns The node name, or undefined for text content
+ */
+function getNodeName(nodeObj: any): string | undefined {
+  const nodeName = Object.keys(nodeObj).find((key) => key !== ATTRS_KEY);
+  return nodeName === TEXT_NODE_NAME ? undefined : nodeName;
 }
 
 /**

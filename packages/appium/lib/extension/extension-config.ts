@@ -461,6 +461,10 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
    * Warnings about manifest install fields and Appium peer dependency compatibility for one extension.
    */
   protected async getGenericConfigWarnings(extManifest: ExtManifest<ExtType>, extName: string): Promise<string[]> {
+    // An entry that is not a plain object (e.g. `null` or a list in `extensions.yaml`) is already reported as a problem.
+    if (!util.isPlainObject(extManifest)) {
+      return [];
+    }
     const {appiumVersion, installSpec, installType, pkgName} = extManifest;
     const warnings: string[] = [];
 
@@ -534,8 +538,8 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
   /** Validates and registers extension CLI/config schema when the manifest defines a `schema` field. */
   protected async getSchemaProblems(extManifest: ExtManifest<ExtType>, extName: string): Promise<ExtManifestProblem[]> {
     const problems: ExtManifestProblem[] = [];
-    const {schema: argSchemaPath} = extManifest;
     if (ExtensionConfig.extDataHasSchema(extManifest)) {
+      const {schema: argSchemaPath} = extManifest;
       if (typeof argSchemaPath === 'string') {
         if (isAllowedSchemaFileExtension(argSchemaPath)) {
           try {

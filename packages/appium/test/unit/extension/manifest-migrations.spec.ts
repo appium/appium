@@ -92,6 +92,7 @@ describe('manifest-migrations', function () {
       const drivers: Record<string, unknown> = {
         empty: null,
         text: 'not an extension',
+        list: ['not', 'an', 'extension'],
         derp: {
           version: '1.0.0',
           automationName: 'Derp',

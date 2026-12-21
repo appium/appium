@@ -461,8 +461,8 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
    * Warnings about manifest install fields and Appium peer dependency compatibility for one extension.
    */
   protected async getGenericConfigWarnings(extManifest: ExtManifest<ExtType>, extName: string): Promise<string[]> {
-    // A non-object entry (e.g. `null` in `extensions.yaml`) is already reported as a problem.
-    if (typeof extManifest !== 'object' || extManifest === null) {
+    // An entry that is not a plain object (e.g. `null` or a list in `extensions.yaml`) is already reported as a problem.
+    if (!util.isPlainObject(extManifest)) {
       return [];
     }
     const {appiumVersion, installSpec, installType, pkgName} = extManifest;

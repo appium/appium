@@ -16,20 +16,6 @@ export interface MigratableManifest {
 
 type Migration = (manifest: MigratableManifest) => boolean | Promise<boolean>;
 
-/**
- * Returns the entries of all drivers and plugins in the manifest.
- *
- * Entries that are not objects (e.g. `null` from a hand-edited `extensions.yaml`) are skipped;
- * extension validation reports them later.
- */
-function getAllExtensionData(manifest: MigratableManifest): ExtManifest<ExtensionType>[] {
-  const drivers = manifest.getExtensionData(DRIVER_TYPE);
-  const plugins = manifest.getExtensionData(PLUGIN_TYPE);
-  return [...Object.values(drivers), ...Object.values(plugins)].filter(
-    (metadata) => typeof metadata === 'object' && metadata !== null,
-  );
-}
-
 const Migrations: Partial<Record<keyof ManifestDataVersions, Migration>> = {
   [SCHEMA_REV_3]: (manifest) => getAllExtensionData(manifest).some((metadata) => !('installPath' in metadata)),
   [SCHEMA_REV_4]: (manifest) => {
@@ -68,4 +54,18 @@ function setSchemaRev(manifest: MigratableManifest, version: number): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * Returns the entries of all drivers and plugins in the manifest.
+ *
+ * Entries that are not objects (e.g. `null` from a hand-edited `extensions.yaml`) are skipped;
+ * extension validation reports them later.
+ */
+function getAllExtensionData(manifest: MigratableManifest): ExtManifest<ExtensionType>[] {
+  const drivers = manifest.getExtensionData(DRIVER_TYPE);
+  const plugins = manifest.getExtensionData(PLUGIN_TYPE);
+  return [...Object.values(drivers), ...Object.values(plugins)].filter(
+    (metadata) => typeof metadata === 'object' && metadata !== null,
+  );
 }

@@ -22,6 +22,16 @@ other languages.
 
 See the Appium docs on [Building Documentation](http://appium.io/docs/en/latest/developing/build-docs/).
 
+## Running the end-to-end tests
+
+The site build tests run MkDocs. From the repository root, activate a Python virtual
+environment and install the dependencies once before running the suite.
+
+```bash
+python -m pip install -r packages/docutils/requirements.txt
+npm run test:e2e -w @appium/docutils
+```
+
 ## License
 
 Apache-2.0

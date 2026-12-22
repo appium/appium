@@ -185,27 +185,28 @@ export async function requirePython(pythonPath?: string): Promise<string> {
 /**
  * Reads an `mkdocs.yml` file, merges inherited configs, and returns the result. The result is cached.
  *
- * **IMPORTANT**: The paths of `site_dir` and `docs_dir` are resolved to absolute paths, since they
- * are expressed as relative paths, and each inherited config file can live in different paths.
- * @param filepath Patgh to an `mkdocs.yml` file
+ * **IMPORTANT**: `site_dir` and inherited `docs_dir` values are resolved to absolute paths. Like in MkDocs,
+ * they are relative to the directory of `filepath`, even if an inherited config in another directory sets them.
+ * @param filepath Path to an `mkdocs.yml` file
  * @returns Parsed `mkdocs.yml` file
  */
 export const readMkDocsYml: (filepath: string, cwd?: string) => Promise<MkDocsYml> = util.memoize(
   async (filepath: string, cwd = process.cwd()): Promise<MkDocsYml> => {
-    let mkDocsYml = (await readYaml(filepath)) as MkDocsYml;
+    // The parsed files are cached and shared between projects, so only copies may be changed
+    let mkDocsYml: MkDocsYml = {...((await readYaml(filepath)) as MkDocsYml)};
     if (mkDocsYml.site_dir) {
       mkDocsYml.site_dir = path.resolve(cwd, path.dirname(filepath), mkDocsYml.site_dir);
     }
     if (mkDocsYml.INHERIT) {
       let inheritPath: string | undefined = path.resolve(path.dirname(filepath), mkDocsYml.INHERIT);
       while (inheritPath) {
-        const inheritYml = (await readYaml(inheritPath)) as MkDocsYml;
+        const inheritYml: MkDocsYml = {...((await readYaml(inheritPath)) as MkDocsYml)};
         if (inheritYml.site_dir) {
-          inheritYml.site_dir = path.resolve(path.dirname(inheritPath), inheritYml.site_dir);
+          inheritYml.site_dir = path.resolve(cwd, path.dirname(filepath), inheritYml.site_dir);
           log.debug('Resolved site_dir to %s', inheritYml.site_dir);
         }
         if (inheritYml.docs_dir) {
-          inheritYml.docs_dir = path.resolve(path.dirname(inheritPath), inheritYml.docs_dir);
+          inheritYml.docs_dir = path.resolve(cwd, path.dirname(filepath), inheritYml.docs_dir);
           log.debug('Resolved docs_dir to %s', inheritYml.docs_dir);
         }
         mkDocsYml = mergeDefaultsDeep(mkDocsYml, inheritYml);

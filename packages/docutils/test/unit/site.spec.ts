@@ -276,7 +276,7 @@ describe('buildSite', function () {
 
 /** Matches the site dir in the success message, given as path segments relative to cwd */
 function reportedDir(...segments: string[]): RegExp {
-  return new RegExp(` into ${escapeRegExp(`.${path.sep}${path.join(...segments)}`)} \\(`);
+  return new RegExp(` into ${escapeRegExp(path.join(...segments))} \\(`);
 }
 
 /** Escapes a string for use in a RegExp */

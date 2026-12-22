@@ -55,4 +55,24 @@ describe('readMkDocsYml', function () {
 
     assert.equal((await readMkDocsYml(mkDocsYml)).site_dir, path.join(root, 'project', 'own'));
   });
+
+  it('should resolve the dirs of a shared inherited file separately for every project', async function () {
+    await writeYml('shared/base.yml', {site_dir: 'public', docs_dir: 'pages'});
+
+    for (const project of ['a', 'b']) {
+      const mkDocsYml = await writeYml(`${project}/${NAME_MKDOCS_YML}`, {INHERIT: '../shared/base.yml'});
+
+      const {site_dir: siteDir, docs_dir: docsDir} = await readMkDocsYml(mkDocsYml);
+      assert.equal(siteDir, path.join(root, project, 'public'));
+      assert.equal(docsDir, path.join(root, project, 'pages'));
+    }
+  });
+
+  it('should not reuse the resolved site_dir of a project in a project that inherits from it', async function () {
+    const parentYml = await writeYml(`parent/${NAME_MKDOCS_YML}`, {site_dir: 'public'});
+    const childYml = await writeYml(`child/${NAME_MKDOCS_YML}`, {INHERIT: `../parent/${NAME_MKDOCS_YML}`});
+
+    assert.equal((await readMkDocsYml(parentYml)).site_dir, path.join(root, 'parent', 'public'));
+    assert.equal((await readMkDocsYml(childYml)).site_dir, path.join(root, 'child', 'public'));
+  });
 });

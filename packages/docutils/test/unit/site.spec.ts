@@ -127,8 +127,16 @@ describe('buildSite', function () {
       );
     });
 
-    it('should report the site_dir from mkdocs.yml relative to the directory of mkdocs.yml', async function () {
-      // readMkDocsYml returns site_dir resolved against the directory of the file that declares it
+    it('should report a relative siteDir as resolved against the directory of mkdocs.yml', async function () {
+      // MkDocs resolves a relative `-d` against the directory of mkdocs.yml, not the working directory
+      await buildSite({cwd: WORK_DIR, siteDir: 'out'});
+
+      assert.deepEqual(execCalls(), [[PYTHON_PATH, ['-m', 'mkdocs', 'build', '-f', MKDOCS_YML_PATH, '-d', 'out'], {}]]);
+      assert.match(messages('success')[0] ?? '', reportedDir('..', 'project', 'out'));
+    });
+
+    it('should report the site_dir from mkdocs.yml relative to cwd', async function () {
+      // readMkDocsYml returns site_dir already resolved against the directory of mkdocs.yml
       readMkDocsYml.mock.mockImplementation(async () => ({site_dir: path.join(PROJECT_DIR, 'public')}));
       await buildSite({cwd: WORK_DIR});
 
@@ -138,17 +146,16 @@ describe('buildSite', function () {
       );
       assert.deepEqual(execCalls(), [[PYTHON_PATH, ['-m', 'mkdocs', 'build', '-f', MKDOCS_YML_PATH], {}]]);
       assert.deepEqual(messages('warn'), []);
-      assert.match(messages('success')[0] ?? '', new RegExp(`into ${escapeRegExp(`.${path.sep}public`)} `));
+      assert.match(messages('success')[0] ?? '', reportedDir('..', 'project', 'public'));
     });
 
-    it('should warn about the default site dir when neither siteDir nor site_dir is set', async function () {
+    it('should warn and report the default site dir next to mkdocs.yml when neither siteDir nor site_dir is set', async function () {
       await buildSite({cwd: WORK_DIR});
 
       const warnings = messages('warn');
       assert.equal(warnings.length, 1);
       assert.match(warnings[0] ?? '', new RegExp(`using default site_dir: ${DEFAULT_SITE_DIR}$`));
-      // The reported path is not checked: it resolves the default against the process working directory
-      assert.equal(messages('success').length, 1);
+      assert.match(messages('success')[0] ?? '', reportedDir('..', 'project', 'site'));
     });
 
     it('should reject with the exec error and not report success when mkdocs build fails', async function () {
@@ -266,6 +273,11 @@ describe('buildSite', function () {
     });
   });
 });
+
+/** Matches the site dir in the success message, given as path segments relative to cwd */
+function reportedDir(...segments: string[]): RegExp {
+  return new RegExp(` into ${escapeRegExp(`.${path.sep}${path.join(...segments)}`)} \\(`);
+}
 
 /** Escapes a string for use in a RegExp */
 function escapeRegExp(value: string): string {

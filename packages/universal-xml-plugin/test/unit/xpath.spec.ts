@@ -92,6 +92,16 @@ describe('xpath functions', function () {
       assert.equal(runQuery(share!, source)[0].getAttribute('content-desc'), 'Share');
       assert.equal(runQuery(ok!, source)[0].getAttribute('text'), 'OK');
     });
+    it('should not count processing instructions as sibling nodes', async function () {
+      const source =
+        '<hierarchy index="0" class="hierarchy"><?pi target="x"?>' +
+        '<android.widget.Button index="0" class="android.widget.Button" text="A"/>' +
+        '<android.widget.Button index="1" class="android.widget.Button" text="B"/></hierarchy>';
+      const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+      const second = transformQuery('//Button[2]', xml, false);
+      assert.equal(second, '/*[1]/*[2]');
+      assert.equal(runQuery(second!, source)[0].getAttribute('text'), 'B');
+    });
     it('should resolve sibling axes in the ios device order', async function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_IOS_SIBLINGS), 'ios', {
         addIndexPath: true,

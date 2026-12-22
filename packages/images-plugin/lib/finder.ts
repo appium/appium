@@ -28,7 +28,6 @@ import type {
 const FLOAT_PRECISION = 100000;
 const MAX_CACHE_ITEMS = 100;
 const MAX_CACHE_SIZE_BYTES = 100 * 1024 * 1024;
-const MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1000;
 
 // The message covers errors of asyncbox < 6.6.0 (no `code`)
 const LEGACY_CONDITION_UNMET_PATTERN = /Condition unmet/;
@@ -66,8 +65,6 @@ export class ImageElementFinder {
     this._maxItems = max;
     this._maxSizeBytes = maxSizeBytes;
     this._imgElCache = new LRUCache({
-      ttl: MAX_CACHE_AGE_MS,
-      updateAgeOnGet: true,
       max,
       maxSize: maxSizeBytes,
       sizeCalculation: (imgEl) => this.sizeOf(imgEl),

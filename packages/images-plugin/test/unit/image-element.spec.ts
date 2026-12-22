@@ -422,6 +422,43 @@ describe('image element LRU cache', function () {
     assert.strictEqual(finder.getImageElement(el1.id), undefined);
     assert.notStrictEqual(finder.getImageElement(el2.id), undefined);
   });
+
+  describe('registerImageElements', function () {
+    const makeEls = (count: number, match: Buffer | null = null) =>
+      Array.from({length: count}, () => new ImageElement({template: defTemplate, rect: defRect, score: 1.0, match}));
+
+    it('should keep every returned element resolvable when the count limit is exceeded', function () {
+      const finder = new ImageElementFinder(3);
+      const els = makeEls(5);
+      const result = finder.registerImageElements(els);
+      assert.deepStrictEqual(
+        result.map((el) => util.unwrapElement(el)),
+        els.slice(0, 3).map((el) => el.id),
+      );
+      for (const el of els.slice(0, 3)) {
+        assert.notStrictEqual(finder.getImageElement(el.id), undefined);
+      }
+    });
+
+    it('should truncate the result when the size limit is exceeded', function () {
+      const match = Buffer.alloc(1000);
+      const finder = new ImageElementFinder(100, 2 * (defTemplate.length + match.length) + 1);
+      const els = makeEls(5, match);
+      const result = finder.registerImageElements(els);
+      assert.strictEqual(result.length, 2);
+      for (const el of els.slice(0, 2)) {
+        assert.notStrictEqual(finder.getImageElement(el.id), undefined);
+      }
+    });
+
+    it('should always keep at least one element, even if it exceeds the size limit', function () {
+      const finder = new ImageElementFinder(100, 1);
+      const els = makeEls(2);
+      const result = finder.registerImageElements(els);
+      assert.strictEqual(result.length, 1);
+      assert.notStrictEqual(finder.getImageElement(els[0].id), undefined);
+    });
+  });
 });
 
 describe('getImgElFromArgs', function () {

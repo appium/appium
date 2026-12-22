@@ -27,6 +27,7 @@ import type {
 // Pixel is basically under 1080 for example. 100K is probably enough for a while.
 const FLOAT_PRECISION = 100000;
 const MAX_CACHE_ITEMS = 100;
+const MAX_CACHE_SIZE_BYTES = 100 * 1024 * 1024;
 const MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1000;
 
 // The message covers errors of asyncbox < 6.6.0 (no `code`)
@@ -58,17 +59,50 @@ type ScreenshotForImageFind = Screenshot & {
 export class ImageElementFinder {
   private _imgElCache: LRUCache<string, ImageElement>;
 
-  constructor(max: number = MAX_CACHE_ITEMS) {
+  private readonly _maxItems: number;
+  private readonly _maxSizeBytes: number;
+
+  constructor(max: number = MAX_CACHE_ITEMS, maxSizeBytes: number = MAX_CACHE_SIZE_BYTES) {
+    this._maxItems = max;
+    this._maxSizeBytes = maxSizeBytes;
     this._imgElCache = new LRUCache({
       ttl: MAX_CACHE_AGE_MS,
       updateAgeOnGet: true,
       max,
+      maxSize: maxSizeBytes,
+      // A single element never exceeds the limit, so it is always cacheable
+      sizeCalculation: (imgEl) => Math.min(this.sizeOf(imgEl), maxSizeBytes),
     });
   }
 
   registerImageElement(imgEl: ImageElement): Element {
     this._imgElCache.set(imgEl.id, imgEl);
     return imgEl.asElement();
+  }
+
+  /**
+   * Registers as many elements as the cache can hold at once, in order.
+   * The rest is dropped, so that every returned element id stays resolvable.
+   */
+  registerImageElements(imgEls: ImageElement[]): Element[] {
+    const kept: ImageElement[] = [];
+    let totalSize = 0;
+    for (const imgEl of imgEls) {
+      const size = Math.min(this.sizeOf(imgEl), this._maxSizeBytes);
+      if (kept.length > 0 && (kept.length >= this._maxItems || totalSize + size > this._maxSizeBytes)) {
+        break;
+      }
+      kept.push(imgEl);
+      totalSize += size;
+    }
+    if (kept.length < imgEls.length) {
+      log.warn(
+        `Found ${imgEls.length} elements, but only the first ${kept.length} are returned ` +
+          `because of the element cache limits (${this._maxItems} elements, ` +
+          `${this._maxSizeBytes} bytes). Use a narrower locator`,
+      );
+    }
+    return kept.map((imgEl) => this.registerImageElement(imgEl));
   }
 
   getImageElement(imgElId: string): ImageElement | undefined {
@@ -611,8 +645,13 @@ export class ImageElementFinder {
       return elements[0];
     }
 
-    const registeredElements = elements.map((imgEl) => this.registerImageElement(imgEl));
+    const registeredElements = this.registerImageElements(elements);
     return multiple ? registeredElements : registeredElements[0];
+  }
+
+  /** Approximate memory held by an element; the template is counted per element (conservative) */
+  private sizeOf(imgEl: ImageElement): number {
+    return Math.max(1, imgEl.template.length + (imgEl.match?.length ?? 0));
   }
 
   /**

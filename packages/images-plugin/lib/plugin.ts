@@ -27,7 +27,7 @@ export class ImageElementPlugin extends BasePlugin {
 
   constructor(pluginName: string) {
     super(pluginName);
-    this.finder = new ImageElementFinder();
+    this.finder = new ImageElementFinder(this.log);
   }
 
   async compareImages(

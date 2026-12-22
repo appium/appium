@@ -927,8 +927,9 @@ export function getResponseForW3CError(err: any): [number, {value: W3CError}] {
     return protocolErrorToResponse(err);
   }
 
-  // err is ProxyRequestError
-  if (Object.hasOwn(err, 'getActualError') && typeof err.getActualError === 'function') {
+  // err is ProxyRequestError. getActualError comes from the class prototype, so it is never an
+  // own property of the error
+  if (typeof err.getActualError === 'function') {
     return protocolErrorToResponse(err.getActualError());
   }
 

@@ -307,6 +307,11 @@ describe('.getResponseForW3CError', function () {
     assert.strictEqual(error, 'no such element');
     assert.ok(stacktrace);
   });
+  it('should respond with the downstream error of a ProxyRequestError', function () {
+    const value = {error: 'no such element', message: 'An element could not be located', stacktrace: 'remote stack'};
+    const proxyError = new errors.ProxyRequestError('Proxy request failed', {value}, 404);
+    assert.deepStrictEqual(getResponseForW3CError(proxyError), [404, {value}]);
+  });
 });
 
 describe('.getActualError', function () {

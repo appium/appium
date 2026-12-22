@@ -15,12 +15,13 @@ import type {
 
 export const ATTR_PREFIX = '@_';
 export const IDX_PATH_PREFIX = `${ATTR_PREFIX}indexPath`;
-export const IDX_PREFIX = `${ATTR_PREFIX}index`;
 
 // the parser runs with preserveOrder, so every node is an object like {[nodeName]: childNodes,
-// ':@': attrs} inside its parent's list of children, and text content is {'#text': value}
+// ':@': attrs} inside its parent's list of children, text content is {'#text': value} and a
+// processing instruction is {'?target': ...}. comments are dropped and CDATA is merged into text
 const ATTRS_KEY = ':@';
 const TEXT_NODE_NAME = '#text';
+const PI_NAME_PREFIX = '?';
 
 /**
  * Transforms source XML to universal format
@@ -37,10 +38,10 @@ export async function transformSourceXml(
   platform: string,
   {metadata = {} as TransformMetadata, addIndexPath = false}: TransformSourceXmlOptions = {},
 ): Promise<{xml: string; unknowns: NodesAndAttributes}> {
-  // the ios <AppiumAUT> root deliberately gets no index path: the XCUITest driver leaves that
-  // wrapper out of the hierarchy it runs queries against, so index paths have to be relative to
-  // the node below it. the android <hierarchy> root does carry an index attribute and is part of
-  // the queried hierarchy, so it keeps its index path
+  // only nodes with attributes get an index path. the ios <AppiumAUT> root has none, so it
+  // deliberately gets no path: the XCUITest driver leaves that wrapper out of the hierarchy it runs
+  // queries against, so index paths have to be relative to the node below it. the android
+  // <hierarchy> root has attributes and is part of the queried hierarchy, so it gets a path
   const xmlObj = singletonXmlParser().parse(xmlStr);
   const {nodes, attrs} = transformChildNodes(xmlObj, platform, {
     metadata,
@@ -80,6 +81,9 @@ export function getUniversalAttrName(attrName: string, platform: string): string
  * @param nodeObj - The node object to transform, in the ordered form the parser produces
  * @param platform - The platform name
  * @param opts - Transformation options
+ * @param opts.siblingIndex - Position of the node among its parent's element nodes, which becomes
+ * the last step of its index path. Callers that set `addIndexPath` must supply it, as
+ * `transformChildNodes` does; it defaults to 0
  * @param unknowns - Sets that unknown node and attribute names are added to, shared by the whole
  * traversal so they hold each name once however many nodes have it
  * @returns The `unknowns` sets
@@ -87,12 +91,12 @@ export function getUniversalAttrName(attrName: string, platform: string): string
 export function transformNode(
   nodeObj: any,
   platform: string,
-  {metadata, addIndexPath, parentPath}: TransformNodeOptions,
+  {metadata, addIndexPath, parentPath, siblingIndex = 0}: TransformNodeOptions,
   unknowns: UnknownNames = {nodes: new Set(), attrs: new Set()},
 ): UnknownNames {
-  const nodeName = Object.keys(nodeObj).find((key) => key !== ATTRS_KEY);
-  // text content has no name or attributes to translate
-  if (!nodeName || nodeName === TEXT_NODE_NAME) {
+  const nodeName = getNodeName(nodeObj);
+  // text content and processing instructions are not element nodes, so there is nothing to translate
+  if (!nodeName) {
     return unknowns;
   }
 
@@ -102,11 +106,11 @@ export function transformNode(
   let thisIndexPath = parentPath || '';
 
   if (attrs.length && addIndexPath) {
-    if (!attrs.includes(IDX_PREFIX)) {
-      throw new Error(`Index path is required but node found with no 'index' attribute`);
-    }
-
-    thisIndexPath = `${parentPath || ''}/${attrsObj[IDX_PREFIX] as string}`;
+    // use the position among the sibling nodes rather than the 'index' attribute. the driver runs
+    // the translated query against this same source, where only the position counts, and on android
+    // the attribute is the accessibility child index: the server leaves invisible children out of
+    // the source without renumbering the others, so the attribute can skip numbers
+    thisIndexPath = `${parentPath || ''}/${siblingIndex}`;
     attrsObj[IDX_PATH_PREFIX] = thisIndexPath;
   }
 
@@ -148,8 +152,13 @@ export function transformChildNodes(
   {metadata, addIndexPath, parentPath}: TransformNodeOptions,
   unknowns: UnknownNames = {nodes: new Set(), attrs: new Set()},
 ): UnknownNames {
+  let siblingIndex = 0;
   for (const childObj of childNodes) {
-    transformNode(childObj, platform, {metadata, addIndexPath, parentPath: parentPath || ''}, unknowns);
+    transformNode(childObj, platform, {metadata, addIndexPath, parentPath: parentPath || '', siblingIndex}, unknowns);
+    // xpath positions count element nodes only, not text content or processing instructions
+    if (getNodeName(childObj)) {
+      siblingIndex++;
+    }
   }
   return unknowns;
 }
@@ -207,6 +216,17 @@ function getUniversalName(
     }
   }
   return null;
+}
+
+/**
+ * Gets the name of an element node object in the ordered form the parser produces
+ *
+ * @param nodeObj - The node object
+ * @returns The node name, or undefined for text content and processing instructions
+ */
+function getNodeName(nodeObj: any): string | undefined {
+  const nodeName = Object.keys(nodeObj).find((key) => key !== ATTRS_KEY);
+  return nodeName === TEXT_NODE_NAME || nodeName?.startsWith(PI_NAME_PREFIX) ? undefined : nodeName;
 }
 
 const singletonXmlBuilder = util.memoize(function makeXmlBuilder() {

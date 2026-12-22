@@ -70,12 +70,12 @@ export class ImageElementFinder {
       updateAgeOnGet: true,
       max,
       maxSize: maxSizeBytes,
-      // A single element never exceeds the limit, so it is always cacheable
-      sizeCalculation: (imgEl) => Math.min(this.sizeOf(imgEl), maxSizeBytes),
+      sizeCalculation: (imgEl) => this.sizeOf(imgEl),
     });
   }
 
   registerImageElement(imgEl: ImageElement): Element {
+    this.assertFitsCache(imgEl);
     this._imgElCache.set(imgEl.id, imgEl);
     return imgEl.asElement();
   }
@@ -88,7 +88,8 @@ export class ImageElementFinder {
     const kept: ImageElement[] = [];
     let totalSize = 0;
     for (const imgEl of imgEls) {
-      const size = Math.min(this.sizeOf(imgEl), this._maxSizeBytes);
+      this.assertFitsCache(imgEl);
+      const size = this.sizeOf(imgEl);
       if (kept.length > 0 && (kept.length >= this._maxItems || totalSize + size > this._maxSizeBytes)) {
         break;
       }
@@ -647,6 +648,17 @@ export class ImageElementFinder {
 
     const registeredElements = this.registerImageElements(elements);
     return multiple ? registeredElements : registeredElements[0];
+  }
+
+  /** Rejects an element that is too big to be cached, since its id could never be resolved */
+  private assertFitsCache(imgEl: ImageElement): void {
+    const size = this.sizeOf(imgEl);
+    if (size > this._maxSizeBytes) {
+      throw new errors.UnknownError(
+        `The image element takes ${size} bytes, which exceeds the cache size limit ` +
+          `of ${this._maxSizeBytes} bytes. Use a smaller template image`,
+      );
+    }
   }
 
   /** Approximate memory held by an element; the template is counted per element (conservative) */

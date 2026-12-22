@@ -451,12 +451,12 @@ describe('image element LRU cache', function () {
       }
     });
 
-    it('should always keep at least one element, even if it exceeds the size limit', function () {
+    it('should reject an element that exceeds the size limit', function () {
       const finder = new ImageElementFinder(100, 1);
-      const els = makeEls(2);
-      const result = finder.registerImageElements(els);
-      assert.strictEqual(result.length, 1);
-      assert.notStrictEqual(finder.getImageElement(els[0].id), undefined);
+      const [el] = makeEls(1);
+      assert.throws(() => finder.registerImageElement(el), /exceeds the cache size limit/);
+      assert.throws(() => finder.registerImageElements([el]), /exceeds the cache size limit/);
+      assert.strictEqual(finder.getImageElement(el.id), undefined);
     });
   });
 });

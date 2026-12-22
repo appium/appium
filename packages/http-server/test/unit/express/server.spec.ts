@@ -224,8 +224,9 @@ describe('server configuration', function () {
     const req = {headers: {host: 'rebound.example.net'}} as any;
     const res = {status: sandbox.stub().returnsThis(), json: sandbox.stub()};
     const next = sandbox.stub();
-    // endLogFormatter and handleLogContext run first, then the foreign-host rejection handler
-    const mw = app.use.getCall(2).args[0];
+    // endLogFormatter, handleLogContext, and the no-cache middleware run first,
+    // then the foreign-host rejection handler
+    const mw = app.use.getCall(3).args[0];
     mw(req, res, next);
     assert.strictEqual(next.callCount, 0);
     assert.strictEqual(res.status.calledWith(403), true);

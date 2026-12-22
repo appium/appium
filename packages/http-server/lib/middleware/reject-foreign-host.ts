@@ -55,20 +55,6 @@ interface WarningState {
 const warningStates = new WeakMap<HostPredicate, WarningState>();
 
 /**
- * Escapes a Host value for a single log line: JSON quoting handles C0 controls and quotes,
- * and C1 controls (U+0080-U+009F, which JSON.stringify leaves raw) are escaped explicitly.
- *
- * @param host - Raw `Host` header value
- * @returns Escaped, length-capped value
- */
-function escapeHostForLog(host: string | undefined): string {
-  return JSON.stringify(String(host ?? '').slice(0, 255)).replace(
-    /[\u0080-\u009f]/g,
-    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
-}
-
-/**
  * Returns true when the Host header may access the server and logs a warning otherwise.
  *
  * The Express middleware and the native WebSocket upgrade path both need this decision, so
@@ -111,7 +97,7 @@ export function ensureAllowedHost(host: string | undefined, isAllowed: HostPredi
  * `value.stacktrace` from a fresh `Error`: that exposes absolute server paths in a response
  * a rebinding page can read, and allocates on every rejected request.
  */
-export function invalidHostResponseBody(): Record<string, unknown> {
+function invalidHostResponseBody(): Record<string, unknown> {
   return {value: {error: 'unknown error', message: 'Invalid Host header', stacktrace: ''}};
 }
 
@@ -203,4 +189,18 @@ function hostHeaderName(host: string): string | null {
  */
 function normalizeAllowedHostname(host: string): string {
   return host.trim().replace(/\.$/, '').toLowerCase();
+}
+
+/**
+ * Escapes a Host value for a single log line: JSON quoting handles C0 controls and quotes,
+ * and C1 controls (U+0080-U+009F, which JSON.stringify leaves raw) are escaped explicitly.
+ *
+ * @param host - Raw `Host` header value
+ * @returns Escaped, length-capped value
+ */
+function escapeHostForLog(host: string | undefined): string {
+  return JSON.stringify(String(host ?? '').slice(0, 255)).replace(
+    /[\u0080-\u009f]/g,
+    (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
 }

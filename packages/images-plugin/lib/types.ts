@@ -62,7 +62,7 @@ export interface ImageSettings {
 
   // what to do if a find returns more elements than the elements cache holds.
   // 'truncate' returns only the first elements that fit and logs a warning,
-  // 'throw' fails the find
+  // 'throw' fails the find. Any other value is treated as 'truncate'
   elementsCacheOverflowPolicy: ElementsCacheOverflowPolicy;
 }
 

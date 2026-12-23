@@ -11,7 +11,6 @@ import {
   DEFAULT_FIX_IMAGE_TEMPLATE_SCALE,
   DEFAULT_SETTINGS,
   DEFAULT_TEMPLATE_IMAGE_SCALE,
-  ELEMENTS_CACHE_OVERFLOW_POLICIES,
   MATCH_TEMPLATE_MODE,
 } from './constants.js';
 import {ImageElement} from './image-element.js';
@@ -158,12 +157,6 @@ export class ImageElementFinder {
     }: FindByImageOptions = {},
   ): Promise<Element | Element[] | ImageElement> {
     const settings: ImageSettings = {...DEFAULT_SETTINGS, ...driver.settings.getSettings()};
-    if (!ELEMENTS_CACHE_OVERFLOW_POLICIES.includes(settings.elementsCacheOverflowPolicy)) {
-      throw new errors.InvalidArgumentError(
-        `Incorrect elementsCacheOverflowPolicy setting '${settings.elementsCacheOverflowPolicy}'. ` +
-          `Must be one of ${JSON.stringify(ELEMENTS_CACHE_OVERFLOW_POLICIES)}`,
-      );
-    }
     // The inherited container may come from the other normalization mode, so bring it to the current one
     const inPixels = !settings.fixImageFindScreenshotDims;
     let containerRect = inheritedContainerRect;

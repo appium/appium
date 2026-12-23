@@ -175,12 +175,13 @@ describe('finding elements by image', function () {
       const els = (await f.findByImage(template, d as any, {multiple: true})) as Element[];
       assert.strictEqual(els.length, 1);
     });
-    it('should reject an unknown overflow policy', async function () {
+    it('should truncate the matches if the overflow policy is unknown', async function () {
+      f = new ImageElementFinder(2);
+      sandbox.stub(f, 'getScreenshotForImageFind').returns({screenshot} as any);
       await (d as any).settings.update({elementsCacheOverflowPolicy: 'foo'});
-      await assert.rejects(
-        f.findByImage(template, d as any, {multiple: true}),
-        /Incorrect elementsCacheOverflowPolicy setting 'foo'/,
-      );
+      compareStub.resolves([rect, {...rect, x: 50}, {...rect, x: 60}].map((r) => ({rect: r, score})));
+      const els = (await f.findByImage(template, d as any, {multiple: true})) as Element[];
+      assert.strictEqual(els.length, 2);
     });
     it('should find an image element inside the container when a better match is outside of it', async function () {
       useScreenshot(await screenImage());

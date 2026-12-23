@@ -169,6 +169,13 @@ describe('finding elements by image', function () {
         /Found 3 elements.*elementsCacheOverflowPolicy/,
       );
     });
+    it('should ignore the case and spaces of the overflow policy', async function () {
+      f = new ImageElementFinder(2);
+      sandbox.stub(f, 'getScreenshotForImageFind').returns({screenshot} as any);
+      await (d as any).settings.update({elementsCacheOverflowPolicy: ' THROW '});
+      compareStub.resolves([rect, {...rect, x: 50}, {...rect, x: 60}].map((r) => ({rect: r, score})));
+      await assert.rejects(f.findByImage(template, d as any, {multiple: true}), /Found 3 elements/);
+    });
     it('should return the matches that fit the cache if the overflow policy is throw', async function () {
       await (d as any).settings.update({elementsCacheOverflowPolicy: 'throw'});
       compareStub.resolves([{rect, score}]);

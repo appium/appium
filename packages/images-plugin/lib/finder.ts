@@ -64,6 +64,11 @@ export interface ImageElementFinderOpts {
   log?: AppiumLogger;
 }
 
+/** Matches the drivers: case and surrounding spaces are ignored, unknown values mean `truncate` */
+function normalizeOverflowPolicy(value: unknown): ElementsCacheOverflowPolicy {
+  return typeof value === 'string' && value.trim().toLowerCase() === 'throw' ? 'throw' : 'truncate';
+}
+
 export class ImageElementFinder {
   private _imgElCache: LRUCache<string, ImageElement>;
 
@@ -213,7 +218,7 @@ export class ImageElementFinder {
       getContainerRect,
       pixelScale: lookup.pixelScale,
       rectInPixels: inPixels,
-      overflowPolicy: settings.elementsCacheOverflowPolicy,
+      overflowPolicy: normalizeOverflowPolicy(settings.elementsCacheOverflowPolicy),
     });
   }
 

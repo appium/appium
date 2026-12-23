@@ -12,7 +12,7 @@ import type {
   UniversalNameMap,
   UnknownNames,
 } from './types.js';
-import {normalizeAttributeValues} from './xml.js';
+import {normalizeAttributeValues, XML_ENTITY_DECODER} from './xml.js';
 
 export const ATTR_PREFIX = '@_';
 export const IDX_PATH_PREFIX = `${ATTR_PREFIX}indexPath`;
@@ -23,6 +23,8 @@ export const IDX_PATH_PREFIX = `${ATTR_PREFIX}indexPath`;
 const ATTRS_KEY = ':@';
 const TEXT_NODE_NAME = '#text';
 const PI_NAME_PREFIX = '?';
+// any character other than the four that XML counts as whitespace
+const XML_NON_WHITESPACE_PATTERN = /[^ \t\n\r]/;
 
 /**
  * Transforms source XML to universal format
@@ -284,10 +286,11 @@ const singletonXmlParser = util.memoize(function makeXmlParser() {
     preserveOrder: true,
     // decode numeric character references such as &#10; for a line break in an attribute value.
     // otherwise they stay literal text and the builder escapes their '&' again
-    htmlEntities: true,
-    // keep spaces at the start and end of attribute values. text nodes are still trimmed, which
-    // drops the whitespace-only ones between elements, so the output indentation stays the same
+    entityDecoder: XML_ENTITY_DECODER,
+    // keep spaces at the start and end of attribute values. text that is only XML whitespace, such
+    // as the indentation between elements, is still dropped, so the output indentation stays the
+    // same. other text and CDATA content are kept as they are
     trimValues: false,
-    tagValueProcessor: (_name, value) => value.trim(),
+    tagValueProcessor: (_name, value) => (XML_NON_WHITESPACE_PATTERN.test(value) ? value : ''),
   });
 });

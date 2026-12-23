@@ -312,6 +312,21 @@ describe('.getResponseForW3CError', function () {
     const proxyError = new errors.ProxyRequestError('Proxy request failed', {value}, 404);
     assert.deepStrictEqual(getResponseForW3CError(proxyError), [404, {value}]);
   });
+
+  const w3cBody = {value: {error: 'no such element', message: 'An element could not be located'}};
+  for (const [description, body, status] of [
+    ['is not W3C-shaped', 'Bad Gateway', 502],
+    ['has no status', w3cBody, undefined],
+    ['has a non-error status', w3cBody, 200],
+  ] as const) {
+    it(`should respond with an unknown error if the downstream response of a ProxyRequestError ${description}`, function () {
+      const proxyError = new errors.ProxyRequestError('Proxy request failed', body, status);
+      const [httpStatus, {value}] = getResponseForW3CError(proxyError);
+      assert.strictEqual(httpStatus, 500);
+      assert.strictEqual(value.error, 'unknown error');
+      assert.strictEqual(value.message, 'Proxy request failed');
+    });
+  }
 });
 
 describe('.getActualError', function () {

@@ -907,7 +907,9 @@ export function errorFromW3CJsonCode(
 /**
  * Convert an Appium error to proper W3C HTTP response
  *
- * @param err The error that needs to be translated
+ * @param err The error that needs to be translated. A `ProxyRequestError` is unwrapped, so the
+ * response contains the downstream error, or `unknown error` if the downstream response is not
+ * a valid W3C error
  */
 export function getResponseForW3CError(err: any): [number, {value: W3CError}] {
   const protocolErrorToResponse: (e: ProtocolError) => [number, {value: W3CError}] = (e: ProtocolError) => [

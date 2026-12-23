@@ -327,6 +327,15 @@ describe('.getResponseForW3CError', function () {
       assert.strictEqual(value.message, 'Proxy request failed');
     });
   }
+
+  for (const err of [null, undefined]) {
+    it(`should respond with an unknown error if ${err} was thrown`, function () {
+      const [httpStatus, {value}] = getResponseForW3CError(err);
+      assert.strictEqual(httpStatus, 500);
+      assert.strictEqual(value.error, 'unknown error');
+      assert.ok(value.message);
+    });
+  }
 });
 
 describe('.getActualError', function () {

@@ -924,16 +924,16 @@ export function getResponseForW3CError(err: any): [number, {value: W3CError}] {
     },
   ];
 
-  // err is ProtocolError
-  if (['error', 'w3cStatus'].every((prop) => Object.hasOwn(err, prop))) {
+  // err is ProtocolError. Anything can be thrown, including null and undefined
+  if (['error', 'w3cStatus'].every((prop) => Object.hasOwn(err ?? {}, prop))) {
     return protocolErrorToResponse(err);
   }
 
   // err is ProxyRequestError. getActualError comes from the class prototype, so it is never an
   // own property of the error
-  if (typeof err.getActualError === 'function') {
+  if (typeof err?.getActualError === 'function') {
     return protocolErrorToResponse(err.getActualError());
   }
 
-  return protocolErrorToResponse(new UnknownError(err.message, err));
+  return protocolErrorToResponse(new UnknownError(err?.message, err));
 }

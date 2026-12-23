@@ -467,6 +467,14 @@ describe('image element LRU cache', function () {
       assert.strictEqual(warn.callCount, 1);
     });
 
+    it('should fail instead of truncating if the overflow policy is throw', function () {
+      const finder = new ImageElementFinder(3);
+      const els = makeEls(5);
+      assert.throws(() => finder.registerImageElements(els, 'throw'), /Found 5 elements/);
+      assert.strictEqual(finder.getImageElement(els[0].id), undefined);
+      assert.strictEqual(finder.registerImageElements(els.slice(0, 3), 'throw').length, 3);
+    });
+
     it('should work without a logger and with the count-only constructor', function () {
       const finder = new ImageElementFinder(1);
       const els = makeEls(2);

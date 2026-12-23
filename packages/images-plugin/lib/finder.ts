@@ -11,10 +11,12 @@ import {
   DEFAULT_FIX_IMAGE_TEMPLATE_SCALE,
   DEFAULT_SETTINGS,
   DEFAULT_TEMPLATE_IMAGE_SCALE,
+  ELEMENTS_CACHE_OVERFLOW_POLICIES,
   MATCH_TEMPLATE_MODE,
 } from './constants.js';
 import {ImageElement} from './image-element.js';
 import type {
+  ElementsCacheOverflowPolicy,
   FindByImageOptions,
   ImageSettings,
   ImageTemplateSettings,
@@ -46,6 +48,7 @@ type WaitForMatchesOptions = ImageMatchOptions & {
 type CreateImageElementsOptions = ImageMatchOptions & {
   shouldCheckStaleness: boolean;
   rectInPixels: boolean;
+  overflowPolicy: ElementsCacheOverflowPolicy;
 };
 
 type ScreenshotForImageFind = Screenshot & {
@@ -90,9 +93,10 @@ export class ImageElementFinder {
 
   /**
    * Registers as many elements as the cache can hold at once, in order.
-   * The rest is dropped, so that every returned element id stays resolvable.
+   * The rest is dropped, so that every returned element id stays resolvable,
+   * or the call fails if the overflow policy is `throw`.
    */
-  registerImageElements(imgEls: ImageElement[]): Element[] {
+  registerImageElements(imgEls: ImageElement[], overflowPolicy: ElementsCacheOverflowPolicy = 'truncate'): Element[] {
     const kept: ImageElement[] = [];
     let totalSize = 0;
     for (const imgEl of imgEls) {
@@ -106,6 +110,13 @@ export class ImageElementFinder {
       totalSize += size;
     }
     if (kept.length < imgEls.length) {
+      if (overflowPolicy === 'throw') {
+        throw new errors.InvalidArgumentError(
+          `Found ${imgEls.length} elements, which exceeds the element cache limits ` +
+            `(${this._maxItems} elements, ${this._maxSizeBytes} bytes). Use a narrower locator ` +
+            `or set the 'elementsCacheOverflowPolicy' setting to 'truncate'`,
+        );
+      }
       this.log.warn(
         `Found ${imgEls.length} elements, but only the first ${kept.length} are returned ` +
           `because of the element cache limits (${this._maxItems} elements, ` +
@@ -147,6 +158,12 @@ export class ImageElementFinder {
     }: FindByImageOptions = {},
   ): Promise<Element | Element[] | ImageElement> {
     const settings: ImageSettings = {...DEFAULT_SETTINGS, ...driver.settings.getSettings()};
+    if (!ELEMENTS_CACHE_OVERFLOW_POLICIES.includes(settings.elementsCacheOverflowPolicy)) {
+      throw new errors.InvalidArgumentError(
+        `Incorrect elementsCacheOverflowPolicy setting '${settings.elementsCacheOverflowPolicy}'. ` +
+          `Must be one of ${JSON.stringify(ELEMENTS_CACHE_OVERFLOW_POLICIES)}`,
+      );
+    }
     // The inherited container may come from the other normalization mode, so bring it to the current one
     const inPixels = !settings.fixImageFindScreenshotDims;
     let containerRect = inheritedContainerRect;
@@ -203,6 +220,7 @@ export class ImageElementFinder {
       getContainerRect,
       pixelScale: lookup.pixelScale,
       rectInPixels: inPixels,
+      overflowPolicy: settings.elementsCacheOverflowPolicy,
     });
   }
 
@@ -631,6 +649,7 @@ export class ImageElementFinder {
       getContainerRect,
       pixelScale,
       rectInPixels,
+      overflowPolicy,
     }: CreateImageElementsOptions,
   ): Element | Element[] | ImageElement {
     const elements = matches.map(({rect, score, visualization}) => {
@@ -656,7 +675,7 @@ export class ImageElementFinder {
       return elements[0];
     }
 
-    const registeredElements = this.registerImageElements(elements);
+    const registeredElements = this.registerImageElements(elements, overflowPolicy);
     return multiple ? registeredElements : registeredElements[0];
   }
 

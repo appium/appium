@@ -14,6 +14,8 @@ export const MATCH_FEATURES_MODE = 'matchFeatures';
 export const GET_SIMILARITY_MODE = 'getSimilarity';
 export const MATCH_TEMPLATE_MODE = 'matchTemplate';
 
+export const ELEMENTS_CACHE_OVERFLOW_POLICIES = ['truncate', 'throw'] as const;
+
 export const DEFAULT_MATCH_THRESHOLD = 0.4;
 
 export const DEFAULT_FIX_IMAGE_TEMPLATE_SCALE = 1;
@@ -29,4 +31,5 @@ export const DEFAULT_SETTINGS = node.deepFreeze({
   autoUpdateImageElementPosition: false,
   imageElementTapStrategy: IMAGE_EL_TAP_STRATEGY_W3C,
   getMatchedImageResult: false,
+  elementsCacheOverflowPolicy: 'truncate',
 }) as ImageSettings;

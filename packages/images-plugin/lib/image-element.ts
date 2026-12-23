@@ -1,4 +1,4 @@
-import {util} from '@appium/support';
+import {logger, util} from '@appium/support';
 import type {ActionSequence, AppiumLogger, Element, ExternalDriver, Rect} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
@@ -27,7 +27,7 @@ export interface ImageFinder {
  */
 export interface ImageElementOpts {
   /** the logger to write the element messages to */
-  log: AppiumLogger;
+  log?: AppiumLogger;
   /** the image which was used to find this ImageElement */
   template: Buffer;
   /** bounds of matched image element */
@@ -67,7 +67,7 @@ export class ImageElement {
   rectInPixels: boolean;
 
   constructor({
-    log,
+    log = logger.getLogger('ImageElement'),
     template,
     rect,
     score,

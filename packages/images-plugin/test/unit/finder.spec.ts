@@ -11,7 +11,6 @@ import {createSandbox, type SinonSandbox} from 'sinon';
 import {IMAGE_STRATEGY} from '../../lib/constants.js';
 import type {ImageElementFinder as TImageElementFinder} from '../../lib/finder.js';
 import {ImageElement} from '../../lib/image-element.js';
-import {testLog} from './test-log.js';
 
 // finder.js and plugin.js both statically import compareImages from compare.js;
 // the mock must be registered before they are loaded, since ESM bindings are
@@ -127,7 +126,7 @@ describe('finding elements by image', function () {
 
     beforeEach(function () {
       d = new PluginDriver();
-      f = new ImageElementFinder(testLog);
+      f = new ImageElementFinder();
       compareStub.reset();
       compareStub.resolves({rect, score});
       basicStub(d, f);
@@ -525,7 +524,7 @@ describe('finding elements by image', function () {
     const basicTemplateBuf = Buffer.from(basicTemplate, 'base64');
 
     beforeEach(async function () {
-      f = new ImageElementFinder(testLog);
+      f = new ImageElementFinder();
     });
 
     it('should not fix template size scale if no scale value', async function () {
@@ -637,7 +636,7 @@ describe('finding elements by image', function () {
   });
 
   describe('ensureTemplateSize', function () {
-    const f = new ImageElementFinder(testLog);
+    const f = new ImageElementFinder();
 
     it('should not resize the template if it is smaller than the screen', async function () {
       const [width, height] = TINY_PNG_DIMS.map((n) => n * 2);
@@ -661,13 +660,13 @@ describe('finding elements by image', function () {
 
     beforeEach(function () {
       d = new PluginDriver();
-      f = new ImageElementFinder(testLog);
+      f = new ImageElementFinder();
       sandbox.stub(d, 'getScreenshot').resolves(TINY_PNG);
     });
 
     it('should fail if driver does not support getScreenshot', async function () {
       await assert.rejects(
-        new ImageElementFinder(testLog).getScreenshotForImageFind(new BaseDriver<Constraints>({} as any) as any, {
+        new ImageElementFinder().getScreenshotForImageFind(new BaseDriver<Constraints>({} as any) as any, {
           width: 100,
           height: 100,
         }),

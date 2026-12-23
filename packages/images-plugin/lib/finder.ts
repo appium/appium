@@ -1,4 +1,5 @@
 import {NoImageOccurrencesError} from '@appium/opencv';
+import {logger} from '@appium/support';
 import type {AppiumLogger, Element, ExternalDriver, Rect, Size} from '@appium/types';
 import {errors} from 'appium/driver.js';
 import {ConditionUnmetError} from 'asyncbox';
@@ -54,17 +55,24 @@ type ScreenshotForImageFind = Screenshot & {
   pixelScale?: ScreenshotScale;
 };
 
+export interface ImageElementFinderOpts {
+  /** The maximum total size of the cached elements in bytes */
+  maxSizeBytes?: number;
+  /** The logger to write the finder (and its elements) messages to */
+  log?: AppiumLogger;
+}
+
 export class ImageElementFinder {
   private _imgElCache: LRUCache<string, ImageElement>;
 
   private readonly _maxItems: number;
   private readonly _maxSizeBytes: number;
 
-  constructor(
-    private readonly log: AppiumLogger,
-    max: number = MAX_CACHE_ITEMS,
-    maxSizeBytes: number = MAX_CACHE_SIZE_BYTES,
-  ) {
+  private readonly log: AppiumLogger;
+
+  constructor(max: number = MAX_CACHE_ITEMS, opts: ImageElementFinderOpts = {}) {
+    const {maxSizeBytes = MAX_CACHE_SIZE_BYTES, log = logger.getLogger('ImageElementFinder')} = opts;
+    this.log = log;
     this._maxItems = max;
     this._maxSizeBytes = maxSizeBytes;
     this._imgElCache = new LRUCache({
@@ -88,9 +96,10 @@ export class ImageElementFinder {
     const kept: ImageElement[] = [];
     let totalSize = 0;
     for (const imgEl of imgEls) {
-      this.assertFitsCache(imgEl);
       const size = this.sizeOf(imgEl);
-      if (kept.length > 0 && (kept.length >= this._maxItems || totalSize + size > this._maxSizeBytes)) {
+      if (kept.length === 0) {
+        this.assertFitsCache(imgEl);
+      } else if (kept.length >= this._maxItems || totalSize + size > this._maxSizeBytes) {
         break;
       }
       kept.push(imgEl);

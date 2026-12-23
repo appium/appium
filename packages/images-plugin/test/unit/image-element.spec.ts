@@ -10,7 +10,6 @@ import {IMAGE_ELEMENT_PREFIX} from '../../lib/constants.js';
 import {ImageElementFinder} from '../../lib/finder.js';
 import {ImageElement} from '../../lib/image-element.js';
 import {getImgElFromArgs} from '../../lib/plugin.js';
-import {testLog} from './test-log.js';
 
 const defRect = {x: 100, y: 110, width: 50, height: 25};
 const defTemplate = Buffer.from('iVBORasdf', 'base64');
@@ -31,7 +30,6 @@ describe('ImageElement', function () {
   describe('.size', function () {
     it('should return the width and height of the image el', function () {
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -43,7 +41,6 @@ describe('ImageElement', function () {
   describe('.location', function () {
     it('should return the location of the image el', function () {
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -55,7 +52,6 @@ describe('ImageElement', function () {
   describe('.center', function () {
     it('should return the center location of the image el', function () {
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -70,7 +66,6 @@ describe('ImageElement', function () {
   describe('.asElement', function () {
     it('should get the webdriver object representation of the element', function () {
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -82,13 +77,11 @@ describe('ImageElement', function () {
   describe('.equals', function () {
     it('should say two image elements with same rect are equal', function () {
       const el1 = new ImageElement({
-        log: testLog,
         template: Buffer.from('foo'),
         rect: defRect,
         score: 1.0,
       });
       const el2 = new ImageElement({
-        log: testLog,
         template: Buffer.from('bar'),
         rect: defRect,
         score: 1.0,
@@ -98,13 +91,11 @@ describe('ImageElement', function () {
     });
     it('should say two image elements with different rect are not equal', function () {
       const el1 = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: {...defRect, x: 0},
         score: 1.0,
       });
       const el2 = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -116,7 +107,6 @@ describe('ImageElement', function () {
 
   describe('geometry in device points', function () {
     const el = new ImageElement({
-      log: testLog,
       template: defTemplate,
       rect: {x: 60, y: 330, width: 60, height: 30},
       score: 1.0,
@@ -138,7 +128,6 @@ describe('ImageElement', function () {
     it('should reject an invalid tap strategy', async function () {
       const d = new BaseDriver<Constraints>({} as any);
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -148,10 +137,9 @@ describe('ImageElement', function () {
     });
     it('should try to check for image element staleness, and throw if stale', async function () {
       const d = new BaseDriver<Constraints>({} as any);
-      const f = new ImageElementFinder(testLog);
+      const f = new ImageElementFinder();
       sandbox.stub(f, 'findByImage').throws();
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -175,9 +163,8 @@ describe('ImageElement', function () {
       const d = new BaseDriver<Constraints>({} as any);
       (d as any).performActions = () => {};
       sandbox.stub(d as any, 'performActions');
-      const f = new ImageElementFinder(testLog);
+      const f = new ImageElementFinder();
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -185,7 +172,6 @@ describe('ImageElement', function () {
       });
       const newRect = {...defRect, x: defRect.x + 10, y: defRect.y + 5};
       const elPos2 = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: newRect,
         score: 1.0,
@@ -202,9 +188,8 @@ describe('ImageElement', function () {
     it('should update the pixel scale together with the position', async function () {
       const d = new BaseDriver<Constraints>({} as any);
       (d as any).performActions = () => {};
-      const f = new ImageElementFinder(testLog);
+      const f = new ImageElementFinder();
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: {x: 60, y: 330, width: 60, height: 60},
         score: 1.0,
@@ -214,7 +199,6 @@ describe('ImageElement', function () {
       });
       // the screenshot is normalized now, so the new rect is in device points
       const moved = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: {x: 20, y: 110, width: 20, height: 20},
         score: 1.0,
@@ -229,9 +213,8 @@ describe('ImageElement', function () {
     it('should keep the container crop in the units of the rect after an update', async function () {
       const d = new BaseDriver<Constraints>({} as any);
       (d as any).performActions = () => {};
-      const f = new ImageElementFinder(testLog);
+      const f = new ImageElementFinder();
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: {x: 60, y: 330, width: 60, height: 60},
         score: 1.0,
@@ -242,7 +225,6 @@ describe('ImageElement', function () {
       });
       // found again after the screenshot got normalized, so the crop is in points now
       const moved = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: {x: 20, y: 110, width: 20, height: 20},
         score: 1.0,
@@ -263,7 +245,6 @@ describe('ImageElement', function () {
       (d as any).performActions = () => {};
       const actionStub = sandbox.stub(d as any, 'performActions');
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -282,7 +263,6 @@ describe('ImageElement', function () {
       (d as any).performTouch = () => {};
       const actionStub = sandbox.stub(d as any, 'performTouch');
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -303,7 +283,6 @@ describe('ImageElement', function () {
       (d as any).performTouch = () => {};
       const touchStub = sandbox.stub(d as any, 'performTouch');
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -322,7 +301,6 @@ describe('ImageElement', function () {
     it('should throw if driver does not implement any type of action', async function () {
       const d = new BaseDriver<Constraints>({} as any);
       const el = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -337,9 +315,8 @@ describe('ImageElement', function () {
 
   describe('#execute', function () {
     // aGFwcHkgdGVzdGluZw== is 'happy testing'
-    const f = new ImageElementFinder(testLog);
+    const f = new ImageElementFinder();
     const imgEl = new ImageElement({
-      log: testLog,
       template: defTemplate,
       rect: defRect,
       score: 0,
@@ -392,7 +369,6 @@ describe('ImageElement', function () {
     });
     it('should get null as visual of element by default', async function () {
       const imgElement = new ImageElement({
-        log: testLog,
         template: defTemplate,
         rect: defRect,
         score: 1.0,
@@ -414,36 +390,32 @@ describe('ImageElement', function () {
 describe('image element LRU cache', function () {
   it('should accept and cache image elements', function () {
     const el1 = new ImageElement({
-      log: testLog,
       template: defTemplate,
       rect: defRect,
       score: 1.0,
     });
     const el2 = new ImageElement({
-      log: testLog,
       template: defTemplate,
       rect: defRect,
       score: 1.0,
     });
-    const finder = new ImageElementFinder(testLog);
+    const finder = new ImageElementFinder();
     finder.registerImageElement(el1);
     assert.strictEqual(el1.equals(finder.getImageElement(el1.id)!), true);
     assert.strictEqual(finder.getImageElement(el2.id), undefined);
   });
   it('once cache reaches max size, should eject image elements', function () {
     const el1 = new ImageElement({
-      log: testLog,
       template: defTemplate,
       rect: defRect,
       score: 1.0,
     });
     const el2 = new ImageElement({
-      log: testLog,
       template: defTemplate,
       rect: defRect,
       score: 1.0,
     });
-    const finder = new ImageElementFinder(testLog, 1);
+    const finder = new ImageElementFinder(1);
     finder.registerImageElement(el1);
     assert.notStrictEqual(finder.getImageElement(el1.id), undefined);
     finder.registerImageElement(el2);
@@ -453,20 +425,10 @@ describe('image element LRU cache', function () {
 
   describe('registerImageElements', function () {
     const makeEls = (count: number, match: Buffer | null = null) =>
-      Array.from(
-        {length: count},
-        () =>
-          new ImageElement({
-            log: testLog,
-            template: defTemplate,
-            rect: defRect,
-            score: 1.0,
-            match,
-          }),
-      );
+      Array.from({length: count}, () => new ImageElement({template: defTemplate, rect: defRect, score: 1.0, match}));
 
     it('should keep every returned element resolvable when the count limit is exceeded', function () {
-      const finder = new ImageElementFinder(testLog, 3);
+      const finder = new ImageElementFinder(3);
       const els = makeEls(5);
       const result = finder.registerImageElements(els);
       assert.deepStrictEqual(
@@ -480,7 +442,7 @@ describe('image element LRU cache', function () {
 
     it('should truncate the result when the size limit is exceeded', function () {
       const match = Buffer.alloc(1000);
-      const finder = new ImageElementFinder(testLog, 100, 2 * (defTemplate.length + match.length) + 1);
+      const finder = new ImageElementFinder(100, {maxSizeBytes: 2 * (defTemplate.length + match.length) + 1});
       const els = makeEls(5, match);
       const result = finder.registerImageElements(els);
       assert.strictEqual(result.length, 2);
@@ -489,8 +451,31 @@ describe('image element LRU cache', function () {
       }
     });
 
+    it('should keep the valid prefix when a later element exceeds the limits', function () {
+      const warn = createSandbox().stub();
+      const finder = new ImageElementFinder(1, {maxSizeBytes: 10, log: {warn} as any});
+      const [small, big] = [9, 11].map(
+        (size) => new ImageElement({template: Buffer.alloc(size), rect: defRect, score: 1.0}),
+      );
+      const result = finder.registerImageElements([small, big]);
+      assert.deepStrictEqual(
+        result.map((el) => util.unwrapElement(el)),
+        [small.id],
+      );
+      assert.notStrictEqual(finder.getImageElement(small.id), undefined);
+      assert.strictEqual(finder.getImageElement(big.id), undefined);
+      assert.strictEqual(warn.callCount, 1);
+    });
+
+    it('should work without a logger and with the count-only constructor', function () {
+      const finder = new ImageElementFinder(1);
+      const els = makeEls(2);
+      assert.strictEqual(finder.registerImageElements(els).length, 1);
+      assert.strictEqual(finder.getImageElement(els[0].id) !== undefined, true);
+    });
+
     it('should reject an element that exceeds the size limit', function () {
-      const finder = new ImageElementFinder(testLog, 100, 1);
+      const finder = new ImageElementFinder(100, {maxSizeBytes: 1});
       const [el] = makeEls(1);
       assert.throws(() => finder.registerImageElement(el), /exceeds the cache size limit/);
       assert.throws(() => finder.registerImageElements([el]), /exceeds the cache size limit/);

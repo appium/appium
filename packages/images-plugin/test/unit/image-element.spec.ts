@@ -422,6 +422,66 @@ describe('image element LRU cache', function () {
     assert.strictEqual(finder.getImageElement(el1.id), undefined);
     assert.notStrictEqual(finder.getImageElement(el2.id), undefined);
   });
+
+  describe('registerImageElements', function () {
+    const makeEls = (count: number, match: Buffer | null = null) =>
+      Array.from({length: count}, () => new ImageElement({template: defTemplate, rect: defRect, score: 1.0, match}));
+
+    it('should keep every returned element resolvable when the count limit is exceeded', function () {
+      const finder = new ImageElementFinder(3);
+      const els = makeEls(5);
+      const result = finder.registerImageElements(els);
+      assert.deepStrictEqual(
+        result.map((el) => util.unwrapElement(el)),
+        els.slice(0, 3).map((el) => el.id),
+      );
+      for (const el of els.slice(0, 3)) {
+        assert.notStrictEqual(finder.getImageElement(el.id), undefined);
+      }
+    });
+
+    it('should truncate the result when the size limit is exceeded', function () {
+      const match = Buffer.alloc(1000);
+      const finder = new ImageElementFinder(100, {maxSizeBytes: 2 * (defTemplate.length + match.length) + 1});
+      const els = makeEls(5, match);
+      const result = finder.registerImageElements(els);
+      assert.strictEqual(result.length, 2);
+      for (const el of els.slice(0, 2)) {
+        assert.notStrictEqual(finder.getImageElement(el.id), undefined);
+      }
+    });
+
+    it('should keep the valid prefix when a later element exceeds the limits', function () {
+      const warn = createSandbox().stub();
+      const finder = new ImageElementFinder(1, {maxSizeBytes: 10, log: {warn} as any});
+      const [small, big] = [9, 11].map(
+        (size) => new ImageElement({template: Buffer.alloc(size), rect: defRect, score: 1.0}),
+      );
+      const result = finder.registerImageElements([small, big]);
+      assert.deepStrictEqual(
+        result.map((el) => util.unwrapElement(el)),
+        [small.id],
+      );
+      assert.notStrictEqual(finder.getImageElement(small.id), undefined);
+      assert.strictEqual(finder.getImageElement(big.id), undefined);
+      assert.strictEqual(warn.callCount, 1);
+    });
+
+    it('should work without a logger and with the count-only constructor', function () {
+      const finder = new ImageElementFinder(1);
+      const els = makeEls(2);
+      assert.strictEqual(finder.registerImageElements(els).length, 1);
+      assert.strictEqual(finder.getImageElement(els[0].id) !== undefined, true);
+    });
+
+    it('should reject an element that exceeds the size limit', function () {
+      const finder = new ImageElementFinder(100, {maxSizeBytes: 1});
+      const [el] = makeEls(1);
+      assert.throws(() => finder.registerImageElement(el), /exceeds the cache size limit/);
+      assert.throws(() => finder.registerImageElements([el]), /exceeds the cache size limit/);
+      assert.strictEqual(finder.getImageElement(el.id), undefined);
+    });
+  });
 });
 
 describe('getImgElFromArgs', function () {

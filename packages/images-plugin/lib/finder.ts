@@ -1,5 +1,6 @@
 import {NoImageOccurrencesError} from '@appium/opencv';
-import type {Element, ExternalDriver, Rect, Size} from '@appium/types';
+import {logger} from '@appium/support';
+import type {AppiumLogger, Element, ExternalDriver, Rect, Size} from '@appium/types';
 import {errors} from 'appium/driver.js';
 import {ConditionUnmetError} from 'asyncbox';
 import {LRUCache} from 'lru-cache';
@@ -13,7 +14,6 @@ import {
   MATCH_TEMPLATE_MODE,
 } from './constants.js';
 import {ImageElement} from './image-element.js';
-import {log} from './logger.js';
 import type {
   FindByImageOptions,
   ImageSettings,
@@ -27,7 +27,7 @@ import type {
 // Pixel is basically under 1080 for example. 100K is probably enough for a while.
 const FLOAT_PRECISION = 100000;
 const MAX_CACHE_ITEMS = 100;
-const MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1000;
+const MAX_CACHE_SIZE_BYTES = 100 * 1024 * 1024;
 
 // The message covers errors of asyncbox < 6.6.0 (no `code`)
 const LEGACY_CONDITION_UNMET_PATTERN = /Condition unmet/;
@@ -55,20 +55,64 @@ type ScreenshotForImageFind = Screenshot & {
   pixelScale?: ScreenshotScale;
 };
 
+export interface ImageElementFinderOpts {
+  /** The maximum total size of the cached elements in bytes */
+  maxSizeBytes?: number;
+  /** The logger to write the finder (and its elements) messages to */
+  log?: AppiumLogger;
+}
+
 export class ImageElementFinder {
   private _imgElCache: LRUCache<string, ImageElement>;
 
-  constructor(max: number = MAX_CACHE_ITEMS) {
+  private readonly _maxItems: number;
+  private readonly _maxSizeBytes: number;
+
+  private readonly log: AppiumLogger;
+
+  constructor(max: number = MAX_CACHE_ITEMS, opts: ImageElementFinderOpts = {}) {
+    const {maxSizeBytes = MAX_CACHE_SIZE_BYTES, log = logger.getLogger('ImageElementFinder')} = opts;
+    this.log = log;
+    this._maxItems = max;
+    this._maxSizeBytes = maxSizeBytes;
     this._imgElCache = new LRUCache({
-      ttl: MAX_CACHE_AGE_MS,
-      updateAgeOnGet: true,
       max,
+      maxSize: maxSizeBytes,
+      sizeCalculation: (imgEl) => this.sizeOf(imgEl),
     });
   }
 
   registerImageElement(imgEl: ImageElement): Element {
+    this.assertFitsCache(imgEl);
     this._imgElCache.set(imgEl.id, imgEl);
     return imgEl.asElement();
+  }
+
+  /**
+   * Registers as many elements as the cache can hold at once, in order.
+   * The rest is dropped, so that every returned element id stays resolvable.
+   */
+  registerImageElements(imgEls: ImageElement[]): Element[] {
+    const kept: ImageElement[] = [];
+    let totalSize = 0;
+    for (const imgEl of imgEls) {
+      const size = this.sizeOf(imgEl);
+      if (kept.length === 0) {
+        this.assertFitsCache(imgEl);
+      } else if (kept.length >= this._maxItems || totalSize + size > this._maxSizeBytes) {
+        break;
+      }
+      kept.push(imgEl);
+      totalSize += size;
+    }
+    if (kept.length < imgEls.length) {
+      this.log.warn(
+        `Found ${imgEls.length} elements, but only the first ${kept.length} are returned ` +
+          `because of the element cache limits (${this._maxItems} elements, ` +
+          `${this._maxSizeBytes} bytes). Use a narrower locator`,
+      );
+    }
+    return kept.map((imgEl) => this.registerImageElement(imgEl));
   }
 
   getImageElement(imgElId: string): ImageElement | undefined {
@@ -116,7 +160,7 @@ export class ImageElementFinder {
         height: containerRect.height * ky,
       };
     }
-    log.info(`Finding image element with match threshold ${settings.imageMatchThreshold}`);
+    this.log.info(`Finding image element with match threshold ${settings.imageMatchThreshold}`);
     if (!driver.getWindowRect) {
       throw new Error("This driver does not support the required 'getWindowRect' command");
     }
@@ -177,7 +221,7 @@ export class ImageElementFinder {
       throw new Error(`Template width/height cannot be determined. Is it a valid image?`);
     }
 
-    log.info(
+    this.log.info(
       `Template image is ${tplWidth}x${tplHeight}. Bounding rectangle size is ${maxSize.width}x${maxSize.height}`,
     );
     // if the template fits inside the screen dimensions, we're good
@@ -185,7 +229,7 @@ export class ImageElementFinder {
       return template;
     }
 
-    log.info(
+    this.log.info(
       `Scaling template image from ${tplWidth}x${tplHeight} to match ` +
         `the bounding rectangle at ${maxSize.width}x${maxSize.height}`,
     );
@@ -258,12 +302,12 @@ export class ImageElementFinder {
     // if the user has requested not to correct for aspect or size differences
     // between the screenshot and the screen, just return the screenshot now
     if (!fixImageFindScreenshotDims) {
-      log.info(`Not verifying screenshot dimensions match screen`);
+      this.log.info(`Not verifying screenshot dimensions match screen`);
       return await applyContainer(screenshot);
     }
 
     if (screenSize.width < 1 || screenSize.height < 1) {
-      log.warn(
+      this.log.warn(
         `The retrieved screen size ${screenSize.width}x${screenSize.height} does ` +
           `not seem to be valid. No changes will be applied to the screenshot`,
       );
@@ -272,7 +316,7 @@ export class ImageElementFinder {
 
     // otherwise, do some verification on the screenshot to make sure it matches
     // the screen size and aspect ratio
-    log.info('Verifying screenshot size and aspect ratio');
+    this.log.info('Verifying screenshot size and aspect ratio');
 
     let imgObj = sharp(screenshot);
     let shotWidth: number | undefined;
@@ -290,7 +334,7 @@ export class ImageElementFinder {
       if (containerRect) {
         throw invalidScreenshotError();
       }
-      log.warn(
+      this.log.warn(
         `The retrieved screenshot size ${shotWidth}x${shotHeight} does ` +
           `not seem to be valid. No changes will be applied to the screenshot`,
       );
@@ -304,7 +348,7 @@ export class ImageElementFinder {
     if (screenSize.width === shotWidth && screenSize.height === shotHeight) {
       // the height and width of the screenshot and the device screen match, which
       // means we should be safe when doing template matches
-      log.info('Screenshot size matched screen size');
+      this.log.info('Screenshot size matched screen size');
       return await applyContainer(screenshot, undefined, {
         img: imgObj,
         size: {width: shotWidth, height: shotHeight},
@@ -322,12 +366,12 @@ export class ImageElementFinder {
     const screenAR = screenSize.width / screenSize.height;
     const shotAR = shotWidth / shotHeight;
     if (Math.round(screenAR * FLOAT_PRECISION) === Math.round(shotAR * FLOAT_PRECISION)) {
-      log.info(
+      this.log.info(
         `Screenshot aspect ratio '${shotAR}' (${shotWidth}x${shotHeight}) matched ` +
           `screen aspect ratio '${screenAR}' (${screenSize.width}x${screenSize.height})`,
       );
     } else {
-      log.warn(
+      this.log.warn(
         `When trying to find an element, determined that the screen ` +
           `aspect ratio and screenshot aspect ratio are different. Screen ` +
           `is ${screenSize.width}x${screenSize.height} whereas screenshot is ` +
@@ -350,7 +394,7 @@ export class ImageElementFinder {
       const scaleFactor = Math.min(xScale, yScale);
       const [newWidth, newHeight] = [shotWidth * scaleFactor, shotHeight * scaleFactor].map(Math.trunc);
 
-      log.warn(
+      this.log.warn(
         `Resizing screenshot to ${newWidth}x${newHeight} to match ` +
           `screen aspect ratio so that image element coordinates have a ` +
           `greater chance of being correct.`,
@@ -372,7 +416,7 @@ export class ImageElementFinder {
     // screenshot size like `@driver.window_rect #=>x=0, y=0, width=1080, height=1794` and
     // `"deviceScreenSize"=>"1080x1920"`
     if (screenSize.width !== shotWidth && screenSize.height !== shotHeight) {
-      log.info(
+      this.log.info(
         `Scaling screenshot from ${shotWidth}x${shotHeight} to match ` +
           `screen at ${screenSize.width}x${screenSize.height}`,
       );
@@ -462,8 +506,8 @@ export class ImageElementFinder {
 
     const scaledWidth = baseTempWidth * xScale;
     const scaledHeight = baseTempHeigh * yScale;
-    log.info(`Scaling template image from ${baseTempWidth}x${baseTempHeigh} to ${scaledWidth}x${scaledHeight}`);
-    log.info(`The ratio is ${xScale} and ${yScale}`);
+    this.log.info(`Scaling template image from ${baseTempWidth}x${baseTempHeigh} to ${scaledWidth}x${scaledHeight}`);
+    this.log.info(`The ratio is ${xScale} and ${yScale}`);
     imgObj = imgObj.resize({
       width: Math.trunc(scaledWidth),
       height: Math.trunc(scaledHeight),
@@ -526,7 +570,7 @@ export class ImageElementFinder {
         // OpenCV swaps the images when the template is larger than the searched area, so such a
         // match would be outside of the container
         if (crop && templateSize && (templateSize.width > crop.width || templateSize.height > crop.height)) {
-          log.debug(`The template ${templateSize.width}x${templateSize.height} is larger than the search area`);
+          this.log.debug(`The template ${templateSize.width}x${templateSize.height} is larger than the search area`);
           return false;
         }
 
@@ -590,13 +634,14 @@ export class ImageElementFinder {
     }: CreateImageElementsOptions,
   ): Element | Element[] | ImageElement {
     const elements = matches.map(({rect, score, visualization}) => {
-      log.info(`Image template matched: ${JSON.stringify(rect)}`);
+      this.log.info(`Image template matched: ${JSON.stringify(rect)}`);
       return new ImageElement({
         template,
         rect,
         score,
         match: visualization ? Buffer.from(visualization, 'base64') : null,
         finder: this,
+        log: this.log,
         containerRect,
         getContainerRect,
         pixelScale,
@@ -611,8 +656,24 @@ export class ImageElementFinder {
       return elements[0];
     }
 
-    const registeredElements = elements.map((imgEl) => this.registerImageElement(imgEl));
+    const registeredElements = this.registerImageElements(elements);
     return multiple ? registeredElements : registeredElements[0];
+  }
+
+  /** Rejects an element that is too big to be cached, since its id could never be resolved */
+  private assertFitsCache(imgEl: ImageElement): void {
+    const size = this.sizeOf(imgEl);
+    if (size > this._maxSizeBytes) {
+      throw new errors.UnknownError(
+        `The image element takes ${size} bytes, which exceeds the cache size limit ` +
+          `of ${this._maxSizeBytes} bytes. Use a smaller template image`,
+      );
+    }
+  }
+
+  /** Approximate memory held by an element; the template is counted per element (conservative) */
+  private sizeOf(imgEl: ImageElement): number {
+    return Math.max(1, imgEl.template.length + (imgEl.match?.length ?? 0));
   }
 
   /**
@@ -675,7 +736,7 @@ export class ImageElementFinder {
     const right = Math.min(width, Math.ceil(rect.x + rect.width));
     const bottom = Math.min(height, Math.ceil(rect.y + rect.height));
     if (right <= x || bottom <= y) {
-      log.debug(`The container rectangle ${JSON.stringify(rect)} is outside of the screenshot ${width}x${height}`);
+      this.log.debug(`The container rectangle ${JSON.stringify(rect)} is outside of the screenshot ${width}x${height}`);
       return null;
     }
     const cropped = {x, y, width: right - x, height: bottom - y};

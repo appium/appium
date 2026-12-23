@@ -64,11 +64,6 @@ export interface ImageElementFinderOpts {
   log?: AppiumLogger;
 }
 
-/** Matches the drivers: case and surrounding spaces are ignored, unknown values mean `truncate` */
-function normalizeOverflowPolicy(value: unknown): ElementsCacheOverflowPolicy {
-  return typeof value === 'string' && value.trim().toLowerCase() === 'throw' ? 'throw' : 'truncate';
-}
-
 export class ImageElementFinder {
   private _imgElCache: LRUCache<string, ImageElement>;
 
@@ -797,4 +792,9 @@ function invalidScreenshotError(cause?: unknown) {
     'Screenshot width/height cannot be determined. Is it a valid image?',
     cause instanceof Error ? cause : undefined,
   );
+}
+
+/** Matches the drivers: case and surrounding spaces are ignored, unknown values mean `truncate` */
+function normalizeOverflowPolicy(value: unknown): ElementsCacheOverflowPolicy {
+  return typeof value === 'string' && value.trim().toLowerCase() === 'throw' ? 'throw' : 'truncate';
 }

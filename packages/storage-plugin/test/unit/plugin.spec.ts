@@ -3,7 +3,8 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {createHash} from 'node:crypto';
 import {EventEmitter, once} from 'node:events';
 import {createServer} from 'node:http';
-import {describe, it} from 'node:test';
+import {afterEach, beforeEach, describe, it} from 'node:test';
+import {setImmediate} from 'node:timers/promises';
 
 import {fs, tempDir} from '@appium/support';
 import type {AppiumServer, WSServer} from '@appium/types';
@@ -291,6 +292,62 @@ describe('StoragePlugin routes', function () {
       await closeSockets(secondServer);
     }
   });
+
+  describe('expiration of a pending upload', function () {
+    const content = Buffer.from('application content');
+    const item = {name: 'slow.apk', sha1: createHash('sha1').update(content).digest('hex')};
+    let clock: sinon.SinonFakeTimers;
+    let now: sinon.SinonStub;
+    let server: ReturnType<typeof makeServer>;
+    let stream: EventEmitter;
+    let send: sinon.SinonSpy;
+    let ttlMs: number;
+
+    beforeEach(async function () {
+      server = makeServer();
+      // Create the storage directory before the timers are replaced.
+      const reset = await routeCaller('/appium/storage/reset', '', server);
+      await reset({});
+      clock = sinon.useFakeTimers({now: 1, toFake: ['setTimeout', 'clearTimeout']});
+      // lru-cache keeps a reference to the original `performance` object, so only replace its method.
+      now = sinon.stub(performance, 'now').callsFake(() => clock.now);
+      const add = await routeCaller('/appium/storage/add', '', server);
+      const {body} = await add(item);
+      ttlMs = body.value.ttlMs;
+      send = sinon.spy();
+      server.webSocketsMapping[body.value.ws.events].emit('connection', Object.assign(new EventEmitter(), {send}));
+      stream = Object.assign(new EventEmitter(), {close: () => {}});
+      server.webSocketsMapping[body.value.ws.stream].emit('connection', stream);
+      await setImmediate();
+    });
+
+    afterEach(async function () {
+      stream.emit('close');
+      now.restore();
+      clock.restore();
+      await closeSockets(server);
+    });
+
+    it('should not happen while the data is being received', async function () {
+      const chunkSize = 5;
+      for (let offset = 0; offset < content.length; offset += chunkSize) {
+        clock.tick(ttlMs - 1000);
+        assert.equal(server.removals, 0);
+        stream.emit('message', content.subarray(offset, offset + chunkSize));
+      }
+      while (!send.called) {
+        await setImmediate();
+      }
+      assert.deepEqual(JSON.parse(send.firstCall.args[0]), {value: {success: true, ...item}});
+    });
+
+    it('should happen if no data is received', async function () {
+      stream.emit('message', content.subarray(0, 5));
+      clock.tick(ttlMs + 1000);
+      assert.equal(server.removals, 2);
+    });
+  });
+
   it('should reject an invalid add name as an invalid argument', async function () {
     const callRoute = await routeCaller('/appium/storage/add');
     const {status, body} = await callRoute({

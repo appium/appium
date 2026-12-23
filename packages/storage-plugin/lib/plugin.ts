@@ -193,6 +193,8 @@ async function prepareWebSockets(
     log.info(`Starting a new server storage upload of '${itemOptions.name}' at ${streamPathname}`);
     const storage = await getStorageSingleton();
     try {
+      // an upload may take longer than the TTL, so only expire it if the client stops sending data
+      wsUpstream.on('message', () => cache.get(commonPathname, {updateAgeOnGet: true}));
       await storage.add(itemOptions, wsUpstream);
       const successEvent = {
         value: {

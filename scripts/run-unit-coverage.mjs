@@ -10,10 +10,11 @@
  * files in `lib` these are.
  */
 
-import {spawnSync} from 'node:child_process';
-import {appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import path from 'node:path';
+
+import {fs, tempDir} from '@appium/support';
 
 const PACKAGES_ROOT = path.resolve(import.meta.dirname, '..', 'packages');
 const TEST_COMMAND = 'node --test ';
@@ -31,24 +32,24 @@ const METRICS = /** @type {const} */ ([
  * @typedef {{name: string, loaded: number, total: number, counts: number[][]}} Coverage
  */
 
-/** @returns {Package[]} the packages that have unit tests */
-function findPackages() {
-  return readdirSync(PACKAGES_ROOT)
-    .map((name) => path.join(PACKAGES_ROOT, name))
-    .filter((dir) => existsSync(path.join(dir, 'package.json')))
-    .map((dir) => {
-      const {name, scripts} = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
-      return {name, dir, script: scripts?.['test:unit'] ?? NO_TESTS};
-    })
-    .filter(({script}) => script !== NO_TESTS);
+/** @returns {Promise<Package[]>} the packages that have unit tests */
+async function findPackages() {
+  const manifestPaths = await fs.glob('*/package.json', {cwd: PACKAGES_ROOT, absolute: true});
+  const packages = await Promise.all(
+    manifestPaths.sort().map(async (manifestPath) => {
+      const {name, scripts} = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+      return {name, dir: path.dirname(manifestPath), script: scripts?.['test:unit'] ?? NO_TESTS};
+    }),
+  );
+  return packages.filter(({script}) => script !== NO_TESTS);
 }
 
 /**
  * @param {Package} pkg
  * @param {string} reportPath
- * @returns {boolean} whether the tests passed
+ * @returns {Promise<boolean>} whether the tests passed
  */
-function runTests({name, dir, script}, reportPath) {
+async function runTests({name, dir, script}, reportPath) {
   // With source maps Node.js applies the include patterns to both the compiled and the original path
   const command =
     `${TEST_COMMAND}--experimental-test-coverage ` +
@@ -57,33 +58,31 @@ function runTests({name, dir, script}, reportPath) {
     `--test-reporter=lcov "--test-reporter-destination=${reportPath}" ` +
     script.slice(TEST_COMMAND.length);
   console.log(`\n> ${name}`);
-  const {status, error} = spawnSync(command, {cwd: dir, shell: true, stdio: 'inherit'});
-  if (error) {
-    throw error;
-  }
-  return status === 0;
+  const [code] = await once(spawn(command, {cwd: dir, shell: true, stdio: 'inherit'}), 'close');
+  return code === 0;
 }
 
 /**
  * @param {Package} pkg
  * @param {string} reportPath
- * @returns {Coverage}
+ * @returns {Promise<Coverage>}
  */
-function readCoverage({name, dir}, reportPath) {
+async function readCoverage({name, dir}, reportPath) {
   // The stubs that Node.js generates for mocked modules are listed as `build/lib/*.js`. They are skipped.
-  const files = readFileSync(reportPath, 'utf8')
+  const files = (await fs.readFile(reportPath, 'utf8'))
     .split('end_of_record')
     .filter((record) => /^SF:lib[\\/].+\.ts$/m.test(record));
   if (!files.length) {
     throw new Error(`The coverage report of ${name} has no files from its 'lib' folder`);
   }
+  const sources = await fs.readdir(path.join(dir, 'lib'), {recursive: true});
   /** @type {(key: string) => number} */
   const sum = (key) =>
     files.reduce((acc, record) => acc + Number(record.match(new RegExp(`^${key}:(\\d+)$`, 'm'))?.[1] ?? 0), 0);
   return {
     name,
     loaded: files.length,
-    total: readdirSync(path.join(dir, 'lib'), {recursive: true}).filter((file) => String(file).endsWith('.ts')).length,
+    total: sources.filter((file) => String(file).endsWith('.ts')).length,
     counts: METRICS.map((keys) => keys.map(sum)),
   };
 }
@@ -106,27 +105,37 @@ function toMarkdown(rows) {
   ].join('\n');
 }
 
-const reportsRoot = mkdtempSync(path.join(tmpdir(), 'appium-coverage-'));
-try {
-  const packages = findPackages();
+async function main() {
+  const packages = await findPackages();
   const unsupported = packages.filter(({script}) => !script.startsWith(TEST_COMMAND)).map(({name}) => name);
   if (unsupported.length) {
     throw new Error(`The 'test:unit' script must start with '${TEST_COMMAND}' in ${unsupported.join(', ')}`);
   }
 
-  /** @type {(pkg: Package) => string} */
-  const toReportPath = ({dir}) => path.join(reportsRoot, `${path.basename(dir)}.info`);
-  // One package at a time, because some tests are sensitive to the CPU load
-  const failed = packages.filter((pkg) => !runTests(pkg, toReportPath(pkg))).map(({name}) => name);
-  if (failed.length) {
-    throw new Error(`Unit tests failed in ${failed.join(', ')}`);
-  }
+  const reportsRoot = await tempDir.openDir();
+  try {
+    /** @type {(pkg: Package) => string} */
+    const toReportPath = ({dir}) => path.join(reportsRoot, `${path.basename(dir)}.info`);
+    /** @type {string[]} */
+    const failed = [];
+    // One package at a time, because some tests are sensitive to the CPU load
+    for (const pkg of packages) {
+      if (!(await runTests(pkg, toReportPath(pkg)))) {
+        failed.push(pkg.name);
+      }
+    }
+    if (failed.length) {
+      throw new Error(`Unit tests failed in ${failed.join(', ')}`);
+    }
 
-  const summary = toMarkdown(packages.map((pkg) => readCoverage(pkg, toReportPath(pkg))));
-  console.log(summary);
-  if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+    const summary = toMarkdown(await Promise.all(packages.map((pkg) => readCoverage(pkg, toReportPath(pkg)))));
+    console.log(summary);
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      await fs.appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
+    }
+  } finally {
+    await fs.rimraf(reportsRoot);
   }
-} finally {
-  rmSync(reportsRoot, {recursive: true, force: true});
 }
+
+await main();

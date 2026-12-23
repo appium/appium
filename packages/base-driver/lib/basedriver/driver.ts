@@ -71,6 +71,8 @@ const EVENT_SESSION_START = 'newSessionStarted';
 const EVENT_SESSION_QUIT_START = 'quitSessionRequested';
 const EVENT_SESSION_QUIT_DONE = 'quitSessionFinished';
 const ON_UNEXPECTED_SHUTDOWN_EVENT = 'onUnexpectedShutdown';
+/** The longest delay Node timers support. A timer with a longer delay runs after 1ms. */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 export class BaseDriver<
   const C extends Constraints,
@@ -251,11 +253,12 @@ export class BaseDriver<
       return;
     }
 
+    const timeoutMs = Math.min(this.newCommandTimeoutMs, MAX_TIMER_DELAY_MS);
     this.noCommandTimer = setTimeout(async () => {
-      this.log.warn(`Shutting down because we waited ` + `${this.newCommandTimeoutMs / 1000.0} seconds for a command`);
+      this.log.warn(`Shutting down because we waited ` + `${timeoutMs / 1000.0} seconds for a command`);
       const errorMessage =
         `New Command Timeout of ` +
-        `${this.newCommandTimeoutMs / 1000.0} seconds ` +
+        `${timeoutMs / 1000.0} seconds ` +
         `expired. Try customizing the timeout using the ` +
         `'newCommandTimeout' desired capability`;
       try {
@@ -266,7 +269,7 @@ export class BaseDriver<
           `Failed to clean up the session after the new command timeout: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
-    }, this.newCommandTimeoutMs);
+    }, timeoutMs);
   }
 
   /**

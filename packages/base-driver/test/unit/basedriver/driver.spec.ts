@@ -338,5 +338,38 @@ describe('BaseDriver', function () {
       assert.equal(expired, true);
       await driver.clearNewCommandTimeout();
     });
+
+    // Node runs a timer after 1ms if its delay is above 2147483647ms
+    for (const newCommandTimeout of [2_147_483, 2_147_484]) {
+      it(`should not end the session early when newCommandTimeout is ${newCommandTimeout}`, async function () {
+        const driver = new BaseDriver({} as InitialOpts);
+        const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+        await driver.createSession({
+          alwaysMatch: {platformName: 'iOS', 'appium:newCommandTimeout': newCommandTimeout},
+          firstMatch: [{}],
+        });
+        const {sessionId} = driver;
+
+        await driver.startNewCommandTimeout();
+        await clock.tickAsync(1000);
+
+        assert.equal(driver.sessionId, sessionId);
+        await driver.clearNewCommandTimeout();
+      });
+    }
+
+    it('should end the session at the longest timer delay when the command timeout is above it', async function () {
+      const driver = new BaseDriver({} as InitialOpts);
+      driver.sessionId = 'long-timeout-test';
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+
+      await driver.executeCommand('timeouts', 'command', 2_592_000_000);
+      await clock.tickAsync(2_147_483_646);
+      assert.equal(driver.sessionId, 'long-timeout-test');
+      assert.equal((await driver.getTimeouts()).command, 2_592_000_000);
+
+      await clock.tickAsync(1);
+      assert.equal(driver.sessionId, null);
+    });
   });
 });

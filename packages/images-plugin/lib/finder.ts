@@ -794,7 +794,10 @@ function invalidScreenshotError(cause?: unknown) {
   );
 }
 
-/** Matches the drivers: case and surrounding spaces are ignored, unknown values mean `truncate` */
+/**
+ * Case and surrounding spaces are ignored, as in the drivers. Unknown values mean `truncate`
+ * instead of an error, since the driver may support more values than the plugin.
+ */
 function normalizeOverflowPolicy(value: unknown): ElementsCacheOverflowPolicy {
   return typeof value === 'string' && value.trim().toLowerCase() === 'throw' ? 'throw' : 'truncate';
 }

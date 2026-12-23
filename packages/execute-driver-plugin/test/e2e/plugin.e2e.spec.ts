@@ -177,6 +177,27 @@ describe('ExecuteDriverPlugin', function () {
       await assert.rejects(driver.executeDriverScript(script), /Could not execute driver script.+Unexpected token/);
     });
 
+    it('should execute a script that ends with a line comment', async function () {
+      const {result} = await driver.executeDriverScript(`return 'foo'; // done`);
+      assert.strictEqual(result, 'foo');
+    });
+
+    for (const [script, message] of [
+      [`throw new Error('no such item')`, 'Error: no such item'],
+      [`throw 'no such item'`, 'Error: no such item'],
+      [`throw {code: 42}`, 'Error: { code: 42 }'],
+      [`throw null`, 'Error: null'],
+      [`throw {message: 'no such item', stack: 1n}`, 'Error: no such item'],
+      [`return Promise.reject()`, 'Error: undefined'],
+    ]) {
+      it(`should report what was thrown by the script: ${script}`, async function () {
+        await assert.rejects(driver.executeDriverScript(script), (err: Error) => {
+          assert.ok(err.message.includes(`Original error was: ${message}`), err.message);
+          return true;
+        });
+      });
+    }
+
     it('should be able to use standard promise and timeout functions in a driver script', async function () {
       const script = `
         await new Promise((resolve) => setTimeout(resolve, 1000));

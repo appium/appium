@@ -1,12 +1,12 @@
 import diagnosticsChannel from 'node:diagnostics_channel';
 import {TLSSocket} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import {promisify} from 'node:util';
+import {inspect, promisify} from 'node:util';
 import vm from 'node:vm';
 
 import {logger, util} from '@appium/support';
 
-import type {DriverScriptMessageEvent, RunScriptResult, ScriptResult} from './types.js';
+import type {DriverScriptMessageEvent, RunScriptResult, ScriptResult, ScriptResultError} from './types.js';
 import {wrapHostBindingForVmContext} from './vm-host-binding.js';
 
 const log = logger.getLogger('ExecuteDriver Child');
@@ -128,7 +128,8 @@ async function runScript(eventParams: DriverScriptMessageEvent): Promise<RunScri
   const sandboxSetTimeout = wrapHostBindingForVmContext(setTimeout);
   const sandboxClearTimeout = wrapHostBindingForVmContext(clearTimeout);
 
-  const fullScript = `(async () => {${script}})();`;
+  // the line break keeps a trailing line comment in the script from hiding the closing brace
+  const fullScript = `(async () => {${script}\n})();`;
 
   log.info('Running driver script in Node vm');
 
@@ -221,6 +222,22 @@ function formatScriptResult(value: any): string {
 }
 
 /**
+ * Scripts can throw any value, not only an Error, so describe what was thrown in a form that can be
+ * sent to the parent process.
+ */
+function toScriptResultError(error: unknown): ScriptResultError {
+  const {message, stack} = Object(error);
+  if (typeof message === 'string') {
+    return {message, stack: typeof stack === 'string' ? stack : undefined};
+  }
+  return {
+    // the value may come from the vm, so don't call any inspect function it defines
+    message: typeof error === 'string' ? error : inspect(error, {customInspect: false}),
+    stack: undefined,
+  };
+}
+
+/**
  * Entry point to runScript
  * @param eventParams - The driver script message event parameters
  */
@@ -233,9 +250,9 @@ async function main(eventParams: DriverScriptMessageEvent): Promise<void> {
   try {
     res = {success: await runScript(eventParams)};
     log.info('runScript success');
-  } catch (error: any) {
+  } catch (error) {
     log.info('runScript error');
-    res = {error: {message: error.message, stack: error.stack}};
+    res = {error: toScriptResultError(error)};
   }
   await send(res);
 }

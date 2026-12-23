@@ -21,6 +21,7 @@ on:
       - 'lerna.json'
       - '.npmrc'
       - '.github/workflows/build.yml' # this file
+      - 'scripts/run-unit-coverage.mjs'
       - 'oxlint.config.mjs'
       - 'oxfmt.config.mjs'
       - '!**/sample-code/**'
@@ -45,6 +46,7 @@ on:
       - 'lerna.json'
       - '.npmrc'
       - '.github/workflows/build.yml' # this file
+      - 'scripts/run-unit-coverage.mjs'
       - 'oxlint.config.mjs'
       - 'oxfmt.config.mjs'
       - '!**/sample-code/**'
@@ -154,7 +156,13 @@ jobs:
           install-command: npm ci --foreground-scripts
           run-build: 'true'
       - name: Run unit tests
+        if: strategy.job-index != 1
         run: npm run test:unit
+      # One of the jobs also reports the coverage. It is not the first one, because Node.js 22 applies
+      # --test-timeout to whole spec files, and the slowest one can exceed it with coverage enabled.
+      - name: Run unit tests with coverage
+        if: strategy.job-index == 1
+        run: npm run test:coverage
 
   test-types:
     needs:

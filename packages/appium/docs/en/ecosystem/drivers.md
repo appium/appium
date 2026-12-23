@@ -90,13 +90,10 @@ appium driver install xcuitest
 ### [ApkSim](https://github.com/appium/appium-apksim-driver/)
 
 * Target: Android applications (mobile)
-* Modes: Native, Hybrid, Web
-
-This driver is experimental driver on the top of `apksim` available [Android CLI](https://developer.android.com/tools/agents/android-cli) as an experimental feature.
-The driver could have breaking changes as well.
+* Modes: Native, Hybrid(experimental)
 
 ```
-TBD
+appium driver install --source=npm @appium/apksim-driver
 ```
 
 ## Other Drivers

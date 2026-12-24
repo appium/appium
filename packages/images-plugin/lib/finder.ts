@@ -15,6 +15,7 @@ import {
 } from './constants.js';
 import {ImageElement} from './image-element.js';
 import type {
+  ElementsCacheOverflowPolicy,
   FindByImageOptions,
   ImageSettings,
   ImageTemplateSettings,
@@ -46,6 +47,7 @@ type WaitForMatchesOptions = ImageMatchOptions & {
 type CreateImageElementsOptions = ImageMatchOptions & {
   shouldCheckStaleness: boolean;
   rectInPixels: boolean;
+  overflowPolicy: ElementsCacheOverflowPolicy;
 };
 
 type ScreenshotForImageFind = Screenshot & {
@@ -90,9 +92,10 @@ export class ImageElementFinder {
 
   /**
    * Registers as many elements as the cache can hold at once, in order.
-   * The rest is dropped, so that every returned element id stays resolvable.
+   * The rest is dropped, so that every returned element id stays resolvable,
+   * or the call fails if the overflow policy is `throw`.
    */
-  registerImageElements(imgEls: ImageElement[]): Element[] {
+  registerImageElements(imgEls: ImageElement[], overflowPolicy: ElementsCacheOverflowPolicy = 'truncate'): Element[] {
     const kept: ImageElement[] = [];
     let totalSize = 0;
     for (const imgEl of imgEls) {
@@ -106,6 +109,13 @@ export class ImageElementFinder {
       totalSize += size;
     }
     if (kept.length < imgEls.length) {
+      if (overflowPolicy === 'throw') {
+        throw new errors.InvalidArgumentError(
+          `Found ${imgEls.length} elements, which exceeds the element cache limits ` +
+            `(${this._maxItems} elements, ${this._maxSizeBytes} bytes). Use a narrower locator ` +
+            `or set the 'elementsCacheOverflowPolicy' setting to 'truncate'`,
+        );
+      }
       this.log.warn(
         `Found ${imgEls.length} elements, but only the first ${kept.length} are returned ` +
           `because of the element cache limits (${this._maxItems} elements, ` +
@@ -203,6 +213,7 @@ export class ImageElementFinder {
       getContainerRect,
       pixelScale: lookup.pixelScale,
       rectInPixels: inPixels,
+      overflowPolicy: normalizeOverflowPolicy(settings.elementsCacheOverflowPolicy),
     });
   }
 
@@ -631,6 +642,7 @@ export class ImageElementFinder {
       getContainerRect,
       pixelScale,
       rectInPixels,
+      overflowPolicy,
     }: CreateImageElementsOptions,
   ): Element | Element[] | ImageElement {
     const elements = matches.map(({rect, score, visualization}) => {
@@ -656,7 +668,7 @@ export class ImageElementFinder {
       return elements[0];
     }
 
-    const registeredElements = this.registerImageElements(elements);
+    const registeredElements = this.registerImageElements(elements, overflowPolicy);
     return multiple ? registeredElements : registeredElements[0];
   }
 
@@ -780,4 +792,12 @@ function invalidScreenshotError(cause?: unknown) {
     'Screenshot width/height cannot be determined. Is it a valid image?',
     cause instanceof Error ? cause : undefined,
   );
+}
+
+/**
+ * Case and surrounding spaces are ignored, as in the drivers. Unknown values mean `truncate`
+ * instead of an error, since the driver may support more values than the plugin.
+ */
+function normalizeOverflowPolicy(value: unknown): ElementsCacheOverflowPolicy {
+  return typeof value === 'string' && value.trim().toLowerCase() === 'throw' ? 'throw' : 'truncate';
 }

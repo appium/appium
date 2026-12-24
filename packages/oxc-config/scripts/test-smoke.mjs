@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -77,4 +79,43 @@ try {
   }
 } finally {
   fs.rmSync(partialEditorConfigDir, {recursive: true, force: true});
+}
+
+const lintDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oxlint-test-'));
+try {
+  const configUrl = new URL('../oxlint.mjs', import.meta.url);
+  fs.writeFileSync(
+    path.join(lintDir, 'oxlint.config.mjs'),
+    `import config from '${configUrl}'; export default {extends: [config]};`,
+  );
+  const source = `function helper() {}
+export class Example {
+  #value = 1;
+  read() { helper(); return this.#value; }
+}`;
+  for (const dir of ['lib', 'packages/example/lib/nested', 'test']) {
+    fs.mkdirSync(path.join(lintDir, dir), {recursive: true});
+    fs.writeFileSync(path.join(lintDir, dir, 'example.ts'), source);
+  }
+  fs.writeFileSync(
+    path.join(lintDir, 'lib', 'ordered.ts'),
+    'export function read() { helper(); } function helper() {}',
+  );
+  const cli = fileURLToPath(new URL('./bin/oxlint', import.meta.resolve('oxlint/package.json')));
+  const output = execFileSync(process.execPath, [cli, '-c', 'oxlint.config.mjs', '-f', 'json', '.'], {
+    cwd: lintDir,
+    encoding: 'utf8',
+  });
+  const warnings = JSON.parse(output).diagnostics.filter(({code}) => code === 'appium(member-order)');
+  assert.deepEqual(
+    warnings
+      .map(({filename, severity, labels}) => [filename.replaceAll(path.sep, '/'), severity, labels[0].span.line])
+      .sort(),
+    ['lib/example.ts', 'packages/example/lib/nested/example.ts'].flatMap((file) => [
+      [file, 'warning', 1],
+      [file, 'warning', 3],
+    ]),
+  );
+} finally {
+  fs.rmSync(lintDir, {recursive: true, force: true});
 }

@@ -37,6 +37,21 @@ Run Oxlint:
 npx oxlint -c oxlint.config.mjs .
 ```
 
+#### Member ordering
+
+`appium/member-order` warns by default in `**/lib/**/*.ts`, including workspace packages.
+It checks that directly exported declarations precede local functions, classes and variables,
+and that public class members precede protected, private and `#private` members.
+It does not sort protected and private members relative to each other.
+There is no automatic fix because moving declarations or fields can change initialization order.
+
+To enforce the rule as an error, add this entry to your config's `overrides` array.
+Use `'off'` to disable it for matching files.
+
+```js
+{files: ['**/lib/**/*.ts'], rules: {'appium/member-order': 'error'}}
+```
+
 ### Oxfmt
 
 Create `oxfmt.config.mjs` in your project root:
@@ -67,10 +82,10 @@ npx oxfmt -c oxfmt.config.mjs .
 
 | Legacy rule | Notes |
 | --- | --- |
-| `@typescript-eslint/member-ordering` | Class member ordering |
+| `@typescript-eslint/member-ordering` | Partially covered by `appium/member-order` |
 | `n/no-deprecated-api` | Node.js deprecated API usage |
 | `jsdoc/require-jsdoc` | JSDoc on exported functions |
-| `perfectionist/sort-modules` | Export-before-non-export module ordering |
+| `perfectionist/sort-modules` | Partially covered by `appium/member-order` |
 | `@stylistic/*` | Replaced by Oxfmt |
 
 ## License

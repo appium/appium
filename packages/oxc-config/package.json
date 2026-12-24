@@ -22,6 +22,7 @@
   },
   "files": [
     "oxlint.mjs",
+    "member-order.mjs",
     "oxfmt.mjs"
   ],
   "type": "module",

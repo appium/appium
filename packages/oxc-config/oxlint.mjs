@@ -1,3 +1,5 @@
+import {fileURLToPath} from 'node:url';
+
 export {defineConfig} from 'oxlint';
 
 /**
@@ -23,6 +25,7 @@ export const ignorePatterns = ['**/.*', '**/*-d.ts', '**/build/**', '**/coverage
 /** @type {import('oxlint').OxlintConfig} */
 const config = {
   plugins: ['eslint', 'promise', 'import', 'oxc', 'typescript', 'unicorn'],
+  jsPlugins: [fileURLToPath(new URL('./member-order.mjs', import.meta.url))],
   options: {
     typeAware: true,
   },
@@ -110,6 +113,7 @@ const config = {
     'unicorn/number-literal-case': 'off',
   },
   overrides: [
+    {files: ['**/lib/**/*.ts'], rules: {'appium/member-order': 'warn'}},
     {
       files: ['**/*.{js,mjs,cjs,jsx,mjsx,ts,tsx,mtsx}'],
       env: {

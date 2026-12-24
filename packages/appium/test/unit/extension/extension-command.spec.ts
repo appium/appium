@@ -269,6 +269,109 @@ describe('ExtensionCommand', function () {
       });
     });
 
+    describe(`${type} install when the ${type} is already installed`, function () {
+      const extName = 'short';
+      const pkgName = `appium-test-${type}`;
+      const scopedPkgName = `@example/${pkgName}`;
+      let ec: ExtensionCliCommand;
+      let tmpRoot: string;
+      let installStub: SinonStub;
+
+      function packageJson(name: string, installedAs: string) {
+        return {
+          name,
+          version: '2.0.0',
+          appium: {
+            [`${type}Name`]: installedAs,
+            mainClass: 'TestExtension',
+            ...(type === 'driver' ? {automationName: 'Test', platformNames: ['Test']} : {}),
+          },
+        };
+      }
+
+      function install(spec: string, installType: string, packageName?: string): Promise<unknown> {
+        return ec.execute({[`${type}Command`]: 'install', [type]: spec, installType, packageName});
+      }
+
+      async function createLocalPackage(name: string, installedAs: string): Promise<string> {
+        const root = path.join(tmpRoot, 'local');
+        await fs.mkdirp(root);
+        await fs.writeFile(path.join(root, 'package.json'), JSON.stringify(packageJson(name, installedAs)));
+        return root;
+      }
+
+      beforeEach(async function () {
+        sandbox = sinon.createSandbox();
+        tmpRoot = await support.tempDir.openDir();
+        const manifest = sandbox.createStubInstance(Manifest);
+        sandbox.stub(manifest, 'appiumHome').get(() => tmpRoot);
+        manifest.getExtensionData.returns({
+          [extName]: {pkgName, version: '1.0.0', installType: 'npm'},
+          scoped: {pkgName: scopedPkgName, version: '1.0.0', installType: 'npm'},
+        } as any);
+        ec =
+          type === 'driver'
+            ? new DriverCliCommand({config: DriverConfig.create(manifest), json: true})
+            : new PluginCliCommand({config: PluginConfig.create(manifest), json: true});
+        // avoids the decorated-message symbol prefix
+        (ec as any).log = {
+          decorate: (message: string) => message,
+          info: sandbox.stub(),
+          warn: sandbox.stub(),
+        };
+        sandbox.stub(npm, 'getPackageInfo').resolves({peerDependencies: {appium: '*'}} as any);
+        installStub = sandbox.stub(npm, 'installPackage').resolves({
+          pkg: packageJson(pkgName, extName) as any,
+          installPath: path.join(tmpRoot, 'node_modules', pkgName),
+        });
+      });
+
+      afterEach(async function () {
+        sandbox.restore();
+        await fs.rimraf(tmpRoot);
+      });
+
+      for (const [spec, installType, packageName, expectedName] of [
+        [pkgName, 'npm', undefined, extName],
+        [`${pkgName}@2.0.0`, 'npm', undefined, extName],
+        [scopedPkgName, 'npm', undefined, 'scoped'],
+        [`${scopedPkgName}@2.0.0`, 'npm', undefined, 'scoped'],
+        ['https://example.com/test.git', 'git', pkgName, extName],
+        ['example/test', 'github', pkgName, extName],
+      ] as const) {
+        it(`should refuse ${spec} from ${installType} before running npm`, async function () {
+          await assert.rejects(install(spec, installType, packageName), {
+            message: new RegExp(`^A ${type} named "${expectedName}" is already installed`),
+          });
+          sinon.assert.notCalled(installStub);
+        });
+      }
+
+      it('should refuse a local copy of the installed package before running npm', async function () {
+        const root = await createLocalPackage(pkgName, extName);
+        await assert.rejects(install(root, 'local'), /named "short" is already installed/);
+        sinon.assert.notCalled(installStub);
+      });
+
+      it(`should refuse a local package that has the name of the installed ${type} before running npm`, async function () {
+        const root = await createLocalPackage('my-fork', extName);
+        await assert.rejects(install(root, 'local'), /named "short" is already installed/);
+        sinon.assert.notCalled(installStub);
+      });
+
+      it('should leave the error to npm if the local package cannot be read', async function () {
+        installStub.rejects(new Error('npm failed'));
+        await assert.rejects(install(path.join(tmpRoot, 'missing'), 'local'), /npm failed/);
+        sinon.assert.calledOnce(installStub);
+      });
+
+      it('should run npm for a package that is not installed', async function () {
+        installStub.rejects(new Error('npm failed'));
+        await assert.rejects(install('another-package', 'npm'), /npm failed/);
+        sinon.assert.calledOnce(installStub);
+      });
+    });
+
     describe(`${type} _findCompatibleExtVersion()`, function () {
       const COMPATIBLE = '*';
       const TOO_NEW = '^999.0.0'; // requires a newer Appium server version

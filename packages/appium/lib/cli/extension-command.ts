@@ -272,6 +272,23 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
   }
 
   /**
+   * Resolves a local package folder to the name of its extension.
+   * Returns an empty string if the package cannot be read, so that npm can report the problem.
+   */
+  protected async _resolveLocalExtensionName(pkgRoot: string): Promise<string> {
+    let pkg: PackageJson;
+    try {
+      pkg = JSON.parse(await fs.readFile(path.join(pkgRoot, 'package.json'), 'utf8'));
+    } catch {
+      return '';
+    }
+    const extName = (pkg.appium as Record<string, unknown> | undefined)?.[`${this.type}Name`];
+    return typeof extName === 'string' && this.config.isInstalled(extName)
+      ? extName
+      : this._resolveExtensionName(pkg.name ?? '');
+  }
+
+  /**
    * Build the initial list data structure from installed and known extensions
    */
   protected async _install({installSpec, installType, packageName}: InstallOpts): Promise<Record<string, any>> {
@@ -288,9 +305,9 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
     /**
      * The probable (?) name of the extension derived from the install spec.
      *
-     * If using a local install type, this will remain empty.
+     * Package names are resolved to the name of the installed extension, if there is one.
      */
-    let probableExtName = '';
+    let probableExtName: string;
 
     // depending on `installType`, build the options to pass into `installViaNpm`
     if (installType === INSTALL_TYPE_GITHUB) {
@@ -304,7 +321,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
         installType,
         pkgName: packageName as string,
       };
-      probableExtName = packageName as string;
+      probableExtName = this._resolveExtensionName(packageName as string);
     } else if (installType === INSTALL_TYPE_GIT) {
       // git urls can have '.git' at the end, but this is not necessary and would complicate the
       // way we download and name directories, so we can just remove it
@@ -314,12 +331,13 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
         installType,
         pkgName: packageName as string,
       };
-      probableExtName = packageName as string;
+      probableExtName = this._resolveExtensionName(packageName as string);
     } else {
       let pkgName: string;
       let pkgVer: string | undefined;
       if (installType === INSTALL_TYPE_LOCAL) {
         pkgName = path.isAbsolute(installSpec) ? installSpec : path.resolve(installSpec);
+        probableExtName = await this._resolveLocalExtensionName(pkgName);
       } else {
         // at this point we have either an npm package or an appium verified extension
         // name or a local path. both of which will be installed via npm.
@@ -340,6 +358,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
           // if we're installing a named package from npm, we don't need to check
           // against the appium extension list; just use the installSpec as is
           pkgName = name;
+          probableExtName = this._resolveExtensionName(pkgName);
         } else {
           // if we're installing a named appium driver (like 'xcuitest') we need to
           // dereference the actual npm package ('appium-xcuitest-driver'), so
@@ -361,7 +380,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
       installViaNpmOpts = {installSpec, pkgName, pkgVer, installType};
     }
 
-    // fail fast here if we can
+    // Fail fast here if we can. npm changes the installed package even if the installation is refused later.
     if (probableExtName && this.config.isInstalled(probableExtName)) {
       throw this._createFatalError(
         `A ${this.type} named "${probableExtName}" is already installed. ` +
@@ -382,8 +401,8 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
 
     const receipt = await this.installViaNpm(installViaNpmOpts);
 
-    // this _should_ be the same as `probablyExtName` as the one derived above unless
-    // install type is local.
+    // this _should_ be the same as `probableExtName` derived above, unless the package was not
+    // recognized as an installed extension.
     const extName =
       this.type === 'driver'
         ? (receipt as ExtInstallReceipt<'driver'>).driverName

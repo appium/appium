@@ -93,10 +93,19 @@ export class Example {
   #value = 1;
   read() { helper(); return this.#value; }
 }`;
-  for (const dir of ['lib', 'packages/example/lib/nested', 'test']) {
-    fs.mkdirSync(path.join(lintDir, dir), {recursive: true});
-    fs.writeFileSync(path.join(lintDir, dir, 'example.ts'), source);
+  const files = [
+    'config.mjs',
+    'lib/example.ts',
+    'packages/example/lib/nested/example.tsx',
+    'test/example.js',
+    'view.jsx',
+  ];
+  for (const file of files) {
+    const target = path.join(lintDir, file);
+    fs.mkdirSync(path.dirname(target), {recursive: true});
+    fs.writeFileSync(target, source);
   }
+  fs.writeFileSync(path.join(lintDir, 'example.cjs'), source.replace('export class', 'module.exports = class') + ';');
   fs.writeFileSync(
     path.join(lintDir, 'lib', 'ordered.ts'),
     'export function read() { helper(); } function helper() {}',
@@ -111,10 +120,13 @@ export class Example {
     warnings
       .map(({filename, severity, labels}) => [filename.replaceAll(path.sep, '/'), severity, labels[0].span.line])
       .sort(),
-    ['lib/example.ts', 'packages/example/lib/nested/example.ts'].flatMap((file) => [
-      [file, 'warning', 1],
-      [file, 'warning', 3],
-    ]),
+    [
+      ...files.flatMap((file) => [
+        [file, 'warning', 1],
+        [file, 'warning', 3],
+      ]),
+      ['example.cjs', 'warning', 3],
+    ].sort(),
   );
 } finally {
   fs.rmSync(lintDir, {recursive: true, force: true});

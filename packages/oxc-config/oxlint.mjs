@@ -113,9 +113,9 @@ const config = {
     'unicorn/number-literal-case': 'off',
   },
   overrides: [
-    {files: ['**/lib/**/*.ts'], rules: {'appium/member-order': 'warn'}},
     {
       files: ['**/*.{js,mjs,cjs,jsx,mjsx,ts,tsx,mtsx}'],
+      rules: {'appium/member-order': 'warn'},
       env: {
         es2022: true,
         node: true,

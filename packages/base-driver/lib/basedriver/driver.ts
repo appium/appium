@@ -62,7 +62,12 @@ import './commands/log.js';
 import './commands/timeout.js';
 import {DriverCore} from './core.js';
 import * as helpers from './helpers/index.js';
-import {deserializeTimeouts, W3C_TIMEOUTS} from './helpers/timeouts.js';
+import {
+  deserializeTimeouts,
+  MAX_TIMER_DELAY_MS,
+  W3C_TIMEOUTS,
+  warnIfCommandTimeoutIsCapped,
+} from './helpers/timeouts.js';
 
 type CommandInvoker<C extends Constraints> = BaseDriver<C> & Record<string, ((...args: any[]) => any) | undefined>;
 
@@ -71,8 +76,6 @@ const EVENT_SESSION_START = 'newSessionStarted';
 const EVENT_SESSION_QUIT_START = 'quitSessionRequested';
 const EVENT_SESSION_QUIT_DONE = 'quitSessionFinished';
 const ON_UNEXPECTED_SHUTDOWN_EVENT = 'onUnexpectedShutdown';
-/** The longest delay Node timers support. A timer with a longer delay runs after 1ms. */
-const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 export class BaseDriver<
   const C extends Constraints,
@@ -511,6 +514,7 @@ export class BaseDriver<
       throw new errors.InvalidArgumentError(`Invalid newCommandTimeout value '${newCommandTimeout}'`);
     }
     this.newCommandTimeoutMs = newCommandTimeout * 1000;
+    warnIfCommandTimeoutIsCapped(this.log, this.newCommandTimeoutMs);
   }
 
   /** Merge and normalize session options without changing driver state. */

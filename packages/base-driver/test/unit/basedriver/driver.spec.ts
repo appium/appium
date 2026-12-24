@@ -339,7 +339,8 @@ describe('BaseDriver', function () {
       await driver.clearNewCommandTimeout();
     });
 
-    // Node runs a timer after 1ms if its delay is above 2147483647ms
+    // Node runs a timer after 1ms if its delay is above 2147483647ms.
+    // 2147483 is still below that limit and passes without the cap, only 2147484 is above it.
     for (const newCommandTimeout of [2_147_483, 2_147_484]) {
       it(`should not end the session early when newCommandTimeout is ${newCommandTimeout}`, async function () {
         const driver = new BaseDriver({} as InitialOpts);
@@ -357,6 +358,33 @@ describe('BaseDriver', function () {
         await driver.clearNewCommandTimeout();
       });
     }
+
+    it('should warn once when the newCommandTimeout capability is above the longest timer delay', async function () {
+      const driver = new BaseDriver({} as InitialOpts);
+      const warn = sandbox.stub(driver.log, 'warn');
+      await driver.createSession({
+        alwaysMatch: {platformName: 'iOS', 'appium:newCommandTimeout': 2_592_000},
+        firstMatch: [{}],
+      });
+      await driver.executeCommand('getTimeouts');
+      await driver.executeCommand('getTimeouts');
+      await driver.clearNewCommandTimeout();
+
+      const warnings = warn.args.filter(([message]) => /new command timeout of 2592000 seconds/.test(String(message)));
+      assert.equal(warnings.length, 1);
+    });
+
+    it('should warn when the command timeout is set above the longest timer delay', async function () {
+      const driver = new BaseDriver({} as InitialOpts);
+      const warn = sandbox.stub(driver.log, 'warn');
+
+      driver.setNewCommandTimeout(2_147_483_647);
+      assert.equal(warn.callCount, 0);
+
+      driver.setNewCommandTimeout(2_592_000_000);
+      assert.equal(warn.callCount, 1);
+      assert.match(String(warn.firstCall.args[0]), /new command timeout of 2592000 seconds/);
+    });
 
     it('should end the session at the longest timer delay when the command timeout is above it', async function () {
       const driver = new BaseDriver({} as InitialOpts);

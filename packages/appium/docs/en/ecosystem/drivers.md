@@ -24,6 +24,10 @@ These drivers are currently maintained by the Appium team:
 * Target: Android applications (mobile)
 * Modes: Native, Hybrid (experimental)
 
+```
+appium driver install --source=npm @appium/apksim-driver
+```
+
 ### [Chromium](https://appium.github.io/appium-chromium-driver/)
 
 * Target: Desktop Chromium-based browsers (Chrome, Microsoft Edge, etc.)
@@ -94,15 +98,6 @@ appium driver install wincore
 
 ```sh title="Install This Driver"
 appium driver install xcuitest
-```
-
-### [ApkSim](https://github.com/appium/appium-apksim-driver/)
-
-* Target: Android applications (mobile)
-* Modes: Native, Hybrid(experimental)
-
-```
-appium driver install --source=npm @appium/apksim-driver
 ```
 
 ## Other Drivers

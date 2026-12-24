@@ -8,6 +8,7 @@ on:
     paths:
       - '**/tsconfig*.json'
       - 'packages/base-driver/test-fixtures/**/*'
+      - 'packages/docutils/requirements.txt'
       - 'packages/*/test/**'
       - 'packages/*/bin'
       - 'packages/**/*.js'
@@ -31,6 +32,7 @@ on:
     paths:
       - '**/tsconfig*.json'
       - 'packages/base-driver/test-fixtures/**/*'
+      - 'packages/docutils/requirements.txt'
       - 'packages/*/test/**'
       - 'packages/*/bin'
       - 'packages/**/*.js'
@@ -196,6 +198,16 @@ jobs:
           install-command: npm ci --foreground-scripts
           run-build: 'true'
           socket-firewall: 'false'
+      - name: Set up Python for docutils
+        if: matrix.target.package_dir == 'docutils'
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.15'
+          cache: pip
+          cache-dependency-path: packages/docutils/requirements.txt
+      - name: Install MkDocs for docutils
+        if: matrix.target.package_dir == 'docutils'
+        run: python -m pip install -r packages/docutils/requirements.txt
       - name: Run E2E tests for ${{ matrix.target.name }}
         run: |
           set -o pipefail

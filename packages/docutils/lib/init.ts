@@ -159,7 +159,7 @@ export async function initPython({pythonPath, dryRun = false, upgrade = false}: 
     log.debug('Executing command: %s %s (environment variables: %s)', foundPythonPath, args.join(' '), PIP_ENV_VARS);
     log.info('Installing Python dependencies...');
     try {
-      const result = await exec(foundPythonPath, args, {env: PIP_ENV_VARS, shell: true});
+      const result = await exec(foundPythonPath, args, {env: {...process.env, ...PIP_ENV_VARS}, shell: true});
       const {code, stdout} = result;
       if (code !== 0) {
         throw new DocutilsError(`Could not install Python dependencies. Reason: ${stdout}`);

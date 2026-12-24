@@ -1,5 +1,5 @@
-import {util} from '@appium/support';
-import type {ActionSequence, Element, ExternalDriver, Rect} from '@appium/types';
+import {logger, util} from '@appium/support';
+import type {ActionSequence, AppiumLogger, Element, ExternalDriver, Rect} from '@appium/types';
 import {errors} from 'appium/driver.js';
 
 import {
@@ -9,7 +9,6 @@ import {
   IMAGE_STRATEGY,
   IMAGE_TAP_STRATEGIES,
 } from './constants.js';
-import {log} from './logger.js';
 import type {Dimension, FindByImageOptions, ImageSettings, Position, ScreenshotScale} from './types.js';
 
 const TAP_DURATION_MS = 125;
@@ -27,6 +26,8 @@ export interface ImageFinder {
  * Options for creating an ImageElement
  */
 export interface ImageElementOpts {
+  /** the logger to write the element messages to */
+  log?: AppiumLogger;
   /** the image which was used to find this ImageElement */
   template: Buffer;
   /** bounds of matched image element */
@@ -54,6 +55,7 @@ export interface ImageElementOpts {
  */
 export class ImageElement {
   readonly template: Buffer;
+  private readonly log: AppiumLogger;
   rect: Rect;
   readonly id: string;
   readonly match: Buffer | null;
@@ -65,6 +67,7 @@ export class ImageElement {
   rectInPixels: boolean;
 
   constructor({
+    log = logger.getLogger('ImageElement'),
     template,
     rect,
     score,
@@ -75,6 +78,7 @@ export class ImageElement {
     pixelScale = null,
     rectInPixels = false,
   }: ImageElementOpts) {
+    this.log = log;
     this.template = template;
     this.rect = rect;
     this.id = `${IMAGE_ELEMENT_PREFIX}${util.uuidV4()}`;
@@ -233,7 +237,7 @@ export class ImageElement {
 
     let newImgEl: ImageElement | undefined;
     if (checkForImageElementStaleness || updatePos) {
-      log.info('Checking image element for staleness before clicking');
+      this.log.info('Checking image element for staleness before clicking');
       try {
         if (!this.finder) {
           throw new errors.StaleElementReferenceError();
@@ -253,21 +257,21 @@ export class ImageElement {
       }
 
       if (!this.equals(newImgEl)) {
-        log.warn(
+        this.log.warn(
           `When trying to click on an image element, the image changed ` +
             `position from where it was originally found. It is now at ` +
             `${JSON.stringify(newImgEl.rect)} and was originally at ` +
             `${JSON.stringify(this.rect)}.`,
         );
         if (updatePos) {
-          log.warn('Click will proceed at new coordinates');
+          this.log.warn('Click will proceed at new coordinates');
           this.rect = {...newImgEl.rect};
           this.pixelScale = newImgEl.pixelScale;
           this.rectInPixels = newImgEl.rectInPixels;
           // the crop is kept in the same units as the rect
           this.containerRect = newImgEl.containerRect;
         } else {
-          log.warn(
+          this.log.warn(
             'Click will take place at original coordinates. If you ' +
               'would like Appium to automatically click the new ' +
               "coordinates, set the 'autoUpdateImageElementPosition' " +
@@ -278,11 +282,11 @@ export class ImageElement {
     }
 
     const {x, y} = this.center;
-    log.info(`Will tap on image element at coordinate [${x}, ${y}]`);
+    this.log.info(`Will tap on image element at coordinate [${x}, ${y}]`);
 
     if (imageElementTapStrategy === IMAGE_EL_TAP_STRATEGY_W3C) {
       // set up a W3C action to click on the image by position
-      log.info('Will tap using W3C actions');
+      this.log.info('Will tap using W3C actions');
       const action: ActionSequence = {
         type: 'pointer',
         id: 'mouse',
@@ -301,12 +305,12 @@ export class ImageElement {
       }
 
       // if not, warn and fall back to the other method
-      log.warn('Driver does not seem to implement W3C actions, falling back ' + 'to TouchActions');
+      this.log.warn('Driver does not seem to implement W3C actions, falling back ' + 'to TouchActions');
     }
 
     // if the w3c strategy was not requested, do the only other option (mjsonwp
     // touch actions)
-    log.info('Will tap using MJSONWP TouchActions');
+    this.log.info('Will tap using MJSONWP TouchActions');
     const action = {
       action: 'tap',
       options: {x, y},

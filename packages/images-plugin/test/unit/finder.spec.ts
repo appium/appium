@@ -152,6 +152,44 @@ describe('finding elements by image', function () {
         rects,
       );
     });
+    it('should truncate the matches that do not fit the cache by default', async function () {
+      f = new ImageElementFinder(2);
+      sandbox.stub(f, 'getScreenshotForImageFind').returns({screenshot} as any);
+      compareStub.resolves([rect, {...rect, x: 50}, {...rect, x: 60}].map((r) => ({rect: r, score})));
+      const els = (await f.findByImage(template, d as any, {multiple: true})) as Element[];
+      assert.strictEqual(els.length, 2);
+    });
+    it('should fail if the matches do not fit the cache and the overflow policy is throw', async function () {
+      f = new ImageElementFinder(2);
+      sandbox.stub(f, 'getScreenshotForImageFind').returns({screenshot} as any);
+      await (d as any).settings.update({elementsCacheOverflowPolicy: 'throw'});
+      compareStub.resolves([rect, {...rect, x: 50}, {...rect, x: 60}].map((r) => ({rect: r, score})));
+      await assert.rejects(
+        f.findByImage(template, d as any, {multiple: true}),
+        /Found 3 elements.*elementsCacheOverflowPolicy/,
+      );
+    });
+    it('should ignore the case and spaces of the overflow policy', async function () {
+      f = new ImageElementFinder(2);
+      sandbox.stub(f, 'getScreenshotForImageFind').returns({screenshot} as any);
+      await (d as any).settings.update({elementsCacheOverflowPolicy: ' THROW '});
+      compareStub.resolves([rect, {...rect, x: 50}, {...rect, x: 60}].map((r) => ({rect: r, score})));
+      await assert.rejects(f.findByImage(template, d as any, {multiple: true}), /Found 3 elements/);
+    });
+    it('should return the matches that fit the cache if the overflow policy is throw', async function () {
+      await (d as any).settings.update({elementsCacheOverflowPolicy: 'throw'});
+      compareStub.resolves([{rect, score}]);
+      const els = (await f.findByImage(template, d as any, {multiple: true})) as Element[];
+      assert.strictEqual(els.length, 1);
+    });
+    it('should truncate the matches if the overflow policy is unknown', async function () {
+      f = new ImageElementFinder(2);
+      sandbox.stub(f, 'getScreenshotForImageFind').returns({screenshot} as any);
+      await (d as any).settings.update({elementsCacheOverflowPolicy: 'foo'});
+      compareStub.resolves([rect, {...rect, x: 50}, {...rect, x: 60}].map((r) => ({rect: r, score})));
+      const els = (await f.findByImage(template, d as any, {multiple: true})) as Element[];
+      assert.strictEqual(els.length, 2);
+    });
     it('should find an image element inside the container when a better match is outside of it', async function () {
       useScreenshot(await screenImage());
       const containerRect = {x: 0, y: 100, width: 100, height: 100};

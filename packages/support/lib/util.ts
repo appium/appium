@@ -8,6 +8,7 @@ import {parse as shellParse, quote as shellQuote} from 'shell-quote';
 
 import {fs} from './fs.js';
 import {
+  acquireLockFile,
   createBase64EncodeStream,
   GiB,
   isSubPath,
@@ -526,41 +527,12 @@ export async function toInMemoryBase64(srcPath: string, opts: EncodingOptions = 
 export function getLockFileGuard<T>(lockFile: string, opts: LockFileOptions = {}): LockFileGuard<T> {
   const {timeout = 120, tryRecovery = false} = opts;
 
-  const lock = promisify(_lockfile.lock) as (lockfile: string, opts: {wait: number}) => Promise<void>;
   const checkLock = promisify(_lockfile.check) as (lockfile: string) => Promise<boolean>;
   const unlock = promisify(_lockfile.unlock) as (lockfile: string) => Promise<void>;
 
   const guard: LockFileGuard<T> = Object.assign(
     async (behavior: () => Promise<T> | T): Promise<T> => {
-      let triedRecovery = false;
-      let acquired = false;
-      while (!acquired) {
-        try {
-          try {
-            _lockfile.lockSync(lockFile);
-          } catch (e) {
-            const lockErr = e as NodeJS.ErrnoException;
-            if (lockErr.code !== 'EEXIST') {
-              throw lockErr;
-            }
-            // Someone else is holding the lock (possibly grabbed it between us checking and
-            // locking) -- wait for them to release it instead of failing outright.
-            await lock(lockFile, {wait: timeout * 1000});
-          }
-          acquired = true;
-        } catch (e) {
-          const err = e as Error;
-          if (err.message?.includes('EEXIST') && tryRecovery && !triedRecovery) {
-            _lockfile.unlockSync(lockFile);
-            triedRecovery = true;
-          } else {
-            throw new Error(
-              `Could not acquire lock on '${lockFile}' after ${timeout}s. ` + `Original error: ${err.message}`,
-              {cause: e},
-            );
-          }
-        }
-      }
+      await acquireLockFile(lockFile, timeout, tryRecovery, Date.now());
       try {
         return await behavior();
       } finally {

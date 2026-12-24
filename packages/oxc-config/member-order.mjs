@@ -14,10 +14,10 @@ function checkOrder(context, nodes, isPublic, message) {
 }
 
 function isExport(node) {
-  if (node.type === 'ExportDefaultDeclaration') {
-    return true;
-  }
-  if (node.type === 'ExportNamedDeclaration' && declarations.has(node.declaration?.type)) {
+  if (
+    (node.type === 'ExportDefaultDeclaration' || node.type === 'ExportNamedDeclaration') &&
+    declarations.has(node.declaration?.type)
+  ) {
     return true;
   }
   if (declarations.has(node.type)) {

@@ -110,6 +110,12 @@ export class Example {
     path.join(lintDir, 'lib', 'ordered.ts'),
     'export function read() { helper(); } function helper() {}',
   );
+  fs.writeFileSync(path.join(lintDir, 'logger.ts'), 'const log = () => 1; export default log;');
+  fs.writeFileSync(path.join(lintDir, 'types.ts'), 'const key = "id"; export default interface Item { [key]: string }');
+  fs.writeFileSync(
+    path.join(lintDir, 'default.ts'),
+    'function helper() {} export default function read() { helper(); }',
+  );
   const cli = fileURLToPath(new URL('./bin/oxlint', import.meta.resolve('oxlint/package.json')));
   const output = execFileSync(process.execPath, [cli, '-c', 'oxlint.config.mjs', '-f', 'json', '.'], {
     cwd: lintDir,
@@ -126,6 +132,7 @@ export class Example {
         [file, 'warning', 3],
       ]),
       ['example.cjs', 'warning', 3],
+      ['default.ts', 'warning', 1],
     ].sort(),
   );
 } finally {

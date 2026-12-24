@@ -50,7 +50,19 @@ export async function startDriverRegistry(packages: DriverPackage[]): Promise<Dr
     for (const pkg of [appium, dependency, ...packages]) {
       metadata.set(pkg.name, await buildPackument(pkg, directory, url, tarballs));
     }
-    return {env: {npm_config_registry: url, npm_config_cache: path.join(directory, 'cache')}, close};
+    // Empty config files keep the developer's own npmrc (for example a scoped registry) out of the tests.
+    const userConfig = path.join(directory, 'user.npmrc');
+    const globalConfig = path.join(directory, 'global.npmrc');
+    await Promise.all([userConfig, globalConfig].map((file) => fs.writeFile(file, '')));
+    return {
+      env: {
+        npm_config_registry: url,
+        npm_config_cache: path.join(directory, 'cache'),
+        npm_config_userconfig: userConfig,
+        npm_config_globalconfig: globalConfig,
+      },
+      close,
+    };
   } catch (error) {
     await close();
     throw error;

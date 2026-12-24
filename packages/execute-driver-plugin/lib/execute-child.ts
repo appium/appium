@@ -1,12 +1,12 @@
 import diagnosticsChannel from 'node:diagnostics_channel';
 import {TLSSocket} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import {promisify} from 'node:util';
+import {inspect, promisify} from 'node:util';
 import vm from 'node:vm';
 
 import {logger, util} from '@appium/support';
 
-import type {DriverScriptMessageEvent, RunScriptResult, ScriptResult} from './types.js';
+import type {DriverScriptMessageEvent, RunScriptResult, ScriptResult, ScriptResultError} from './types.js';
 import {wrapHostBindingForVmContext} from './vm-host-binding.js';
 
 const log = logger.getLogger('ExecuteDriver Child');
@@ -16,6 +16,9 @@ let send: (res: ScriptResult) => Promise<void>;
 // dependency tree into memory just to run a wdio script
 export const W3C_ELEMENT_KEY = util.W3C_WEB_ELEMENT_IDENTIFIER;
 export const MJSONWP_ELEMENT_KEY = 'ELEMENT';
+
+/** Longest message or stack, in characters, that is sent to the parent process for a script error */
+const MAX_ERROR_LENGTH = 4096;
 
 const UNDICI_CONNECTED_CHANNEL = 'undici:client:connected';
 const CERT_MISMATCH = 'The server certificate does not match the one Appium was started with';
@@ -128,7 +131,8 @@ async function runScript(eventParams: DriverScriptMessageEvent): Promise<RunScri
   const sandboxSetTimeout = wrapHostBindingForVmContext(setTimeout);
   const sandboxClearTimeout = wrapHostBindingForVmContext(clearTimeout);
 
-  const fullScript = `(async () => {${script}})();`;
+  // the line break keeps a trailing line comment in the script from hiding the closing brace
+  const fullScript = `(async () => {${script}\n})();`;
 
   log.info('Running driver script in Node vm');
 
@@ -221,6 +225,25 @@ function formatScriptResult(value: any): string {
 }
 
 /**
+ * Scripts can throw any value, not only an Error, so describe what was thrown in a form that can be
+ * sent to the parent process.
+ */
+function toScriptResultError(error: unknown): ScriptResultError {
+  const truncate = (value: string) => util.truncateString(value, {length: MAX_ERROR_LENGTH});
+  try {
+    const {message, stack} = Object(error);
+    if (typeof message === 'string') {
+      return {message: truncate(message), stack: typeof stack === 'string' ? truncate(stack) : undefined};
+    }
+    // customInspect: false skips an inspect function defined by the script
+    return {message: truncate(typeof error === 'string' ? error : inspect(error, {customInspect: false}))};
+  } catch {
+    // the lines above can still run code of the script, e.g. a getter or a Proxy trap, which may throw
+    return {message: 'The script threw a value that cannot be described'};
+  }
+}
+
+/**
  * Entry point to runScript
  * @param eventParams - The driver script message event parameters
  */
@@ -233,9 +256,9 @@ async function main(eventParams: DriverScriptMessageEvent): Promise<void> {
   try {
     res = {success: await runScript(eventParams)};
     log.info('runScript success');
-  } catch (error: any) {
+  } catch (error) {
     log.info('runScript error');
-    res = {error: {message: error.message, stack: error.stack}};
+    res = {error: toScriptResultError(error)};
   }
   await send(res);
 }

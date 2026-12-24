@@ -221,13 +221,8 @@ function getUniversalName(
   return null;
 }
 
-// the characters the builder has to write as references. tab, line feed and carriage return are
-// allowed in attribute values, but an XML parser turns each of them into a space (attribute-value
-// normalization), so in attributes they have to be written as character references. U+0085, U+2028
-// and U+2029 are escaped too: XML 1.1 line-ending handling, which xmldom applies by default, would
-// turn a literal one into a line feed and then into a space. in text content a parser keeps tabs
-// and line feeds, but turns a literal carriage return into a line feed (end-of-line handling), so
-// text content escapes carriage returns too
+// characters the builder writes as references. a parser turns a literal tab/LF/CR in an attribute
+// into a space and a literal CR in text into LF. U+0085/U+2028/U+2029 would become LF under XML 1.1
 const TEXT_ESCAPE_PATTERN = /[&<>"'\r]/g;
 const ATTR_ESCAPE_PATTERN = /[&<>"'\t\n\r\u0085\u2028\u2029]/g;
 const XML_ESCAPES: Readonly<Record<string, string>> = {
@@ -286,12 +281,9 @@ const singletonXmlParser = util.memoize(function makeXmlParser() {
     ignoreDeclaration: true,
     attributeNamePrefix: ATTR_PREFIX,
     preserveOrder: true,
-    // decode numeric character references such as &#10; for a line break in an attribute value.
-    // otherwise they stay literal text and the builder escapes their '&' again
+    // decode references such as &#10;, otherwise the builder escapes their '&' again
     entityDecoder: XML_ENTITY_DECODER,
-    // keep spaces at the start and end of attribute values. text that is only XML whitespace, such
-    // as the indentation between elements, is still dropped, so the output indentation stays the
-    // same. other text and CDATA content are kept as they are
+    // keep edge spaces in attribute values; drop only whitespace-only text (indentation)
     trimValues: false,
     tagValueProcessor: (_name, value) => (XML_NON_WHITESPACE_PATTERN.test(value) ? value : ''),
   });

@@ -1,11 +1,8 @@
 import {DOMParser, MIME_TYPE, XMLSerializer} from '@xmldom/xmldom';
 import type {EntityDecoderOptions} from 'fast-xml-parser';
 
-// a literal tab, line feed or carriage return inside an attribute value. the match has to start at
-// an attribute name after whitespace, so the closing quote of a value that ends in '=' is not taken
-// for an opening one. '<' cannot appear in a value, so the scan stops at the next tag. a value or
-// text that looks like ' name="' can still give a false match, which only costs the normalization
-// pass, but a real one is never missed
+// a literal tab/LF/CR in an attribute value. anchored on an attribute name, so a value ending in
+// '=' is not read as an opening quote. a rare false match only costs the normalization pass
 const LITERAL_ATTR_WHITESPACE_PATTERN = /\s[^\s"'<>/=]+\s*=\s*(?:"[^"<]*|'[^'<]*)[\t\n\r]/;
 
 // the five entities XML predefines and numeric character references
@@ -19,10 +16,8 @@ const XML_PREDEFINED_ENTITIES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Entity decoder for fast-xml-parser that resolves only what XML itself defines: the five
- * predefined entities and numeric character references. HTML named entities such as `&copy;` or
- * `&nbsp;` are left as they are, as an XML parser would do. Entities declared in a DOCTYPE are not
- * expanded either; the drivers do not send one.
+ * fast-xml-parser entity decoder for the five predefined XML entities and numeric references only.
+ * HTML entities such as `&nbsp;` and DOCTYPE entities are left as they are.
  */
 export const XML_ENTITY_DECODER: EntityDecoderOptions = {
   decode: decodeXmlReferences,
@@ -33,10 +28,8 @@ export const XML_ENTITY_DECODER: EntityDecoderOptions = {
 };
 
 /**
- * Line-ending normalization as XML 1.0 defines it, for xmldom: CR LF and a lone CR become LF.
- *
- * xmldom follows XML 1.1 by default, which also turns U+0085, U+2028 and U+2029 into line feeds.
- * The drivers read the source as XML 1.0 and keep those characters, so the plugin has to as well.
+ * XML 1.0 line-ending normalization for xmldom: CR LF and a lone CR become LF. xmldom's XML 1.1
+ * default also converts U+0085, U+2028 and U+2029, which the drivers keep.
  *
  * @param input - The XML source
  * @returns The source with normalized line endings
@@ -46,20 +39,12 @@ export function normalizeXmlLineEndings(input: string): string {
 }
 
 /**
- * Applies XML attribute-value normalization to a source before it goes to the XML parser.
- *
- * fast-xml-parser does not do this itself: it keeps a literal tab, line feed or carriage return
- * in an attribute value as is, and its entity decoder also turns `&#9;`, `&#10;` and `&#13;` into
- * the same characters, so the two can no longer be told apart. An XML parser must turn the
- * literal ones into spaces and keep the referenced ones, which is how the drivers and the XPath
- * query side (xmldom) read the source. xmldom does the normalization here and writes the remaining
- * tabs, line feeds and carriage returns back as character references for the parser to decode.
- *
- * Sources without a literal tab, line feed or carriage return in an attribute value have nothing
- * to normalize and skip the DOM pass.
+ * Turns a literal tab/LF/CR in attribute values into a space via xmldom, as an XML parser does, so
+ * fast-xml-parser can tell it from `&#9;`/`&#10;`/`&#13;`. Skipped if no such literal exists.
+ * Only fatal xmldom errors are caught: error-level ones (e.g. an invalid tag name) are not.
  *
  * @param xmlStr - The source XML
- * @returns The normalized XML, or the source unchanged if xmldom cannot parse it
+ * @returns The normalized XML, or the source unchanged on a fatal parse error
  */
 export function normalizeAttributeValues(xmlStr: string): string {
   if (!LITERAL_ATTR_WHITESPACE_PATTERN.test(xmlStr)) {
@@ -70,9 +55,7 @@ export function normalizeAttributeValues(xmlStr: string): string {
       normalizeLineEndings: normalizeXmlLineEndings,
       onError: () => {},
     }).parseFromString(xmlStr, MIME_TYPE.XML_TEXT);
-    // after the parse every carriage return left in the document came from a reference. the
-    // serializer writes them back in attribute values, but not in text, where the next parse
-    // would turn a literal one into a line feed
+    // every CR left came from a reference; the serializer escapes it in attributes but not in text
     return new XMLSerializer().serializeToString(doc).replace(/\r/g, '&#13;');
   } catch {
     return xmlStr;
@@ -80,13 +63,12 @@ export function normalizeAttributeValues(xmlStr: string): string {
 }
 
 /**
- * Replaces the five predefined XML entities and numeric character references with the characters
- * they stand for. A numeric reference to a code point that is not an XML character is left as is.
+ * Decodes the predefined XML entities and numeric references; non-XML code points are left as is
  *
  * @param value - The text or attribute value
  * @returns The decoded value
  */
-export function decodeXmlReferences(value: string): string {
+function decodeXmlReferences(value: string): string {
   if (!value.includes('&')) {
     return value;
   }

@@ -135,6 +135,33 @@ describe('source functions', function () {
         ].join('\n'),
       );
     });
+    it('should keep carriage returns in text content', async function () {
+      // a parser turns a literal carriage return into a line feed, so the builder has to write it as
+      // a reference. the second source has a literal tab in an attribute value, so it goes through
+      // the normalization pass. both have to give the same result
+      const nodes = [
+        '  <android.widget.TextView index="0">A&#13;B</android.widget.TextView>',
+        '  <android.widget.TextView index="1">C&#13;&#10;D&#xD;</android.widget.TextView>',
+      ];
+      const expected = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<UI>',
+        '  <Text>A&#13;B</Text>',
+        '  <Text>C&#13;\nD&#13;</Text>',
+      ];
+      const plain = ['<hierarchy index="0" rotation="0">', ...nodes, '</hierarchy>'].join('\n');
+      assert.equal((await transformSourceXml(plain, 'android')).xml, [...expected, '</UI>'].join('\n'));
+      const normalized = [
+        '<hierarchy index="0" rotation="0">',
+        ...nodes,
+        '  <android.widget.TextView index="2" text="a\tb" />',
+        '</hierarchy>',
+      ].join('\n');
+      assert.equal(
+        (await transformSourceXml(normalized, 'android')).xml,
+        [...expected, '  <Text text="a b"></Text>', '</UI>'].join('\n'),
+      );
+    });
     it('should decode only the entities XML defines', async function () {
       // the second source has a literal tab in an attribute value, so it goes through the
       // normalization pass. both have to give the same result

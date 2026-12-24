@@ -225,8 +225,10 @@ function getUniversalName(
 // allowed in attribute values, but an XML parser turns each of them into a space (attribute-value
 // normalization), so in attributes they have to be written as character references. U+0085, U+2028
 // and U+2029 are escaped too: XML 1.1 line-ending handling, which xmldom applies by default, would
-// turn a literal one into a line feed and then into a space
-const TEXT_ESCAPE_PATTERN = /[&<>"']/g;
+// turn a literal one into a line feed and then into a space. in text content a parser keeps tabs
+// and line feeds, but turns a literal carriage return into a line feed (end-of-line handling), so
+// text content escapes carriage returns too
+const TEXT_ESCAPE_PATTERN = /[&<>"'\r]/g;
 const ATTR_ESCAPE_PATTERN = /[&<>"'\t\n\r\u0085\u2028\u2029]/g;
 const XML_ESCAPES: Readonly<Record<string, string>> = {
   '&': '&amp;',

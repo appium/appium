@@ -70,7 +70,10 @@ export function normalizeAttributeValues(xmlStr: string): string {
       normalizeLineEndings: normalizeXmlLineEndings,
       onError: () => {},
     }).parseFromString(xmlStr, MIME_TYPE.XML_TEXT);
-    return new XMLSerializer().serializeToString(doc);
+    // after the parse every carriage return left in the document came from a reference. the
+    // serializer writes them back in attribute values, but not in text, where the next parse
+    // would turn a literal one into a line feed
+    return new XMLSerializer().serializeToString(doc).replace(/\r/g, '&#13;');
   } catch {
     return xmlStr;
   }

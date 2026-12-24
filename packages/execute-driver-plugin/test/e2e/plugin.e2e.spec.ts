@@ -189,10 +189,27 @@ describe('ExecuteDriverPlugin', function () {
       [`throw null`, 'Error: null'],
       [`throw {message: 'no such item', stack: 1n}`, 'Error: no such item'],
       [`return Promise.reject()`, 'Error: undefined'],
+      [`throw {get message() { throw 1; }}`, 'Error: The script threw a value that cannot be described'],
+      [`throw new Proxy({}, {get() { throw 1; }})`, 'Error: The script threw a value that cannot be described'],
     ]) {
       it(`should report what was thrown by the script: ${script}`, async function () {
         await assert.rejects(driver.executeDriverScript(script), (err: Error) => {
           assert.ok(err.message.includes(`Original error was: ${message}`), err.message);
+          return true;
+        });
+      });
+    }
+
+    for (const script of [
+      `throw 'x'.repeat(5_000_000)`,
+      `throw new Error('x'.repeat(5_000_000))`,
+      `throw Object.fromEntries(Array.from({length: 100_000}, (_, i) => ['x' + i, i]))`,
+    ]) {
+      it(`should shorten a very long error: ${script}`, async function () {
+        await assert.rejects(driver.executeDriverScript(script), (err: Error) => {
+          // don't print the message here, it is several MB long if this fails
+          assert.ok(/Original error was: Error: (x|\{\s+x0: 0)/.test(err.message));
+          assert.ok(err.message.length < 10_000, `The message has ${err.message.length} characters`);
           return true;
         });
       });

@@ -383,7 +383,7 @@ describe('BaseDriver', function () {
 
       driver.setNewCommandTimeout(2_592_000_000);
       assert.equal(warn.callCount, 1);
-      assert.match(String(warn.firstCall.args[0]), /new command timeout of 2592000 seconds/);
+      assert.match(String(warn.firstCall.args[0]), /new command timeout of 2592000 seconds.*about 24\.86 days/);
     });
 
     it('should end the session at the longest timer delay when the command timeout is above it', async function () {

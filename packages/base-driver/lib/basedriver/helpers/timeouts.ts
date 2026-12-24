@@ -47,9 +47,10 @@ export const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 /** Called when the timeout is set, because the timer itself is started after every command. */
 export function warnIfCommandTimeoutIsCapped(log: AppiumLogger, ms: number): void {
   if (ms > MAX_TIMER_DELAY_MS) {
+    const maxDays = (MAX_TIMER_DELAY_MS / (24 * 60 * 60 * 1000)).toFixed(2);
     log.warn(
       `The requested new command timeout of ${ms / 1000} seconds is too long. ` +
-        `The session will be stopped after ${MAX_TIMER_DELAY_MS / 1000} seconds (about 24.85 days) without a command`,
+        `The session will be stopped after ${MAX_TIMER_DELAY_MS / 1000} seconds (about ${maxDays} days) without a command`,
     );
   }
 }

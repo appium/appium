@@ -128,7 +128,8 @@ export const isMkDocsInstalled = util.memoize(async (): Promise<boolean> => {
     return false;
   }
   try {
-    await exec(pythonPath, ['-m', NAME_MKDOCS]);
+    // without a command, MkDocs shows its help and may exit with an error code
+    await exec(pythonPath, ['-m', NAME_MKDOCS, '--version']);
     return true;
   } catch {
     return false;

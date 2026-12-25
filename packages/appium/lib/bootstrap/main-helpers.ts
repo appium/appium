@@ -180,8 +180,10 @@ export function buildServerOpts(
   parsedArgs: ParsedArgs<CliCommandServer>,
   driverClasses: DriverNameMap,
   pluginClasses: PluginNameMap,
+  hookNames: string[],
 ): {serverOpts: ServerOpts; normalizedBasePath: string} {
   const routeConfiguringFunction = makeRouter(appiumDriver);
+  const cliArgs = {...parsedArgs, useDrivers: hookNames};
   const serverOpts: ServerOpts = {
     routeConfiguringFunction,
     port: parsedArgs.port,
@@ -190,7 +192,7 @@ export function buildServerOpts(
     basePath: parsedArgs.basePath,
     serverUpdaters: getServerUpdaters(driverClasses, pluginClasses),
     extraMethodMap: getExtraMethodMap(driverClasses, pluginClasses),
-    cliArgs: parsedArgs,
+    cliArgs,
   };
   const normalizedBasePath = normalizeBasePath(parsedArgs.basePath);
   for (const timeoutArgName of ['keepAliveTimeout', 'requestTimeout'] as const) {

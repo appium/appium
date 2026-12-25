@@ -1,6 +1,6 @@
 import type {DriverType, PluginType, ServerArgs, SetOptional} from '@appium/types';
 
-import type {InstallType} from './manifest/index.js';
+import type {ExtMetadata, InstallType} from './manifest/index.js';
 export type CliCommandServer = 'server';
 export type CliCommandSetup = 'setup';
 export type CliCommandDriver = DriverType;
@@ -107,6 +107,27 @@ export interface ProgrammaticArgs {
   showDebugInfo?: boolean;
 }
 
+/** Match drivers across versions without requiring identical option types. */
+type EmbeddedDriverConstructor = new (
+  options: never,
+  shouldValidateCaps: boolean,
+) => {
+  createSession(...args: never[]): unknown;
+};
+
+// A namespace may contain other exports. Resolve the declared mainClass at runtime.
+type EmbeddedDriverEntry = {
+  driver: EmbeddedDriverConstructor | Record<string, unknown>;
+  packageJson: {
+    name: string;
+    version: string;
+    peerDependencies?: {appium?: string; [name: string]: string | undefined};
+    appium: Pick<ExtMetadata<DriverType>, 'driverName' | 'automationName' | 'mainClass'> & {
+      platformNames: readonly string[];
+    };
+  };
+};
+
 export interface DriverExtArgs {
   driverCommand: CliExtensionSubcommand;
   driver?: string;
@@ -200,6 +221,16 @@ export type Args<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 > = Cmd extends CliCommandServer ? SetOptional<CommonArgs<Cmd>, keyof ServerArgs> : ParsedArgs<Cmd, SubCmd>;
+
+/** Programmatic server options. Embedded drivers supply their own package metadata. */
+export type MainArgs<
+  Cmd extends CliCommand = CliCommandServer,
+  SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
+> = Cmd extends CliCommandServer
+  ? Omit<Args<Cmd, SubCmd>, 'useDrivers'> & {
+      useDrivers?: readonly (string | EmbeddedDriverEntry)[];
+    }
+  : Args<Cmd, SubCmd>;
 
 /**
  * Shown by `appium --build-info`

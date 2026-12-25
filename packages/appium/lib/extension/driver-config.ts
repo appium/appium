@@ -14,6 +14,8 @@ export type MatchedDriver = {
   driverName: string;
 };
 
+export type DriverNameMap = Map<DriverClass, string>;
+
 export class DriverConfig extends ExtensionConfig<DriverType> {
   private static readonly _instances = new WeakMap<Manifest, DriverConfig>();
   private knownAutomationNames = new Set<string>();
@@ -35,6 +37,13 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
 
   static getInstance(manifest: Manifest): DriverConfig | undefined {
     return DriverConfig._instances.get(manifest);
+  }
+
+  /** Maps installed driver names to automation names for security scopes. */
+  getAutomationNames(): Record<string, string> {
+    return Object.fromEntries(
+      Object.entries(this.installedExtensions).map(([name, data]) => [name, data.automationName]),
+    );
   }
 
   async validate(): Promise<ExtRecord<DriverType>> {

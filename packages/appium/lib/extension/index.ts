@@ -6,7 +6,8 @@ import {asyncmap} from 'asyncbox';
 import {USE_ALL_PLUGINS} from '../constants.js';
 import {log} from '../logger.js';
 import {withManifestLock, zip} from '../utils/index.js';
-import {DriverConfig} from './driver-config.js';
+import {DriverConfig, type DriverNameMap} from './driver-config.js';
+import {resolveDriverSelection, type DriverSelection} from './driver-selection.js';
 import type {ExtensionListProvider} from './extension-config.js';
 import {Manifest} from './manifest/index.js';
 import {PluginConfig} from './plugin-config.js';
@@ -17,7 +18,7 @@ export type ExtensionConfigs = {
 };
 
 export type PluginNameMap = Map<PluginClass, string>;
-export type DriverNameMap = Map<DriverClass, string>;
+export type {DriverNameMap};
 
 /**
  * Re-reads `manifest` from disk and revalidates whichever `DriverConfig`/`PluginConfig`
@@ -103,34 +104,20 @@ export async function getActivePlugins(
 }
 
 /**
- * Find any driver name which has been installed, and turn each one into its class, so we can send
- * them as objects to the server init in case they need to add methods/routes or update the server.
- * If the --drivers flag was given, this method only loads the given drivers.
+ * Loads the selected drivers for server hooks, routes and session matching.
+ * Programmatic callers may select imported drivers without installing them in Appium home.
  */
-export async function getActiveDrivers(
+export async function loadActiveDrivers(
   driverConfig: DriverConfig,
   maxParallelImports: number,
-  useDrivers: string[] = [],
-): Promise<DriverNameMap> {
-  let filteredDriverNames: string[] = [];
-  if (util.isEmpty(useDrivers)) {
-    filteredDriverNames = Object.keys(driverConfig.installedExtensions);
-  } else {
-    for (const driverName of useDrivers) {
-      if (driverName in driverConfig.installedExtensions) {
-        filteredDriverNames.push(driverName);
-      } else {
-        const suffix = util.isEmpty(driverConfig.installedExtensions)
-          ? `You don't have any drivers installed yet.`
-          : `Only the following ${
-              Object.keys(driverConfig.installedExtensions).length === 1 ? `driver is` : `drivers are`
-            } ` + `available: ${Object.keys(driverConfig.installedExtensions).join(', ')}`;
-        throw new Error(`Could not load the driver '${driverName}' because it is not installed. ${suffix}`);
-      }
-    }
-  }
-  const pairs = await importExtensions('driver', driverConfig, filteredDriverNames, maxParallelImports);
-  return new Map(pairs as Array<[DriverClass, string]>);
+  useDrivers: readonly (string | object)[] = [],
+): Promise<DriverSelection> {
+  return resolveDriverSelection(
+    driverConfig,
+    useDrivers,
+    async (names) =>
+      (await importExtensions('driver', driverConfig, names, maxParallelImports)) as Array<[DriverClass, string]>,
+  );
 }
 
 async function importExtensions(

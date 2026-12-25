@@ -16,12 +16,12 @@ describe('insecure features', function () {
 
   function createHost(
     args: InsecureFeaturesHost['args'],
-    installedExtensions?: Record<string, {automationName?: string}>,
+    automationNames?: Record<string, string>,
   ): InsecureFeaturesHost {
     return {
       args,
       log: {info: sandbox.spy(), warn: sandbox.spy()},
-      driverConfig: installedExtensions ? {installedExtensions} : undefined,
+      driverConfig: automationNames ? {getAutomationNames: () => automationNames} : undefined,
       relaxedSecurityEnabled: false,
       allowInsecure: [],
       denyInsecure: [],
@@ -89,7 +89,7 @@ describe('insecure features', function () {
     });
 
     it('should not touch the driver if no feature applies to it', function () {
-      const host = createHost({}, {fake: {automationName: 'Fake'}});
+      const host = createHost({}, {fake: 'Fake'});
       host.allowInsecure = ['other:foo'];
       host.denyInsecure = ['other:bar'];
       const driver: any = {};

@@ -86,17 +86,16 @@ describe('Navigate To validation through the Appium proxy and plugin chain', fun
         const validPayload = isNavigation
           ? typeof body.url === 'string' && URL.canParse(body.url)
           : typeof body.using === 'string' && typeof body.value === 'string';
-        const error = !windowOpen ? 'no such window' : validPayload ? undefined : 'invalid argument';
-        res.writeHead(error === 'no such window' ? 404 : error ? 400 : 200, {
+        const payloadError = validPayload ? undefined : 'invalid argument';
+        const error = windowOpen ? payloadError : 'no such window';
+        const errorStatus = error === 'no such window' ? 404 : 400;
+        const result = isNavigation ? null : SYNTHETIC_ELEMENT;
+        res.writeHead(error ? errorStatus : 200, {
           'content-type': 'application/json; charset=utf-8',
         });
         res.end(
           JSON.stringify({
-            value: error
-              ? {error, message: `Synthetic ${error}`, stacktrace: ''}
-              : isNavigation
-                ? null
-                : SYNTHETIC_ELEMENT,
+            value: error ? {error, message: `Synthetic ${error}`, stacktrace: ''} : result,
           }),
         );
       })().catch((error: Error) => {

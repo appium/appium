@@ -17,6 +17,21 @@ If you maintain an Appium driver that you would like to be listed here, feel fre
 
 These drivers are currently maintained by the Appium team:
 
+### [ApkSim](https://github.com/appium/appium-apksim-driver/)
+
+!!! warning
+
+```
+This driver is experimental and only supported on simulators
+```
+
+- Target: Android applications (mobile)
+- Modes: Native, Hybrid (experimental)
+
+```
+appium driver install --source=npm @appium/apksim-driver
+```
+
 ### [Chromium](https://appium.github.io/appium-chromium-driver/)
 
 - Target: Desktop Chromium-based browsers (Chrome, Microsoft Edge, etc.)

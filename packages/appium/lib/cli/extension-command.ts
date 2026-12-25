@@ -1410,7 +1410,12 @@ function receiptToManifest<ExtType extends ExtensionType>(receipt: ExtInstallRec
  */
 async function getRemoteExtensionLatestStableMajors(pkgName: string, cwd?: string): Promise<string[]> {
   const info = (await npm.getPackageInfo(pkgName, ['versions'], cwd)) as unknown;
-  const versions = Array.isArray(info) ? (info as string[]) : typeof info === 'string' ? [info] : [];
+  let versions: string[] = [];
+  if (Array.isArray(info)) {
+    versions = info;
+  } else if (typeof info === 'string') {
+    versions = [info];
+  }
   const stableVersionsDesc = versions.filter((v) => semver.valid(v) && !semver.prerelease(v)).sort(semver.rcompare);
   const latestPerMajor = new Map<number, string>();
   for (const v of stableVersionsDesc) {

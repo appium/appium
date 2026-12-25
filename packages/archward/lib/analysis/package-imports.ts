@@ -71,12 +71,10 @@ export async function findPackageImports(
           `${mod.source} deep-imports '${dep.module}'. Import from '${spec.pkg}' entry points only.`,
         );
       }
-      const external =
-        undeclaredDependencies === 'error'
-          ? isLocalFile(dep)
-            ? null
-            : externalPackageName(dep.module)
-          : (spec?.pkg ?? null);
+      let external = spec?.pkg ?? null;
+      if (undeclaredDependencies === 'error') {
+        external = isLocalFile(dep) ? null : externalPackageName(dep.module);
+      }
       // Unresolved imports carry no type-only marker, so type-only is "absent from the runtime graph".
       const isTypeOnly = !runtimeImports.has(`${mod.source}\0${dep.module}`);
       if (

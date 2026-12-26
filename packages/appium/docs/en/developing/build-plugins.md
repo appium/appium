@@ -173,7 +173,7 @@ handling, you need to implement `async` methods in your class with the same name
 commands to be handled (just exactly how [drivers themselves are
 implemented](./build-drivers.md#implement-webdriver-classic-commands)). Curious what command names there
 are? They are defined in the Appium base driver's
-[routes.js](https://github.com/appium/appium-base-driver/blob/master/lib/protocol/routes.js) file,
+[routes/index.ts](https://github.com/appium/appium/blob/master/packages/base-driver/lib/protocol/routes/index.ts#L21-L35) file,
 and of course you can add more as defined in the next section.
 
 Each command method is sent the following arguments:

@@ -74,7 +74,7 @@ export async function updatePlistFile(
     throw new Error(`Could not update plist: ${(err as Error).message}`, {cause: err});
   }
   Object.assign(obj as Record<string, unknown>, updatedFields);
-  const newPlist = binary ? createBinaryPlist(obj) : plistBuild(obj as PlistValue);
+  const newPlist = binary ? createBinaryPlist(obj) : createXmlPlist(obj);
   try {
     await fs.writeFile(plist, newPlist);
   } catch (err) {
@@ -115,7 +115,7 @@ export function parseBinaryPlist(data: Buffer): object[] {
 export function createPlist(object: object, binary: true): Buffer;
 export function createPlist(object: object, binary?: false): string;
 export function createPlist(object: object, binary = false): Buffer | string {
-  return binary ? createBinaryPlist(object) : plistBuild(object as PlistValue);
+  return binary ? createBinaryPlist(object) : createXmlPlist(object);
 }
 
 /**
@@ -140,14 +140,16 @@ export function parsePlist(data: string | Buffer | Uint8Array | ArrayBuffer): ob
   throw new Error(`Unknown type of plist, data: ${truncateString(String(data as unknown), {length: 200})}`);
 }
 
+function createXmlPlist(data: object): string {
+  return plistBuild(toCfUidDeep(data) as PlistValue);
+}
+
 function parseTextPlist(data: string): object {
-  const parsed = plistParse(data, PARSE_OPTIONS);
-  // plist also reads any single word as an OpenStep string, and blank input as `{}`
-  const text = data.trimStart();
-  if (!text || (typeof parsed === 'string' && !text.startsWith('<'))) {
+  // Only XML and OpenStep dicts/arrays: plist also reads words, `.strings` and comments
+  if (!/^\s*[<{(]/.test(data)) {
     throw new Error(`Not a plist, data: ${truncateString(data, {length: 200})}`);
   }
-  return toBufferDeep(parsed) as object;
+  return toBufferDeep(plistParse(data, PARSE_OPTIONS)) as object;
 }
 
 function parseBinaryPlistRoot(data: Buffer): object {

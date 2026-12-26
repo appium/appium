@@ -160,11 +160,27 @@ describe('plist', function () {
     }
   });
 
-  it('should fail to parse a single word or blank input', function () {
-    for (const data of ['foo', '', '  \n']) {
+  it('should write {UID: n} as a keyed archive UID into an xml plist', async function () {
+    const data = {$top: {root: {UID: 1}}};
+    const expected = {$top: {root: {CF$UID: 1}}};
+    assert.deepStrictEqual(plist.parsePlist(plist.createPlist(data)), expected);
+
+    const plistFile = path.resolve(await tempDir.openDir(), 'archive.plist');
+    await fs.writeFile(plistFile, plist.createBinaryPlist(data));
+    await plist.updatePlistFile(plistFile, {}, false);
+    assert.deepStrictEqual(await plist.parsePlistFile(plistFile), expected);
+  });
+
+  it('should fail to parse input that is neither xml nor an OpenStep dict or array', function () {
+    for (const data of ['', '  \n', 'foo', 'foo;', 'foo = bar;', '"foo"', '/* x */', '// error', '/* trunc']) {
       assert.throws(() => plist.parsePlist(data), `${JSON.stringify(data)} must not be parsed`);
       assert.throws(() => plist.parsePlist(Buffer.from(data)));
     }
+  });
+
+  it('should parse OpenStep dicts and arrays', function () {
+    assert.deepStrictEqual(plist.parsePlist(' {a = 1;}'), {a: '1'});
+    assert.deepStrictEqual(plist.parsePlist('(a, b)'), ['a', 'b']);
   });
 
   it('should parse an xml plist with a string root', function () {

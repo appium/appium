@@ -41,25 +41,32 @@ export function fromCfUidDeep(value: unknown): unknown {
   });
 }
 
-/** Applies `convert` to every node; unchanged branches keep their identity */
-function mapDeep(value: unknown, convert: (node: unknown) => unknown): unknown {
-  const converted = convert(value);
-  if (converted !== value) {
-    return converted;
-  }
-  if (value === null || typeof value !== 'object' || value instanceof Date || ArrayBuffer.isView(value)) {
+/** Applies `convert` to every object once; unchanged and shared branches keep their identity */
+function mapDeep(value: unknown, convert: (node: object) => unknown, seen: Map<object, unknown> = new Map()): unknown {
+  if (value === null || typeof value !== 'object') {
     return value;
+  }
+  if (!seen.has(value)) {
+    const converted = convert(value);
+    seen.set(value, converted === value ? mapChildren(value, convert, seen) : converted);
+  }
+  return seen.get(value);
+}
+
+function mapChildren(node: object, convert: (node: object) => unknown, seen: Map<object, unknown>): unknown {
+  if (node instanceof Date || ArrayBuffer.isView(node)) {
+    return node;
   }
   let changed = false;
   const visit = (child: unknown): unknown => {
-    const result = mapDeep(child, convert);
+    const result = mapDeep(child, convert, seen);
     changed ||= result !== child;
     return result;
   };
-  const copy = Array.isArray(value)
-    ? value.map(visit)
-    : Object.fromEntries(Object.entries(value).map(([key, child]) => [key, visit(child)]));
-  return changed ? copy : value;
+  const copy = Array.isArray(node)
+    ? node.map(visit)
+    : Object.fromEntries(Object.entries(node).map(([key, child]) => [key, visit(child)]));
+  return changed ? copy : node;
 }
 
 /** Returns the number if `key` is the only property of `node` */

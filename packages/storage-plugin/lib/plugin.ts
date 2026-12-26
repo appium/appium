@@ -195,6 +195,8 @@ async function prepareWebSockets(
   streamServer.on('connection', async (wsUpstream: WebSocket) => {
     log.info(`Starting a new server storage upload of '${itemOptions.name}' at ${streamPathname}`);
     try {
+      // an upload may take longer than the TTL, so only expire it if the client stops sending data
+      wsUpstream.on('message', () => cache.get(commonPathname, {updateAgeOnGet: true}));
       await storage.add(itemOptions, wsUpstream);
       const successEvent = {
         value: {

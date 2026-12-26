@@ -199,7 +199,7 @@ Adds a new file to the storage.
 
 |Name|Description|Type|
 |--|--|--|
-|`ttlMs`|Timeout (in milliseconds) for both web sockets to remain active, or for a file payload to be successfully uploaded|number|
+|`ttlMs`|Idle timeout (in milliseconds) after which both web sockets are closed. It restarts each time a complete message is received by the streaming web socket, so it does not limit the total upload time|number|
 |`ws.events`|Path for the events web socket used to notify about upload success or failure|string|
 |`ws.stream`|Path for the streaming web socket used to upload the file content|string|
 

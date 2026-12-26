@@ -46,7 +46,8 @@ The procedure for storing a local file on the Appium server is as follows:
   file upload, or `{"value": {"error": "<error signature>", "message": "<error message>", "traceback": "<server traceback>"}}`
   to notify about any exceptions during the upload process.
 - Start reading the source file into small chunks. The recommended size of a single chunk is 64 KB.
-- After each chunk is retrieved, pass it to the `stream` web socket.
+- After each chunk is retrieved, pass it to the `stream` web socket. The upload is cancelled if no complete
+  message arrives within `ttlMs` milliseconds, so do not send a large file as a single message.
 - After the last chunk upload is completed, either close the `stream` web
   socket to explicitly notify the server about the upload completion, or
   wait until the success event is delivered from the `events` web socket

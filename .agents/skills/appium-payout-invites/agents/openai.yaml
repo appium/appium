@@ -1,0 +1,4 @@
+interface:
+  display_name: "Appium Monthly Payouts"
+  short_description: "Review and submit Appium contributor and committer payouts"
+  default_prompt: "Use $appium-payout-invites to prepare the requested month's payouts and show the review table before calling the Open Collective API."

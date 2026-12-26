@@ -41,8 +41,7 @@ export function getObjectId(object: object): string {
  * is returned.
  * ! This function changes the given object,
  * so it becomes immutable.
- * Circular and shared references are supported. Objects nested under
- * symbol keys are frozen as well. A function passed as the top-level
+ * Circular and shared references are supported. A function passed as the top-level
  * argument is frozen together with its own properties; nested functions
  * are left untouched.
  *
@@ -64,14 +63,14 @@ function freezeDeep(value: unknown, seen: WeakSet<object>, isRoot = false): void
   // Remember visited objects so circular and shared references terminate
   // instead of recursing until the call stack overflows.
   seen.add(value as object);
-  let propNames: (string | symbol)[];
+  let propNames: string[];
   try {
-    propNames = Reflect.ownKeys(value as object);
+    propNames = Object.getOwnPropertyNames(value as object);
   } catch {
     return;
   }
   for (const name of propNames) {
-    freezeDeep((value as Record<string | symbol, unknown>)[name], seen);
+    freezeDeep((value as Record<string, unknown>)[name], seen);
   }
   Object.freeze(value);
 }

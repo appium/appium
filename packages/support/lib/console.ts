@@ -101,6 +101,7 @@ export class CliConsole {
   private readonly jsonConsole: InstanceType<typeof NodeConsole>;
   private readonly useSymbols: boolean;
   private readonly useColor: boolean;
+  private readonly forceColor: boolean;
 
   constructor(opts: ConsoleOpts = {}) {
     const {jsonMode = false, useSymbols = true, useColor} = opts;
@@ -110,6 +111,7 @@ export class CliConsole {
     this.jsonConsole = new NodeConsole(process.stdout, nullStream);
     this.useSymbols = Boolean(useSymbols);
     this.useColor = Boolean(useColor ?? streamSupportsColor(process.stdout));
+    this.forceColor = Boolean(useColor);
   }
 
   /**
@@ -124,9 +126,9 @@ export class CliConsole {
 
     let newMsg = `${logSymbols[symbol]} ${msg}`;
     if (this.useColor) {
-      // The console has already resolved color support, including an explicit useColor override.
+      // Only an explicit override should bypass Node's stream checks.
       const color = CliConsole.symbolToColor[symbol] as Parameters<typeof nodeStyleText>[0];
-      newMsg = nodeStyleText(color, newMsg, {validateStream: false});
+      newMsg = nodeStyleText(color, newMsg, {validateStream: !this.forceColor});
     }
     return newMsg;
   }

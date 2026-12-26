@@ -161,6 +161,9 @@ async function prepareWebSockets(
     return [streamPathname, eventsPathname];
   }
 
+  // The storage must exist before a client connects: anything it sends while the connection handler
+  // waits for the storage is lost, because nothing listens for the messages yet
+  const storage = await getStorageSingleton();
   const streamServer = new WebSocketServer({
     noServer: true,
   });
@@ -191,7 +194,6 @@ async function prepareWebSockets(
   });
   streamServer.on('connection', async (wsUpstream: WebSocket) => {
     log.info(`Starting a new server storage upload of '${itemOptions.name}' at ${streamPathname}`);
-    const storage = await getStorageSingleton();
     try {
       await storage.add(itemOptions, wsUpstream);
       const successEvent = {

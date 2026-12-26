@@ -23,13 +23,8 @@ export function toBufferDeep(value: unknown): unknown {
 export function toCfUidDeep(value: unknown): unknown {
   return mapDeep(value, (node) => {
     const uid = getSoleNumber(node, 'UID');
-    if (uid === undefined) {
-      return node;
-    }
-    if (!Number.isInteger(uid) || uid < 0 || uid > MAX_UID) {
-      throw new RangeError(`UID ${uid} does not fit in 32 bits`);
-    }
-    return {CF$UID: uid};
+    const isUid = uid !== undefined && Number.isInteger(uid) && uid >= 0 && uid <= MAX_UID;
+    return isUid ? {CF$UID: uid} : node;
   });
 }
 

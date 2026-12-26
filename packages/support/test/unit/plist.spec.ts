@@ -149,8 +149,12 @@ describe('plist', function () {
     assert.deepStrictEqual(plist.parsePlist(bin), {ref: {UID: 3}});
   });
 
-  it('should fail on a UID that does not fit in 32 bits', function () {
-    assert.throws(() => plist.createBinaryPlist({ref: {UID: 2 ** 32}}), RangeError);
+  it('should write a UID that is not an unsigned 32-bit integer as a dictionary', function () {
+    for (const UID of [-2, 1.5, 2 ** 32]) {
+      const data = {ref: {UID}};
+      assert.deepStrictEqual(plist.parsePlist(plist.createBinaryPlist(data)), data);
+      assert.deepStrictEqual(plist.parsePlist(plist.createPlist(data)), data);
+    }
   });
 
   it('should parse integers beyond the safe range as numbers', function () {

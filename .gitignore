@@ -56,7 +56,6 @@ examples/csharp/test/bin
 examples/csharp/test/obj
 examples/csharp/test/bin
 examples/csharp/packages
-appium.zip
 .vscode/settings.json
 .nyc_output
 *.lerna_backup

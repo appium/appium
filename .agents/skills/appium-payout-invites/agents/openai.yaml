@@ -1,0 +1,4 @@
+interface:
+  display_name: "Appium月次報酬の確認と申請"
+  short_description: "ContributorsとCommittersの報酬を表で確認し、承認後にAPIで申請しFirefoxでリンクを記録"
+  default_prompt: "$appium-payout-invites で対象月の報酬を集計し、Open Collective APIの呼び出し前に確認表を表示してください。"

@@ -78,7 +78,7 @@
     "ajv-formats": "3.0.1",
     "argparse": "3.0.5",
     "asyncbox": "7.1.0",
-    "axios": "1.22.0",
+    "axios": "1.23.0",
     "lilconfig": "3.1.5",
     "lru-cache": "11.6.4",
     "normalize-package-data": "9.0.0",

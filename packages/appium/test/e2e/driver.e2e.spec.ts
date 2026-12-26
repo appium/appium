@@ -643,7 +643,7 @@ describe('FakeDriver via HTTP', function () {
     });
 
     it('should receive a clock event from the driver over BiDi', async function () {
-      // Appium routes vendor events locally even when their declaration is missing.
+      // Delivery alone does not guarantee FakeDriver still declares the event.
       assert.ok(FakeDriver.newBidiEvents?.['appium:clock']?.currentTime);
       await driver.executeScript('fake: startClock', []);
       await assertClockEvent(driver);

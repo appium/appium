@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import {once} from 'node:events';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
@@ -63,11 +62,26 @@ function assertArrayIncludesDeep(array: readonly unknown[], expected: unknown): 
 async function assertClockEvent(driver: Browser): Promise<void> {
   const event = 'appium:clock.currentTime';
   await driver.sessionSubscribe({events: [event]});
+  // WebdriverIO's typed on() overloads only list standard BiDi events.
+  const events: NodeJS.EventEmitter = driver;
+  const tick = Promise.withResolvers<{time: number}>();
+  const timer = setTimeout(() => tick.reject(new Error(`No ${event} event within 5s`)), 5000);
+  let validated = false;
   try {
-    const [tick] = await once(driver, event, {signal: AbortSignal.timeout(5000)});
-    assert.ok(Number.isFinite(tick.time));
+    events.on(event, tick.resolve);
+    events.on('error', tick.reject);
+    assert.ok(Number.isFinite((await tick.promise).time));
+    validated = true;
   } finally {
-    await driver.sessionUnsubscribe({events: [event]});
+    clearTimeout(timer);
+    events.off(event, tick.resolve);
+    events.off('error', tick.reject);
+    // A disconnect during cleanup must not hide the original failure.
+    await driver.sessionUnsubscribe({events: [event]}).catch((err: unknown) => {
+      if (validated) {
+        throw err;
+      }
+    });
   }
 }
 

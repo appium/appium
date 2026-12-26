@@ -425,7 +425,8 @@ describe('FakePlugin w/ FakeDriver via HTTP', function () {
       });
 
       it('should receive a clock event from the plugin over BiDi', async function () {
-        // Leave the driver clock off so only FakePlugin can satisfy the subscription.
+        // Only FakePlugin should be able to satisfy the subscription.
+        assert.strictEqual(await driver.executeScript('fake: getFakeDriverClockStatus', []), false);
         await assertClockEvent(driver);
       });
 

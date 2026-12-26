@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 
 import {net} from '@appium/support';
+import type {Browser} from 'webdriverio';
 
 import {insertAppiumPrefixes} from '../lib/helpers/capability.js';
 
@@ -57,9 +58,37 @@ function assertArrayIncludesDeep(array: readonly unknown[], expected: unknown): 
   assert.ok(array.some((item) => isDeepStrictEqual(item, expected)));
 }
 
+/** Check the first live clock event without assuming how many ticks fit in a time window. */
+async function assertClockEvent(driver: Browser): Promise<void> {
+  const event = 'appium:clock.currentTime';
+  await driver.sessionSubscribe({events: [event]});
+  // WebdriverIO's typed on() overloads only list standard BiDi events.
+  const events: NodeJS.EventEmitter = driver;
+  const tick = Promise.withResolvers<{time: number}>();
+  const timer = setTimeout(() => tick.reject(new Error(`No ${event} event within 5s`)), 5000);
+  let validated = false;
+  try {
+    events.on(event, tick.resolve);
+    events.on('error', tick.reject);
+    assert.ok(Number.isFinite((await tick.promise).time));
+    validated = true;
+  } finally {
+    clearTimeout(timer);
+    events.off(event, tick.resolve);
+    events.off('error', tick.reject);
+    // A disconnect during cleanup must not hide the original failure.
+    await driver.sessionUnsubscribe({events: [event]}).catch((err: unknown) => {
+      if (validated) {
+        throw err;
+      }
+    });
+  }
+}
+
 export {
   APPIUM_ROOT,
   assertArrayIncludesDeep,
+  assertClockEvent,
   BASE_CAPS,
   FAKE_DRIVER_DIR,
   FAKE_PLUGIN_DIR,

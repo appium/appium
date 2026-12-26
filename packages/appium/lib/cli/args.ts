@@ -1,6 +1,7 @@
 import {util} from '@appium/support';
 import type {ExtensionType} from '@appium/types';
 import type {CliExtensionSubcommand} from 'appium/types/index.js';
+import {ArgumentTypeError} from 'argparse';
 
 import {
   DRIVER_TYPE,
@@ -26,12 +27,18 @@ const PLUGIN_EXAMPLE = 'images';
  */
 const INSTALL_TYPES_ARRAY = [...INSTALL_TYPES];
 
+/** Also read by `parseExtSearchRoot`, before the parser with all arguments can be created. */
 export const extSearchRootArg: ArgumentDefinitions = new Map([
   [
     [EXT_SEARCH_ROOT_ARG],
     {
       dest: 'extSearchRoot',
-      type: 'str',
+      type: (value: string) => {
+        if (!value) {
+          throw new ArgumentTypeError('the path must not be empty');
+        }
+        return value;
+      },
       required: false,
       help: 'Path to a Node.js project whose dependencies are searched for more drivers and plugins',
     },

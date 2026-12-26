@@ -14,7 +14,7 @@ import {ALLOWED_SCHEMA_EXTENSIONS, isAllowedSchemaFileExtension, registerSchema}
 import {capitalize, readPackage, resolveFrom} from '../utils/index.js';
 import type {ExtensionList, ExtensionListData, InstalledExtensionListData} from './list-types.js';
 import {INSTALL_TYPES, manifestValidator} from './manifest/index.js';
-import type {ExtManifestProblem, Manifest} from './manifest/index.js';
+import type {ExtManifestProblem, Manifest, ReplacedExtension} from './manifest/index.js';
 
 const DEFAULT_ENTRY_POINT = 'index.js';
 // Counter for `APPIUM_RELOAD_EXTENSIONS` cache-busting; `Date.now()` alone can collide when two
@@ -44,7 +44,7 @@ interface ExtensionValidationSummary {
   checkedCount: number;
   errorSummaries: string[];
   warningSummaries: string[];
-  /** One message per extension that replaces others with the same name. */
+  /** One message per extension that replaces others. */
   replacementSummaries: string[];
 }
 
@@ -602,14 +602,14 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
   }
 
   private getReplacementSummaries(exts: ExtRecord<ExtType>): string[] {
-    const describe = ({pkgName, version, installPath}: ExtManifest<ExtensionType>): string =>
-      `\`${pkgName}\` v${version} from ${installPath ?? this.appiumHome}`;
+    const describe = ([extName, {pkgName, version, installPath}]: ReplacedExtension): string =>
+      `"${extName}" (\`${pkgName}\` v${version} from ${installPath ?? this.appiumHome})`;
 
     return Object.entries(exts).flatMap(([extName, extManifest]) => {
       const replaced = this.manifest.getReplacedExtensions(this.extensionType, extName);
       return replaced.length
         ? [
-            `${capitalize(this.extensionType)} "${extName}" (${describe(extManifest)}) ` +
+            `${capitalize(this.extensionType)} ${describe([extName, extManifest])} ` +
               `takes precedence over ${replaced.map(describe).join(' and ')}`,
           ]
         : [];

@@ -208,11 +208,15 @@ export class AppiumInitializer {
     } as InitResult<Cmd>;
   }
 
-  /** Renders each config's pending `loadExtensions()`-time validation summary via the raw logger. */
+  /** Renders the messages which `loadExtensions()` left pending in the manifest and each config via the raw logger. */
   private printValidationSummaries(
     driverConfig: ExtensionConfigs['driverConfig'],
     pluginConfig: ExtensionConfigs['pluginConfig'],
   ): void {
+    const {extSearchRootWarning} = driverConfig.manifest;
+    if (extSearchRootWarning) {
+      logger.warn(extSearchRootWarning);
+    }
     driverConfig.printValidationSummary(logger);
     pluginConfig.printValidationSummary(logger);
   }

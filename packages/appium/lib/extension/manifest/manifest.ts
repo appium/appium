@@ -23,6 +23,9 @@ const MAX_CONCURRENT_FS_TASKS = 10;
 const CONFIG_DATA_DRIVER_KEY = `${DRIVER_TYPE}s` as const;
 const CONFIG_DATA_PLUGIN_KEY = `${PLUGIN_TYPE}s` as const;
 
+/** The manifest key and the entry of an extension that another one replaces. */
+export type ReplacedExtension = [extName: string, extManifest: ExtManifest<ExtensionType>];
+
 const INITIAL_MANIFEST_DATA: Readonly<ManifestData> = Object.freeze({
   [CONFIG_DATA_DRIVER_KEY]: Object.freeze({}),
   [CONFIG_DATA_PLUGIN_KEY]: Object.freeze({}),
@@ -53,8 +56,9 @@ export class Manifest {
   readonly #appiumHome: string;
   readonly #extSearchRoot: string | undefined;
   #extSearchRootError: Error | undefined;
-  /** Maps each extension from the search root to the ones with the same name that it replaces. */
-  readonly #replacedExtensions = new WeakMap<ExtManifest<ExtensionType>, ExtManifest<ExtensionType>[]>();
+  #extSearchRootWarning: string | undefined;
+  /** Maps each extension from the search root to the ones that it replaces. */
+  readonly #replacedExtensions = new WeakMap<ExtManifest<ExtensionType>, ReplacedExtension[]>();
   #manifestPath: string | undefined = undefined;
   #writing: Promise<boolean> | undefined;
   #reading: Promise<void> | undefined;
@@ -91,6 +95,11 @@ export class Manifest {
     return this.#extSearchRootError;
   }
 
+  /** Names the declared dependencies of the extension search root which are not installed, if there are any. */
+  get extSearchRootWarning(): string | undefined {
+    return this.#extSearchRootWarning;
+  }
+
   /** Schema revision of the in-memory manifest data (from YAML `schemaRev`). */
   get schemaRev(): number {
     return this.#data.schemaRev;
@@ -117,12 +126,12 @@ export class Manifest {
   }
 
   /**
-   * Returns the extensions which are not used because the extension search root has one with the same name.
+   * Returns the extensions which are not used because the given one from the extension search root replaces them.
    *
    * @param extType - `"driver"` or `"plugin"`
    * @param extName - Manifest key for the extension
    */
-  getReplacedExtensions(extType: ExtensionType, extName: string): ExtManifest<ExtensionType>[] {
+  getReplacedExtensions(extType: ExtensionType, extName: string): ReplacedExtension[] {
     return this.#replacedExtensions.get(getRecord(this.#visibleData, extType)[extName]) ?? [];
   }
 
@@ -204,7 +213,7 @@ export class Manifest {
         await this.write();
       }
 
-      if (this.#extSearchRoot) {
+      if (this.#extSearchRoot !== undefined) {
         await this.#addExtensionsFromSearchRoot(this.#extSearchRoot);
       }
     })();
@@ -358,18 +367,28 @@ export class Manifest {
     this.#visibleData = data;
   }
 
-  /** Later packages override earlier ones and those from `APPIUM_HOME`. */
+  /**
+   * Later packages override earlier ones with the same name. All of them override extensions from `APPIUM_HOME`, where
+   * the same `automationName` counts too, because only one driver can serve it.
+   */
   async #addExtensionsFromSearchRoot(extSearchRoot: string): Promise<void> {
     this.#extSearchRootError = undefined;
+    this.#extSearchRootWarning = undefined;
     let pkgJsonPaths: string[];
+    let missingNames: string[];
     try {
-      pkgJsonPaths = await findDeclaredPackageJsons(extSearchRoot, MAX_CONCURRENT_FS_TASKS);
+      ({pkgJsonPaths, missingNames} = await findDeclaredPackageJsons(extSearchRoot, MAX_CONCURRENT_FS_TASKS));
     } catch (err: any) {
       this.#extSearchRootError = new Error(
         `Could not read the package.json of the extension search root '${extSearchRoot}'. Original error: ${err.message}`,
         {cause: err},
       );
       return;
+    }
+    if (missingNames.length) {
+      this.#extSearchRootWarning =
+        `These dependencies of ${extSearchRoot} are not installed in any 'node_modules' folder, ` +
+        `so extensions among them are not available: ${missingNames.join(', ')}`;
     }
 
     const entries = await asyncmap(
@@ -392,12 +411,21 @@ export class Manifest {
       }
       const {extType, extName, extData} = entry;
       const record = getRecord(visibleData, extType);
-      const existing = record[extName];
-      const isReplacement = util.isPlainObject(existing) && !(await isSameInstallPath(existing, extData));
-      this.#replacedExtensions.set(extData, [
-        ...(isReplacement ? [existing] : []),
-        ...(this.#replacedExtensions.get(existing) ?? []),
-      ]);
+      const replaced: ReplacedExtension[] = [];
+      for (const [existingName, existing] of Object.entries(record)) {
+        const isFromAppiumHome = !this.#replacedExtensions.has(existing);
+        if (existingName !== extName && !(isFromAppiumHome && haveSameAutomationName(existing, extData))) {
+          continue;
+        }
+        if (util.isPlainObject(existing) && !(await isSameInstallPath(existing, extData))) {
+          replaced.push([existingName, existing]);
+        }
+        replaced.push(...(this.#replacedExtensions.get(existing) ?? []));
+        if (existingName !== extName) {
+          delete record[existingName];
+        }
+      }
+      this.#replacedExtensions.set(extData, replaced);
       record[extName] = extData;
     }
     this.#visibleData = visibleData;
@@ -474,6 +502,12 @@ async function isSameInstallPath(
   {installPath: path2}: ExtManifest<ExtensionType>,
 ): Promise<boolean> {
   return Boolean(path1 && path2 && (await util.isSameDestination(path1, path2)));
+}
+
+/** Ignores case, like the search for a driver that matches the capabilities of a session. */
+function haveSameAutomationName(...exts: [ExtManifest<ExtensionType>, ExtManifest<ExtensionType>]): boolean {
+  const [name1, name2] = exts.map((ext) => (ext as Partial<ExtManifest<DriverType>> | null)?.automationName);
+  return typeof name1 === 'string' && typeof name2 === 'string' && name1.toLowerCase() === name2.toLowerCase();
 }
 
 function toManifestEntry(

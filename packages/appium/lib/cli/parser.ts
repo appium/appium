@@ -7,6 +7,7 @@ import type {SubArgumentParserOptions, SubparsersAction} from 'argparse';
 
 import {
   DRIVER_TYPE,
+  EXT_SEARCH_ROOT_ARG,
   EXT_SUBCOMMAND_DOCTOR,
   EXT_SUBCOMMAND_INSTALL,
   EXT_SUBCOMMAND_LIST,
@@ -403,15 +404,15 @@ export function parseExtSearchRoot(args: string[] = process.argv.slice(2)): stri
   const opts = {add_help: false, exit_on_error: false};
   const parser = new ArgumentParser(opts);
   const subParsers = parser.add_subparsers();
-  const [[flags, argOptions]] = extSearchRootArg;
+  const [argOptions] = extSearchRootArg.values();
 
-  subParsers.add_parser(SERVER_SUBCOMMAND, opts).add_argument(flags[0], {...argOptions});
+  subParsers.add_parser(SERVER_SUBCOMMAND, opts).add_argument(EXT_SEARCH_ROOT_ARG, {...argOptions});
   for (const [type, commands] of Object.entries(getExtensionArgs())) {
     const extSubParsers = subParsers.add_parser(type, opts).add_subparsers();
     for (const [command, definitions] of Object.entries(commands)) {
-      if (definitions.has(flags)) {
+      if ([...definitions.keys()].some(([flag]) => flag === EXT_SEARCH_ROOT_ARG)) {
         const aliases = command === EXT_SUBCOMMAND_LIST ? LIST_ALIASES : [];
-        extSubParsers.add_parser(command, {...opts, aliases}).add_argument(flags[0], {...argOptions});
+        extSubParsers.add_parser(command, {...opts, aliases}).add_argument(EXT_SEARCH_ROOT_ARG, {...argOptions});
       }
     }
   }

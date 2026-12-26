@@ -14,6 +14,7 @@ import {
   SERVER_SUBCOMMAND,
   SETUP_SUBCOMMAND,
 } from '../../lib/constants.js';
+import {loadExtensions} from '../../lib/extension/index.js';
 import {APPIUM_VER} from '../../lib/helpers/build.js';
 import {MANIFEST_RELATIVE_PATH} from '../../lib/utils/index.js';
 import {FAKE_DRIVER_DIR, FAKE_PLUGIN_DIR, W3C_CAPS} from '../helpers.js';
@@ -160,7 +161,34 @@ describe(EXT_SEARCH_ROOT_ARG, {timeout: 150000}, function () {
     assert.deepStrictEqual(Object.keys(await listInstalled(DRIVER_TYPE, [])), ['nested']);
   });
 
-  describe('when the project has an extension with the same name as one installed in APPIUM_HOME', function () {
+  it('should report the dependencies which are not installed, except for the optional ones', async function () {
+    await writeProject({
+      dependencies: {'@appium/fake-driver': '*', 'missing-driver': '*'},
+      devDependencies: {'missing-plugin': '*'},
+      optionalDependencies: {'not-installed-driver': '*'},
+    });
+
+    const {stdout, stderr} = await runAppium([SERVER_SUBCOMMAND, '--show-config', EXT_SEARCH_ROOT_ARG, projectRoot]);
+    const warnings = `${stdout}\n${stderr}`.match(/not installed in any 'node_modules' folder.+/g);
+    assert.strictEqual(warnings?.length, 1);
+    assert.match(warnings[0], /: missing-driver, missing-plugin$/);
+    assert.deepStrictEqual(Object.keys(await listInstalled(DRIVER_TYPE)), ['fake']);
+  });
+
+  it('should reject two drivers of the project with the same automationName', async function () {
+    for (const driverName of ['first', 'second']) {
+      await writeDriverPackage(path.join(workspaceRoot, 'node_modules', `${driverName}-driver`), {
+        name: `${driverName}-driver`,
+        appium: {...NESTED_DRIVER, driverName},
+      });
+    }
+    await writeProject({dependencies: {'first-driver': '*', 'second-driver': '*'}});
+
+    const {stdout, stderr} = await runAppium([DRIVER_TYPE, LIST, '--installed', EXT_SEARCH_ROOT_ARG, projectRoot]);
+    assert.match(`${stdout}\n${stderr}`, /Multiple drivers claim support for the same automationName/);
+  });
+
+  describe('when the project has an extension that matches one installed in APPIUM_HOME', function () {
     beforeEach(async function () {
       const packageDir = path.join(workspaceRoot, 'home-driver');
       await writeDriverPackage(packageDir, {name: 'home-driver', main: 'index.js'});
@@ -176,15 +204,20 @@ describe(EXT_SEARCH_ROOT_ARG, {timeout: 150000}, function () {
       return `${stdout}\n${stderr}`;
     }
 
-    it('should use the extension of the project and report it', async function () {
-      const output = await listWithProjectDriver({});
-      assert.match(output, /`project-driver` .+ takes precedence over `home-driver`/);
-      assert.match(output, /nested@1\.0\.0 \[installed \(npm\)\]/);
-    });
+    for (const {match, driverName, automationName} of [
+      {match: 'name', driverName: 'nested', automationName: 'Other'},
+      {match: 'automationName', driverName: 'renamed', automationName: 'nested'},
+    ]) {
+      it(`should use the driver of the project with the same ${match} and report it`, async function () {
+        const output = await listWithProjectDriver({driverName, automationName});
+        assert.match(output, /`project-driver` .+ takes precedence over "nested" \(`home-driver`/);
+        assert.deepStrictEqual(output.match(/\S+@1\.0\.0 \[installed.*\]/g), [`${driverName}@1.0.0 [installed (npm)]`]);
+      });
+    }
 
     it('should report it also if the extension of the project is not valid', async function () {
       const output = await listWithProjectDriver({schema: 'missing.json'});
-      assert.match(output, /`project-driver` .+ takes precedence over `home-driver`/);
+      assert.match(output, /`project-driver` .+ takes precedence over "nested" \(`home-driver`/);
       assert.match(output, /"nested" had error and will not be available/);
     });
   });
@@ -215,6 +248,24 @@ describe(EXT_SEARCH_ROOT_ARG, {timeout: 150000}, function () {
         );
       });
     }
+  });
+
+  describe('when the value is empty', function () {
+    for (const command of [
+      [SERVER_SUBCOMMAND, '--show-config'],
+      [DRIVER_TYPE, LIST],
+    ]) {
+      it(`should fail for "${command.join(' ')}"`, async function () {
+        assert.match(
+          await runAndGetError([...command, `${EXT_SEARCH_ROOT_ARG}=`]),
+          new RegExp(`argument ${EXT_SEARCH_ROOT_ARG}: the path must not be empty`),
+        );
+      });
+    }
+
+    it('should fail if it is set programmatically', async function () {
+      await assert.rejects(loadExtensions(appiumHome, undefined, ''), TypeError);
+    });
   });
 
   it('should show the version even if the argument has no value', async function () {

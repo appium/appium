@@ -14,15 +14,21 @@ const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'optionalDependenc
  *
  * @param projectRoot - Directory containing the `package.json` of the project
  * @param concurrency - Maximum number of packages to look up in parallel
- * @returns Paths to the `package.json` of each installed dependency, in declaration order
+ * @returns Paths to the `package.json` of each installed dependency, and the names of the required ones which are missing
  * @throws `Error` if the `package.json` of the project cannot be read
  */
-export async function findDeclaredPackageJsons(projectRoot: string, concurrency: number): Promise<string[]> {
+export async function findDeclaredPackageJsons(
+  projectRoot: string,
+  concurrency: number,
+): Promise<{pkgJsonPaths: string[]; missingNames: string[]}> {
   const realProjectRoot = await fs.realpath(projectRoot);
   const pkg = await readPackage({cwd: realProjectRoot, normalize: false});
-  const names = new Set(DEPENDENCY_FIELDS.flatMap((field) => Object.keys(pkg[field] ?? {})));
-  const paths = await asyncmap([...names], (name) => findInstalledPackageJson(realProjectRoot, name), {concurrency});
-  return paths.filter((pkgJsonPath) => pkgJsonPath !== undefined);
+  const names = [...new Set(DEPENDENCY_FIELDS.flatMap((field) => Object.keys(pkg[field] ?? {})))];
+  const paths = await asyncmap(names, (name) => findInstalledPackageJson(realProjectRoot, name), {concurrency});
+  return {
+    pkgJsonPaths: paths.filter((pkgJsonPath) => pkgJsonPath !== undefined),
+    missingNames: names.filter((name, i) => !paths[i] && !(name in (pkg.optionalDependencies ?? {}))),
+  };
 }
 
 async function findInstalledPackageJson(fromDir: string, pkgName: string): Promise<string | undefined> {

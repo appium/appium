@@ -32,10 +32,12 @@ python -m pip install -r packages/docutils/requirements.txt
 npm run test:e2e -w @appium/docutils
 ```
 
-On Windows, a virtual environment may provide only `python.exe`. The tests look for
-`python3` before `python`, so another `python3.exe` on `PATH` can take precedence.
-Run `where.exe python3` and `where.exe python` to check which interpreter the tests
-will use. Make sure that interpreter has the dependencies above.
+Docutils prefers `python` when it resolves on `PATH` to the `Scripts` (Windows)
+or `bin` directory under `VIRTUAL_ENV`. It compares directory paths without
+resolving symlinks or converting shell-specific paths such as `/c/Users/...`
+to Windows paths. If the directories differ or `VIRTUAL_ENV` is unset, Docutils
+tries `python3` first, then `python`. This fallback also applies to Conda
+environments that set only `CONDA_PREFIX`.
 
 ## License
 

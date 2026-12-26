@@ -494,6 +494,12 @@ describe('ExtensionConfig', function () {
             (await import(relaxedCapsPluginSpecifier)).RelaxedCapsPlugin,
           );
         });
+
+        it('should load the class if the package.json has a BOM', async function () {
+          const contents = await realFs.readFile(packageJsonPath, 'utf8');
+          MockAppiumSupport.fs.readFile.withArgs(packageJsonPath, 'utf8').resolves(`\uFEFF${contents}`);
+          assert.strictEqual((await config.requireAsync('relaxed-caps')).name, 'RelaxedCapsPlugin');
+        });
       });
 
       // `entryPointFullPath` is real-CJS/real-ESM specific — Node's `import()` delegates to the

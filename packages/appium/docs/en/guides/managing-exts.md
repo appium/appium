@@ -85,3 +85,25 @@ project.
 This strategy is *only* recommended if you are already using `npm` for your project.
 Otherwise, it is recommended that you use Appium's Extension CLI and, if necessary, adjust
 `APPIUM_HOME` to change the location of stored extensions.
+
+### Monorepos
+
+In a monorepo, the package manager can install the dependencies of a package in the `node_modules`
+folder of the workspace root. Appium does not find drivers and plugins there by default. Use the
+`--ext-search-root` argument to set the package which has them as dependencies:
+
+```bash
+cd packages/my-app
+npx appium --ext-search-root .
+npx appium driver list --installed --ext-search-root .
+```
+
+Appium then also loads the drivers and plugins from the `dependencies`, `devDependencies` and
+`optionalDependencies` of that package. It looks for them in the `node_modules` folder of the
+package and of each parent folder, like Node.js does.
+
+- Add `appium` to the dependencies of the package too, because the drivers and plugins import it.
+- Extensions installed in `APPIUM_HOME` stay available. If an extension of the package has the same
+  name, Appium uses the one of the package and shows a message.
+- Appium does not save the argument. Set it each time you start the server or list the extensions.
+  Use your package manager to install, update or remove the extensions of the package.

@@ -22,7 +22,7 @@ import type {ArgumentDefinitions} from '../schema/index.js';
 import {finalizeSchema, getAllArgSpecs, getArgSpec, hasArgSpec} from '../schema/index.js';
 import type {DeferredLogMessage} from '../utils/deferred-log.js';
 import {setPath} from '../utils/index.js';
-import {getExtensionArgs, getServerArgs} from './args.js';
+import {extSearchRootArg, getExtensionArgs, getServerArgs} from './args.js';
 import {
   DEFAULT_PLUGINS,
   determinePlatformName,
@@ -42,6 +42,8 @@ export const EXTRA_ARGS = 'extraArgs';
 const NON_SERVER_ARGS = Object.freeze(
   new Set([SETUP_SUBCOMMAND, DRIVER_TYPE, PLUGIN_TYPE, SERVER_SUBCOMMAND, '-h', '--help', '-v', '--version']),
 );
+
+const LIST_ALIASES = ['ls'];
 
 type LooseArgsMap = {[key: string]: any};
 type TransformedArgsMap = LooseArgsMap & {[EXTRA_ARGS]: string[]};
@@ -209,7 +211,7 @@ export class ArgParser {
           command: EXT_SUBCOMMAND_LIST,
           args: extensionArgs[type].list,
           help: `List available and installed ${type}s`,
-          aliases: ['ls'],
+          aliases: LIST_ALIASES,
         },
         {
           command: EXT_SUBCOMMAND_INSTALL,
@@ -346,10 +348,10 @@ export class ArgParser {
       const [knownArgs, unknownArgs] = parsed;
       // XXX: you'd think that argparse, when given an alias for a subcommand,
       // would set this value to the original subcommand name, but it doesn't.
-      if (knownArgs?.driverCommand === 'ls') {
-        knownArgs.driverCommand = 'list';
-      } else if (knownArgs?.pluginCommand === 'ls') {
-        knownArgs.pluginCommand = 'list';
+      if (LIST_ALIASES.includes(knownArgs?.driverCommand)) {
+        knownArgs.driverCommand = EXT_SUBCOMMAND_LIST;
+      } else if (LIST_ALIASES.includes(knownArgs?.pluginCommand)) {
+        knownArgs.pluginCommand = EXT_SUBCOMMAND_LIST;
       }
       if (unknownArgs?.length && (knownArgs.driverCommand === 'run' || knownArgs.pluginCommand === 'run')) {
         return ArgParser._transformParsedArgs(knownArgs, unknownArgs);
@@ -389,4 +391,37 @@ export async function getParser(debug = false): Promise<ArgParser> {
   await finalizeSchema();
 
   return new ArgParser(debug);
+}
+
+/**
+ * Reads `--ext-search-root` on its own, because the full parser needs the schemas of all extensions, including the
+ * ones this argument adds.
+ *
+ * Commands without this argument and invalid values yield `undefined`. The full parser reports them later.
+ */
+export function parseExtSearchRoot(args: string[] = process.argv.slice(2)): string | undefined {
+  const opts = {add_help: false, exit_on_error: false};
+  const parser = new ArgumentParser(opts);
+  const subParsers = parser.add_subparsers();
+  const [[flags, argOptions]] = extSearchRootArg;
+
+  subParsers.add_parser(SERVER_SUBCOMMAND, opts).add_argument(flags[0], {...argOptions});
+  for (const [type, commands] of Object.entries(getExtensionArgs())) {
+    const extSubParsers = subParsers.add_parser(type, opts).add_subparsers();
+    for (const [command, definitions] of Object.entries(commands)) {
+      if (definitions.has(flags)) {
+        const aliases = command === EXT_SUBCOMMAND_LIST ? LIST_ALIASES : [];
+        extSubParsers.add_parser(command, {...opts, aliases}).add_argument(flags[0], {...argOptions});
+      }
+    }
+  }
+
+  try {
+    const [{extSearchRoot}] = parser.parse_known_args(
+      NON_SERVER_ARGS.has(args[0]) ? args : [SERVER_SUBCOMMAND, ...args],
+    );
+    return extSearchRoot;
+  } catch {
+    return undefined;
+  }
 }

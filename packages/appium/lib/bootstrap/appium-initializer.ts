@@ -12,9 +12,9 @@ import type {
 import {AppiumDriver, type AppiumDriverConstraints} from '../appium.js';
 import {injectAppiumSymlinks} from '../cli/extension-command.js';
 import {listExtensionData, runExtensionCommand} from '../cli/extension.js';
-import {ArgParser, getParser} from '../cli/parser.js';
+import {ArgParser, getParser, parseExtSearchRoot} from '../cli/parser.js';
 import {runSetupCommand} from '../cli/setup-command.js';
-import {SERVER_SUBCOMMAND} from '../constants.js';
+import {EXT_SEARCH_ROOT_ARG, EXT_SUBCOMMAND_LIST, SERVER_SUBCOMMAND} from '../constants.js';
 import {type ExtensionConfigs, loadExtensions} from '../extension/index.js';
 import {log as logger} from '../logger.js';
 import {init as logsinkInit} from '../logsink.js';
@@ -59,10 +59,14 @@ export class AppiumInitializer {
 
     adjustNodePath();
 
-    const {driverConfig, pluginConfig} = await loadExtensions(appiumHome, listExtensionData);
+    const extSearchRoot = args ? this.getProgrammaticExtSearchRoot(args as PreConfigArgs) : parseExtSearchRoot();
+    const {driverConfig, pluginConfig} = await loadExtensions(appiumHome, listExtensionData, extSearchRoot);
 
     const {preConfigArgs, throwInsteadOfExit, warnings} = await this.parsePreConfigArgs(args);
     this.throwInsteadOfExit = throwInsteadOfExit;
+    if (driverConfig.manifest.extSearchRootError) {
+      throw driverConfig.manifest.extSearchRootError;
+    }
 
     const configResult = await readConfigFile(preConfigArgs.configFile);
     this.assertConfigFileOk(configResult);
@@ -114,6 +118,20 @@ export class AppiumInitializer {
 
     const {args: preConfigArgs, warnings} = parser.parseArgsWithWarnings();
     return {preConfigArgs: preConfigArgs as PreConfigArgs, throwInsteadOfExit, warnings};
+  }
+
+  private getProgrammaticExtSearchRoot(args: PreConfigArgs): string | undefined {
+    if (args.extSearchRoot === undefined) {
+      return undefined;
+    }
+    const command =
+      (isDriverCommandArgs(args) && args.driverCommand) ||
+      (isPluginCommandArgs(args) && args.pluginCommand) ||
+      (args.subcommand ?? SERVER_SUBCOMMAND);
+    if (command !== SERVER_SUBCOMMAND && command !== EXT_SUBCOMMAND_LIST) {
+      throw new TypeError(`The '${EXT_SEARCH_ROOT_ARG}' argument is not supported by the '${command}' command`);
+    }
+    return args.extSearchRoot;
   }
 
   private assertConfigFileOk(configResult: Awaited<ReturnType<typeof readConfigFile>>): void {

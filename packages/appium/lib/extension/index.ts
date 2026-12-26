@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import {timing, util} from '@appium/support';
 import type {DriverClass, ExtensionType, PluginClass} from '@appium/types';
 import type {ExtClass} from 'appium/types/index.js';
@@ -46,12 +48,16 @@ export async function reloadManifest(manifest: Manifest): Promise<void> {
  *
  * `listProvider` supplies installed/update data for compatibility warnings (see `cli/extension.ts`).
  * The configs are per-process singletons: a provider stays set until another one replaces it.
+ *
+ * `extSearchRoot` is a project whose dependencies are searched for more extensions. They are only available through
+ * the returned configs and never saved to the manifest. If the project cannot be read, `manifest.extSearchRootError` is set.
  */
 export async function loadExtensions(
   appiumHome: string,
   listProvider?: ExtensionListProvider,
+  extSearchRoot?: string,
 ): Promise<ExtensionConfigs> {
-  const manifest = Manifest.getInstance(appiumHome);
+  const manifest = Manifest.getInstance(appiumHome, extSearchRoot ? path.resolve(extSearchRoot) : undefined);
   const driverConfig = DriverConfig.getInstance(manifest) ?? DriverConfig.create(manifest);
   const pluginConfig = PluginConfig.getInstance(manifest) ?? PluginConfig.create(manifest);
   if (listProvider) {

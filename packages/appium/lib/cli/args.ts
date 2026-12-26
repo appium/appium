@@ -4,6 +4,7 @@ import type {CliExtensionSubcommand} from 'appium/types/index.js';
 
 import {
   DRIVER_TYPE,
+  EXT_SEARCH_ROOT_ARG,
   EXT_SUBCOMMAND_DOCTOR,
   EXT_SUBCOMMAND_INSTALL,
   EXT_SUBCOMMAND_LIST,
@@ -24,6 +25,18 @@ const PLUGIN_EXAMPLE = 'images';
  * Bad `argparse`! Bad!
  */
 const INSTALL_TYPES_ARRAY = [...INSTALL_TYPES];
+
+export const extSearchRootArg: ArgumentDefinitions = new Map([
+  [
+    [EXT_SEARCH_ROOT_ARG],
+    {
+      dest: 'extSearchRoot',
+      type: 'str',
+      required: false,
+      help: 'Path to a Node.js project whose dependencies are searched for more drivers and plugins',
+    },
+  ],
+]);
 
 const EXTENSION_TYPES = new Set<ExtensionType>([DRIVER_TYPE, PLUGIN_TYPE]);
 
@@ -82,6 +95,7 @@ export function getServerArgs(onWarning?: (message: DeferredLogMessage) => void)
 function makeListArgs(type: ExtensionType): ArgumentDefinitions {
   return new Map([
     ...globalExtensionArgs,
+    ...extSearchRootArg,
     [
       ['--installed'],
       {
@@ -252,6 +266,7 @@ function makeRunArgs(type: ExtensionType): ArgumentDefinitions {
  * These don't make sense in the context of a config file for obvious reasons.
  */
 const serverArgsDisallowedInConfig: ArgumentDefinitions = new Map([
+  ...extSearchRootArg,
   [
     ['--show-build-info'],
     {

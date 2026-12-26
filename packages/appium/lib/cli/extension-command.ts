@@ -272,20 +272,28 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
   }
 
   /**
-   * Resolves a local package folder to the name of its extension.
-   * Returns an empty string if the package cannot be read, so that npm can report the problem.
+   * Finds the name of the installed extension that comes from the given npm package.
+   * Extension names are not considered, because a package may have the same name as an unrelated extension.
    */
-  protected async _resolveLocalExtensionName(pkgRoot: string): Promise<string> {
+  protected _findExtensionNameByPackage(pkgName: string): string | undefined {
+    return Object.entries(this.config.installedExtensions).find(([, ext]) => ext.pkgName === pkgName)?.[0];
+  }
+
+  /**
+   * Resolves a local package folder to the name of the installed extension it would replace or conflict with.
+   * Returns `undefined` if there is none, or if the package cannot be read, so that npm can report the problem.
+   */
+  protected async _resolveLocalExtensionName(pkgRoot: string): Promise<string | undefined> {
     let pkg: PackageJson;
     try {
       pkg = JSON.parse(await fs.readFile(path.join(pkgRoot, 'package.json'), 'utf8'));
     } catch {
-      return '';
+      return undefined;
     }
     const extName = (pkg.appium as Record<string, unknown> | undefined)?.[`${this.type}Name`];
     return typeof extName === 'string' && this.config.isInstalled(extName)
       ? extName
-      : this._resolveExtensionName(pkg.name ?? '');
+      : this._findExtensionNameByPackage(pkg.name ?? '');
   }
 
   /**
@@ -305,9 +313,9 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
     /**
      * The probable (?) name of the extension derived from the install spec.
      *
-     * Package names are resolved to the name of the installed extension, if there is one.
+     * Package names are resolved to the name of the installed extension. It is empty if there is none.
      */
-    let probableExtName: string;
+    let probableExtName: string | undefined;
 
     // depending on `installType`, build the options to pass into `installViaNpm`
     if (installType === INSTALL_TYPE_GITHUB) {
@@ -321,7 +329,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
         installType,
         pkgName: packageName as string,
       };
-      probableExtName = this._resolveExtensionName(packageName as string);
+      probableExtName = this._findExtensionNameByPackage(packageName as string);
     } else if (installType === INSTALL_TYPE_GIT) {
       // git urls can have '.git' at the end, but this is not necessary and would complicate the
       // way we download and name directories, so we can just remove it
@@ -331,12 +339,14 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
         installType,
         pkgName: packageName as string,
       };
-      probableExtName = this._resolveExtensionName(packageName as string);
+      probableExtName = this._findExtensionNameByPackage(packageName as string);
     } else {
       let pkgName: string;
       let pkgVer: string | undefined;
       if (installType === INSTALL_TYPE_LOCAL) {
         pkgName = path.isAbsolute(installSpec) ? installSpec : path.resolve(installSpec);
+        // npm runs from `APPIUM_HOME`, so a relative path could point to another package there
+        installSpec = pkgName;
         probableExtName = await this._resolveLocalExtensionName(pkgName);
       } else {
         // at this point we have either an npm package or an appium verified extension
@@ -358,7 +368,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
           // if we're installing a named package from npm, we don't need to check
           // against the appium extension list; just use the installSpec as is
           pkgName = name;
-          probableExtName = this._resolveExtensionName(pkgName);
+          probableExtName = this._findExtensionNameByPackage(pkgName);
         } else {
           // if we're installing a named appium driver (like 'xcuitest') we need to
           // dereference the actual npm package ('appium-xcuitest-driver'), so

@@ -365,6 +365,68 @@ describe('ExtensionCommand', function () {
         sinon.assert.calledOnce(installStub);
       });
 
+      for (const [spec, installType, packageName] of [
+        [extName, 'npm', undefined],
+        [`${extName}@2.0.0`, 'npm', undefined],
+        ['https://example.com/test.git', 'git', extName],
+        ['example/test', 'github', extName],
+      ] as const) {
+        it(`should run npm for ${spec} from ${installType} if only the name of an installed ${type} matches the package name`, async function () {
+          installStub.rejects(new Error('npm failed'));
+          await assert.rejects(install(spec, installType, packageName), /npm failed/);
+          sinon.assert.calledOnce(installStub);
+        });
+      }
+
+      it(`should run npm for a local package if only the name of an installed ${type} matches the package name`, async function () {
+        installStub.rejects(new Error('npm failed'));
+        const root = await createLocalPackage(extName, 'different');
+        await assert.rejects(install(root, 'local'), /npm failed/);
+        sinon.assert.calledOnce(installStub);
+      });
+
+      describe('when a relative local path exists in both the working directory and APPIUM_HOME', function () {
+        const originalCwd = process.cwd();
+        let workDir: string;
+
+        async function createExample(parent: string, name: string, installedAs: string): Promise<void> {
+          const root = path.join(parent, 'example');
+          await fs.mkdirp(root);
+          await fs.writeFile(path.join(root, 'package.json'), JSON.stringify(packageJson(name, installedAs)));
+        }
+
+        beforeEach(async function () {
+          workDir = await fs.realpath(await support.tempDir.openDir());
+          process.chdir(workDir);
+        });
+
+        afterEach(async function () {
+          process.chdir(originalCwd);
+          await fs.rimraf(workDir);
+        });
+
+        it('should pass the path in the working directory to npm', async function () {
+          await createExample(workDir, 'another-package', 'different');
+          await createExample(tmpRoot, pkgName, extName);
+          installStub.rejects(new Error('npm failed'));
+          await assert.rejects(install('./example', 'local'), /npm failed/);
+          const expectedPath = path.join(workDir, 'example');
+          sinon.assert.calledOnceWithExactly(
+            installStub,
+            tmpRoot,
+            expectedPath,
+            sinon.match({pkgName: expectedPath, installType: 'local'}),
+          );
+        });
+
+        it('should check the package in the working directory', async function () {
+          await createExample(workDir, pkgName, extName);
+          await createExample(tmpRoot, 'another-package', 'different');
+          await assert.rejects(install('./example', 'local'), /named "short" is already installed/);
+          sinon.assert.notCalled(installStub);
+        });
+      });
+
       it('should run npm for a package that is not installed', async function () {
         installStub.rejects(new Error('npm failed'));
         await assert.rejects(install('another-package', 'npm'), /npm failed/);

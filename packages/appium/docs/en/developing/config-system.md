@@ -332,8 +332,9 @@ Now, by providing a schema for its options, a driver or plugin can register CLI 
 config file schemas with Appium.
 
 To register a schema, an extension must provide the `appium.schema` property in its `package.json`.
-The value may be a schema or a path to a schema. If the latter, the schema should be JSON or
-a CommonJS module (ESM not supported at this time, nor is YAML).
+The value can be a schema or a path to a schema file. Appium supports JSON (`.json`),
+ES modules (`.js`), and CommonJS modules (`.js` or `.cjs`). In an ES module, export the schema
+with `export default`. In a CommonJS module, assign it to `module.exports`.
 
 For any property in this schema, the property will appear as a CLI argument of the form
 `--<extension-type>-<extension-name>-<property-name>`. For example, if the `fake` driver provides

@@ -79,10 +79,7 @@
     "test:smoke": "lerna run test:smoke",
     "test:types": "lerna run test:types",
     "test:unit": "lerna run test",
-    "upload": "gulp github-upload",
-    "verify:changelog-generation": "node ./scripts/verify-changelog-generation.mjs",
-    "zip": "zip -qr ./appium.zip ./packages/appium",
-    "zip-and-upload": "run-s zip upload"
+    "verify:changelog-generation": "node ./scripts/verify-changelog-generation.mjs"
   },
   "devDependencies": {
     "@appium/oxc-config": "2.0.0-beta.0",

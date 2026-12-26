@@ -152,7 +152,34 @@ async function runScript(eventParams: DriverScriptMessageEvent): Promise<RunScri
 
   result = coerceScriptResult(result);
   log.info('Successfully ensured driver script result is appropriate type for return');
-  return {result, logs};
+  return {
+    result,
+    logs: {
+      error: logs.error.map(toLogEntry),
+      warn: logs.warn.map(toLogEntry),
+      log: logs.log.map(toLogEntry),
+    },
+  };
+}
+
+/**
+ * Logs are sent to the parent process as JSON, so describe the values that JSON does not support,
+ * e.g. a circular object or a BigInt, as text.
+ */
+function toLogEntry(value: unknown): unknown {
+  try {
+    const json = JSON.stringify(value);
+    return json === undefined ? value : JSON.parse(json);
+  } catch {
+    // handled below
+  }
+  try {
+    // customInspect: false skips an inspect function defined by the script
+    return inspect(value, {customInspect: false});
+  } catch {
+    // the line above can still run code of the script, e.g. a Proxy trap, which may throw
+    return 'The script logged a value that cannot be described';
+  }
 }
 
 /**

@@ -59,7 +59,7 @@
     "lockfile": "^1.0.4",
     "mime-types": "^3.0.2",
     "picomatch": "^4.0.7",
-    "plist": "^5.2.2",
+    "plist": "^6.0.0",
     "pluralize": "^8.0.0",
     "sanitize-filename": "^1.6.4",
     "semver": "^7.8.6",

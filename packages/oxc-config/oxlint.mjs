@@ -96,6 +96,7 @@ const config = {
     'arrow-body-style': 'warn',
     eqeqeq: ['error', 'smart'],
     'no-console': 'error',
+    'no-nested-ternary': 'warn',
     'object-shorthand': 'error',
     radix: 'error',
     'require-await': 'off',

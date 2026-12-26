@@ -35,7 +35,7 @@ export interface BuildMkDocsOpts {
   mkdocsYml?: string;
 
   /**
-   * Path to output directory
+   * Path to output directory. MkDocs resolves a relative path against the directory of `mkdocs.yml`.
    *
    * Ignored when `serve` is `true`, since `mkdocs serve` has no such option.
    */
@@ -135,19 +135,17 @@ export async function buildSite({
     }
     log.info('Building site...');
     await doBuild(pythonPath, mkdocsArgs, execOpts);
-    let relSiteDir;
-    if (siteDir) {
-      relSiteDir = relative(cwd, siteDir);
-    } else {
+    if (!siteDir) {
       ({site_dir: siteDir} = await readMkDocsYml(mkDocsYmlPath));
       if (siteDir) {
         log.debug('Found site_dir %s', siteDir);
-        relSiteDir = relative(path.dirname(mkDocsYmlPath), siteDir);
       } else {
         log.warn('No site_dir specified in args or %s; using default site_dir: %s', NAME_MKDOCS_YML, DEFAULT_SITE_DIR);
-        relSiteDir = relative(cwd, DEFAULT_SITE_DIR);
+        siteDir = DEFAULT_SITE_DIR;
       }
     }
+    // MkDocs resolves a relative site dir against the directory of mkdocs.yml
+    const relSiteDir = relative(cwd, path.resolve(path.dirname(mkDocsYmlPath), siteDir));
     log.success('Finished building site into %s (%dms)', relSiteDir, stop());
   }
 }

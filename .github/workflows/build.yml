@@ -202,7 +202,7 @@ jobs:
         if: matrix.target.package_dir == 'docutils'
         uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.15'
           cache: pip
           cache-dependency-path: packages/docutils/requirements.txt
       - name: Install MkDocs for docutils

@@ -1,49 +1,78 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {after, afterEach, before, describe, it, mock} from 'node:test';
+import {afterEach, beforeEach, describe, it} from 'node:test';
 
-import {fs} from '@appium/support';
+import {fs, tempDir} from '@appium/support';
 
-import type * as FsModule from '../../lib/fs.js';
+import {NAME_MKDOCS_YML} from '../../lib/constants.js';
+import {readMkDocsYml, stringifyYaml} from '../../lib/fs.js';
 
-describe('findPython', function () {
-  const originalEnv = process.env.VIRTUAL_ENV;
-  const venv = path.resolve('docs-env');
-  const python = path.join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  const python3 = path.resolve('system', 'python3');
-  let findPython: typeof FsModule.findPython;
+describe('readMkDocsYml', function () {
+  // Results are cached by path, so every test gets a directory of its own
+  let root: string;
 
-  before(async function () {
-    // fs.ts memoizes the PATH lookup when the module is loaded.
-    mock.method(fs, 'which', async (name: string) => (name === 'python' ? python : python3));
-    ({findPython} = await import('../../lib/fs.js'));
+  beforeEach(async function () {
+    root = await tempDir.openDir();
   });
 
-  after(function () {
-    mock.restoreAll();
+  afterEach(async function () {
+    await fs.rimraf(root);
   });
 
-  afterEach(function () {
-    findPython.cache.clear();
-    if (originalEnv === undefined) {
-      delete process.env.VIRTUAL_ENV;
-    } else {
-      process.env.VIRTUAL_ENV = originalEnv;
+  async function writeYml(relPath: string, content: Record<string, string>): Promise<string> {
+    const filepath = path.join(root, relPath);
+    await fs.mkdirp(path.dirname(filepath));
+    await fs.writeFile(filepath, stringifyYaml(content), 'utf8');
+    return filepath;
+  }
+
+  it('should resolve site_dir against the directory of mkdocs.yml', async function () {
+    const mkDocsYml = await writeYml(`project/${NAME_MKDOCS_YML}`, {site_dir: 'public'});
+
+    assert.equal((await readMkDocsYml(mkDocsYml)).site_dir, path.join(root, 'project', 'public'));
+  });
+
+  it('should resolve inherited dirs against the directory of mkdocs.yml, not of the inherited file', async function () {
+    await writeYml('shared/base.yml', {site_dir: 'public', docs_dir: 'pages'});
+    const mkDocsYml = await writeYml(`project/${NAME_MKDOCS_YML}`, {INHERIT: '../shared/base.yml'});
+
+    const {site_dir: siteDir, docs_dir: docsDir} = await readMkDocsYml(mkDocsYml);
+    assert.equal(siteDir, path.join(root, 'project', 'public'));
+    assert.equal(docsDir, path.join(root, 'project', 'pages'));
+  });
+
+  it('should find an inherited file relative to the file that names it', async function () {
+    await writeYml('shared/common/root.yml', {site_dir: 'public'});
+    await writeYml('shared/base.yml', {INHERIT: 'common/root.yml'});
+    const mkDocsYml = await writeYml(`project/${NAME_MKDOCS_YML}`, {INHERIT: '../shared/base.yml'});
+
+    assert.equal((await readMkDocsYml(mkDocsYml)).site_dir, path.join(root, 'project', 'public'));
+  });
+
+  it('should prefer its own site_dir over the inherited one', async function () {
+    await writeYml('shared/base.yml', {site_dir: 'public'});
+    const mkDocsYml = await writeYml(`project/${NAME_MKDOCS_YML}`, {INHERIT: '../shared/base.yml', site_dir: 'own'});
+
+    assert.equal((await readMkDocsYml(mkDocsYml)).site_dir, path.join(root, 'project', 'own'));
+  });
+
+  it('should resolve the dirs of a shared inherited file separately for every project', async function () {
+    await writeYml('shared/base.yml', {site_dir: 'public', docs_dir: 'pages'});
+
+    for (const project of ['a', 'b']) {
+      const mkDocsYml = await writeYml(`${project}/${NAME_MKDOCS_YML}`, {INHERIT: '../shared/base.yml'});
+
+      const {site_dir: siteDir, docs_dir: docsDir} = await readMkDocsYml(mkDocsYml);
+      assert.equal(siteDir, path.join(root, project, 'public'));
+      assert.equal(docsDir, path.join(root, project, 'pages'));
     }
   });
 
-  it('uses python from the active environment when python3 is outside it', async function () {
-    process.env.VIRTUAL_ENV = venv;
-    assert.equal(await findPython(), python);
-  });
+  it('should not reuse the resolved site_dir of a project in a project that inherits from it', async function () {
+    const parentYml = await writeYml(`parent/${NAME_MKDOCS_YML}`, {site_dir: 'public'});
+    const childYml = await writeYml(`child/${NAME_MKDOCS_YML}`, {INHERIT: `../parent/${NAME_MKDOCS_YML}`});
 
-  it('prefers python3 when no environment is active', async function () {
-    delete process.env.VIRTUAL_ENV;
-    assert.equal(await findPython(), python3);
-  });
-
-  it('ignores a stale VIRTUAL_ENV when python comes from elsewhere', async function () {
-    process.env.VIRTUAL_ENV = path.resolve('other-env');
-    assert.equal(await findPython(), python3);
+    assert.equal((await readMkDocsYml(parentYml)).site_dir, path.join(root, 'parent', 'public'));
+    assert.equal((await readMkDocsYml(childYml)).site_dir, path.join(root, 'child', 'public'));
   });
 });

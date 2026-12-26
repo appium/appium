@@ -22,10 +22,6 @@ model {
       description 'The public entry point of the plugin.'
       metadata { paths 'lib/index.ts' }
     }
-    logger = component 'logger.ts' {
-      description 'The plugin logger.'
-      metadata { paths 'lib/logger.ts' }
-    }
     plugin = component 'plugin.ts' {
       description 'The plugin class: routes element commands and find strategies to the finder and image elements.'
       metadata { paths 'lib/plugin.ts' }
@@ -42,10 +38,8 @@ model {
   appium-images-plugin.finder -> appium-images-plugin.compare
   appium-images-plugin.finder -> appium-images-plugin.constants
   appium-images-plugin.finder -> appium-images-plugin.image-element
-  appium-images-plugin.finder -> appium-images-plugin.logger
   appium-images-plugin.finder -> appium-images-plugin.types
   appium-images-plugin.image-element -> appium-images-plugin.constants
-  appium-images-plugin.image-element -> appium-images-plugin.logger
   appium-images-plugin.image-element -> appium-images-plugin.types
   appium-images-plugin.index -> appium-images-plugin.compare
   appium-images-plugin.index -> appium-images-plugin.constants

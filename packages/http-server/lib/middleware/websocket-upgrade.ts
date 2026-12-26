@@ -6,6 +6,7 @@ import type {NextFunction, Request, RequestHandler, Response} from 'express';
 import {match} from 'path-to-regexp';
 
 import {log} from '../logger.js';
+import {ensureAllowedHost, rejectForeignHostUpgrade, type HostPredicate} from './reject-foreign-host.js';
 
 /** Options for {@linkcode tryHandleWebSocketUpgrade} */
 export interface WebSocketUpgradeOpts {
@@ -19,6 +20,8 @@ export interface WebSocketUpgradeOpts {
   webSocketsMapping: StringRecord<WSServer>;
   /** Whether upgrades carrying an `Origin` header are accepted */
   allowCors?: boolean;
+  /** Host validator shared with the Express middleware; checked before any handler runs */
+  isAllowedHost?: HostPredicate;
 }
 
 /**
@@ -33,9 +36,17 @@ export function tryHandleWebSocketUpgrade({
   head,
   webSocketsMapping,
   allowCors = false,
+  isAllowedHost,
 }: WebSocketUpgradeOpts): boolean {
   if (String(req.headers?.upgrade ?? '').toLowerCase() !== 'websocket') {
     return false;
+  }
+
+  // The native upgrade path bypasses the Express middleware, so the Host check has to run
+  // here too, before any WebSocket handler sees the request.
+  if (isAllowedHost && !ensureAllowedHost(req.headers.host, isAllowedHost, 'WebSocket upgrade')) {
+    rejectForeignHostUpgrade(socket);
+    return true;
   }
 
   // WebSocket handshakes are not subject to the Same-Origin Policy; browsers always send Origin

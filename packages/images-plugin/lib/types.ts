@@ -3,6 +3,7 @@ import type {Rect} from '@appium/types';
 
 /** Values of the `imageElementTapStrategy` setting; see `IMAGE_TAP_STRATEGIES` */
 export type ImageElementTapStrategy = 'w3cActions' | 'touchActions';
+export type ElementsCacheOverflowPolicy = 'truncate' | 'throw';
 
 /**
  * Image settings interface for device settings
@@ -58,6 +59,11 @@ export interface ImageSettings {
   // which method to use to save the matched image area in ImageElement class.
   // It is used for debugging purpose.
   getMatchedImageResult: boolean;
+
+  // what to do if a find returns more elements than the elements cache holds.
+  // 'truncate' returns only the first elements that fit and logs a warning,
+  // 'throw' fails the find. Any other value is treated as 'truncate'
+  elementsCacheOverflowPolicy: ElementsCacheOverflowPolicy;
 }
 
 /**

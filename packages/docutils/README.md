@@ -32,9 +32,12 @@ python -m pip install -r packages/docutils/requirements.txt
 npm run test:e2e -w @appium/docutils
 ```
 
-Docutils uses `python` when it resolves to the active virtual environment on
-`PATH`. This also works on Windows when the environment provides only `python.exe`.
-Otherwise, Docutils looks for `python3` first and falls back to `python`.
+Docutils prefers `python` when it resolves on `PATH` to the `Scripts` (Windows)
+or `bin` directory under `VIRTUAL_ENV`. It compares directory paths without
+resolving symlinks or converting shell-specific paths such as `/c/Users/...`
+to Windows paths. If the directories differ or `VIRTUAL_ENV` is unset, Docutils
+tries `python3` first, then `python`. This fallback also applies to Conda
+environments that set only `CONDA_PREFIX`.
 
 ## License
 

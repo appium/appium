@@ -62,7 +62,12 @@ import './commands/log.js';
 import './commands/timeout.js';
 import {DriverCore} from './core.js';
 import * as helpers from './helpers/index.js';
-import {deserializeTimeouts, W3C_TIMEOUTS} from './helpers/timeouts.js';
+import {
+  deserializeTimeouts,
+  MAX_TIMER_DELAY_MS,
+  W3C_TIMEOUTS,
+  warnIfCommandTimeoutIsCapped,
+} from './helpers/timeouts.js';
 
 type CommandInvoker<C extends Constraints> = BaseDriver<C> & Record<string, ((...args: any[]) => any) | undefined>;
 
@@ -251,11 +256,12 @@ export class BaseDriver<
       return;
     }
 
+    const timeoutMs = Math.min(this.newCommandTimeoutMs, MAX_TIMER_DELAY_MS);
     this.noCommandTimer = setTimeout(async () => {
-      this.log.warn(`Shutting down because we waited ` + `${this.newCommandTimeoutMs / 1000.0} seconds for a command`);
+      this.log.warn(`Shutting down because we waited ` + `${timeoutMs / 1000.0} seconds for a command`);
       const errorMessage =
         `New Command Timeout of ` +
-        `${this.newCommandTimeoutMs / 1000.0} seconds ` +
+        `${timeoutMs / 1000.0} seconds ` +
         `expired. Try customizing the timeout using the ` +
         `'newCommandTimeout' desired capability`;
       try {
@@ -266,7 +272,7 @@ export class BaseDriver<
           `Failed to clean up the session after the new command timeout: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
-    }, this.newCommandTimeoutMs);
+    }, timeoutMs);
   }
 
   /**
@@ -508,6 +514,7 @@ export class BaseDriver<
       throw new errors.InvalidArgumentError(`Invalid newCommandTimeout value '${newCommandTimeout}'`);
     }
     this.newCommandTimeoutMs = newCommandTimeout * 1000;
+    warnIfCommandTimeoutIsCapped(this.log, this.newCommandTimeoutMs);
   }
 
   /** Merge and normalize session options without changing driver state. */

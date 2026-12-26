@@ -4,7 +4,7 @@ import {waitForCondition} from 'asyncbox';
 
 import {errors} from '../../protocol/index.js';
 import type {BaseDriver} from '../driver.js';
-import {validateTimeoutValue, W3C_TIMEOUTS} from '../helpers/timeouts.js';
+import {validateTimeoutValue, W3C_TIMEOUTS, warnIfCommandTimeoutIsCapped} from '../helpers/timeouts.js';
 
 declare module '../driver.js' {
   interface BaseDriver<C extends Constraints> extends ITimeoutCommands {}
@@ -158,6 +158,7 @@ export function setScriptTimeout<C extends Constraints>(this: BaseDriver<C>, ms:
 export function setNewCommandTimeout<C extends Constraints>(this: BaseDriver<C>, ms: number): void {
   this.newCommandTimeoutMs = ms;
   this.log.debug(`Set new command timeout to ${ms}ms`);
+  warnIfCommandTimeoutIsCapped(this.log, ms);
   if (this.managedDrivers?.length) {
     this.log.debug('Setting new command timeout on managed drivers');
     for (const driver of this.managedDrivers) {

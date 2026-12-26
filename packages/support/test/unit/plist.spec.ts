@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {describe, it} from 'node:test';
 
+import {parseBinary} from 'plist';
+
 import {fs, node, plist, tempDir} from '../../lib/index.js';
 
 const SUPPORT_ROOT = node.getModuleRootSync('@appium/support', import.meta.filename)!;
@@ -131,5 +133,61 @@ describe('plist', function () {
     const bin = plist.createBinaryPlist({a: 1, b: null, arr: [1, null, 2]});
     const parsed = plist.parsePlist(bin);
     assert.deepStrictEqual(parsed, {a: 1, b: null, arr: [1, null, 2]});
+  });
+
+  it('should write {UID: n} as a keyed archive UID and read it back', function () {
+    const data = {$top: {root: {UID: 1}}, $objects: ['$null', {$class: {UID: 2}}]};
+    const bin = plist.createBinaryPlist(data);
+    // plist reports real UIDs as CF$UID, while a plain dictionary would keep the UID key
+    assert.deepStrictEqual((parseBinary(bin) as typeof data).$top.root, {CF$UID: 1});
+    assert.deepStrictEqual(plist.parsePlist(bin), data);
+    assert.deepStrictEqual(plist.parseBinaryPlist(bin), [data]);
+  });
+
+  it('should read CF$UID as a UID from a binary plist', function () {
+    const bin = plist.createBinaryPlist({ref: {CF$UID: 3}});
+    assert.deepStrictEqual(plist.parsePlist(bin), {ref: {UID: 3}});
+  });
+
+  it('should write a UID that is not an unsigned 32-bit integer as a dictionary', function () {
+    for (const UID of [-2, 1.5, 2 ** 32]) {
+      const data = {ref: {UID}};
+      assert.deepStrictEqual(plist.parsePlist(plist.createBinaryPlist(data)), data);
+      assert.deepStrictEqual(plist.parsePlist(plist.createPlist(data)), data);
+    }
+  });
+
+  it('should parse integers beyond the safe range as numbers', function () {
+    const value = 2 ** 60;
+    for (const data of [plist.createBinaryPlist({value}), plist.createPlist({value})]) {
+      assert.deepStrictEqual(plist.parsePlist(data), {value});
+    }
+  });
+
+  it('should write {UID: n} as a keyed archive UID into an xml plist', async function () {
+    const data = {$top: {root: {UID: 1}}};
+    const expected = {$top: {root: {CF$UID: 1}}};
+    assert.deepStrictEqual(plist.parsePlist(plist.createPlist(data)), expected);
+
+    const plistFile = path.resolve(await tempDir.openDir(), 'archive.plist');
+    await fs.writeFile(plistFile, plist.createBinaryPlist(data));
+    await plist.updatePlistFile(plistFile, {}, false);
+    assert.deepStrictEqual(await plist.parsePlistFile(plistFile), expected);
+  });
+
+  it('should fail to parse input that is neither xml nor an OpenStep dict or array', function () {
+    for (const data of ['', '  \n', 'foo', 'foo;', 'foo = bar;', '"foo"', '/* x */', '// error', '/* trunc']) {
+      assert.throws(() => plist.parsePlist(data), `${JSON.stringify(data)} must not be parsed`);
+      assert.throws(() => plist.parsePlist(Buffer.from(data)));
+    }
+  });
+
+  it('should parse OpenStep dicts and arrays', function () {
+    assert.deepStrictEqual(plist.parsePlist(' {a = 1;}'), {a: '1'});
+    assert.deepStrictEqual(plist.parsePlist('(a, b)'), ['a', 'b']);
+  });
+
+  it('should parse an xml plist with a string root', function () {
+    assert.strictEqual(plist.parsePlist(plist.createPlist('foo' as unknown as object)), 'foo');
   });
 });

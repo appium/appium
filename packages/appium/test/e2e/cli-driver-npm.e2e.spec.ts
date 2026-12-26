@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {writeFile} from 'node:fs/promises';
+import {unlink, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {after, before, beforeEach, describe, it} from 'node:test';
 
@@ -90,10 +90,12 @@ describe('Driver CLI with a local npm registry', {timeout: 600000}, function () 
     const list = await cli.runList(['--installed']);
     assert.ok(list[DRIVER_NAME]);
     assert.ok(list.test);
+    await resolveFrom(cli.appiumHome, `${PACKAGE_NAME}/package.json`);
     await resolveFrom(cli.appiumHome, '@appium/test-driver/package.json');
   });
 
-  it('keeps two registry-installed drivers side by side', async function () {
+  it('keeps both registry drivers when starting with an empty APPIUM_HOME', async function () {
+    await unlink(path.join(cli.appiumHome, 'package.json'));
     await cli.runInstall([PACKAGE_NAME, '--source', 'npm']);
     await cli.runInstall(['uiautomator2']);
     const list = await cli.runList(['--installed']);

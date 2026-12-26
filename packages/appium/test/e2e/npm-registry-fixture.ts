@@ -9,6 +9,7 @@ import {fs, tempDir} from '@appium/support';
 import {APPIUM_VER} from '../../lib/helpers/build.js';
 import {npm} from '../../lib/utils/index.js';
 
+/** Shared dependency used to verify that npm installs the drivers' transitive dependencies. */
 export const DRIVER_DEPENDENCY = '@appium/test-registry-dependency';
 
 interface DriverPackage {
@@ -18,6 +19,7 @@ interface DriverPackage {
   distTags: Record<string, string>;
 }
 
+/** Loopback registry whose env isolates npm's registry, cache, npmrc files and proxy settings. */
 export interface DriverRegistry {
   env: Record<string, string>;
   close: () => Promise<void>;
@@ -57,6 +59,7 @@ export async function startDriverRegistry(packages: DriverPackage[]): Promise<Dr
     return {
       env: {
         npm_config_registry: url,
+        npm_config_noproxy: '127.0.0.1',
         npm_config_cache: path.join(directory, 'cache'),
         npm_config_userconfig: userConfig,
         npm_config_globalconfig: globalConfig,

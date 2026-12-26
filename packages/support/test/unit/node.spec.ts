@@ -25,6 +25,14 @@ describe('node utilities', function () {
       );
     });
 
+    it('should count a shared object only once', function () {
+      const entry = {x: 1};
+      assert.strictEqual(node.getObjectSize({a: entry, b: [entry]}), 14);
+      assert.strictEqual(node.getObjectSize({b: [entry], a: entry}), 14);
+      assert.strictEqual(node.getObjectSize([entry, entry]), 10);
+      assert.strictEqual(node.getObjectSize([entry, {x: 1}]), 20);
+    });
+
     it('should size arrays with circular references', function () {
       const self: unknown[] = [1];
       self.push(self);

@@ -26,18 +26,17 @@ function _getSizeOfObject(seen: WeakSet<object>, object: object): number {
   if (object == null) {
     return 0;
   }
+  // Count each object once per call, including when it is reached through an array.
+  if (seen.has(object)) {
+    return 0;
+  }
+  seen.add(object);
 
   let bytes = 0;
   const properties = extractAllProperties(object);
   const calc = getCalculator(seen);
   for (const key of properties) {
     const val = (object as Record<string | symbol, unknown>)[key];
-    if (typeof val === 'object' && val != null && !Array.isArray(val)) {
-      if (seen.has(val as object)) {
-        continue;
-      }
-      seen.add(val as object);
-    }
 
     bytes += calc(key);
     try {

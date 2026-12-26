@@ -91,11 +91,15 @@ describe('node utilities', function () {
       assert.ok(Object.isFrozen(shared));
     });
 
-    it('should freeze objects nested under symbol keys', function () {
+    it('should not freeze objects nested under symbol keys', function () {
       const sym = Symbol('state');
       const obj = {[sym]: {n: 0}};
       assert.strictEqual(node.deepFreeze(obj), obj);
-      assert.ok(Object.isFrozen(obj[sym]));
+      assert.ok(Object.isFrozen(obj));
+      assert.ok(!Object.isFrozen(obj[sym]));
+      // A Buffer under a symbol key must not make deepFreeze throw
+      const bufSym = Symbol('data');
+      assert.doesNotThrow(() => node.deepFreeze({[bufSym]: Buffer.from('a')}));
     });
 
     it('should freeze a top-level function and its own properties', function () {

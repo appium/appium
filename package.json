@@ -73,6 +73,7 @@
     "sync-pkgs": "node ./scripts/sync-monorepo-packages.mjs",
     "test": "run-s test:quick",
     "test:ci": "run-s test:smoke test:unit test:types test:e2e",
+    "test:coverage": "node ./scripts/run-unit-coverage.mjs",
     "test:e2e": "lerna run test:e2e",
     "test:quick": "run-s lint test:unit test:types",
     "test:slow": "run-s test:quick test:smoke test:e2e",

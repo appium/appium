@@ -392,8 +392,8 @@ levels). If you want to create an Appium logger outside of a driver context (say
 helper file), you can always construct your own too:
 
 ```js
-import {logging} from 'appium/support.js';
-const log = logging.getLogger('MyDriver');
+import {logger} from 'appium/support.js';
+const log = logger.getLogger('MyDriver');
 ```
 
 ## Further possibilities for Appium drivers

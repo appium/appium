@@ -10,6 +10,7 @@ import type {ExecError, TeenProcessExecOptions} from 'teen_process';
 
 import {INSTALL_LOCKFILE_RELATIVE_PATH} from '../constants.js';
 import {log} from '../logger.js';
+import {parsePackageJsonContents} from './read-package.js';
 
 /** Options for {@link NPM.exec} */
 export interface ExecOpts {
@@ -282,7 +283,7 @@ export class NPM {
     const pkgJsonPath = await resolveFrom(cwd, `${pkgName}/package.json`);
     try {
       const pkgJson = await fs.readFile(pkgJsonPath, 'utf8');
-      const pkg = JSON.parse(pkgJson) as PackageJson;
+      const pkg = parsePackageJsonContents(pkgJson) as PackageJson;
       return {installPath: path.dirname(pkgJsonPath), pkg};
     } catch (e) {
       throw new Error(

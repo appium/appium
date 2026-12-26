@@ -74,6 +74,21 @@ describe('utils/npm', function () {
       });
     }
 
+    it('reads the package.json of the installed package if it has a BOM', async function (t) {
+      const {cwd, pkgName, pkg, installPath} = await createInstalledPackage(t);
+      await fs.writeFile(path.join(installPath, 'package.json'), `\uFEFF${JSON.stringify(pkg)}`);
+      const npm = new NPM();
+      t.mock.method(npm, 'exec', async () => ({stdout: '', stderr: '', code: 0}));
+
+      const receipt = await npm.installPackage(cwd, installPath, {
+        pkgName,
+        installType: 'local',
+        hasAppiumDependency: true,
+      });
+
+      assert.deepStrictEqual(receipt, {installPath, pkg});
+    });
+
     it('holds the install lock while it modifies the package.json of the Appium home', async function (t) {
       const {cwd, pkgName} = await createInstalledPackage(t);
       const lockFile = path.join(cwd, INSTALL_LOCKFILE_RELATIVE_PATH);

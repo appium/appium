@@ -27,7 +27,15 @@ import {
   INSTALL_TYPE_LOCAL,
   INSTALL_TYPE_NPM,
 } from '../extension/manifest/index.js';
-import {appiumPackageRoot, compact, hasAppiumDependency, npm, npmPackage, packageDidChange} from '../utils/index.js';
+import {
+  appiumPackageRoot,
+  compact,
+  hasAppiumDependency,
+  npm,
+  npmPackage,
+  packageDidChange,
+  parsePackageJsonContents,
+} from '../utils/index.js';
 import {RingBuffer, spinWith} from './utils.js';
 
 const UPDATE_ALL = 'installed';
@@ -275,7 +283,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
    * Finds the name of the installed extension that comes from the given npm package.
    * Extension names are not considered, because a package may have the same name as an unrelated extension.
    */
-  protected _findExtensionNameByPackage(pkgName: string): string | undefined {
+  private _findExtensionNameByPackage(pkgName: string): string | undefined {
     return Object.entries(this.config.installedExtensions).find(([, ext]) => ext.pkgName === pkgName)?.[0];
   }
 
@@ -283,10 +291,10 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
    * Resolves a local package folder to the name of the installed extension it would replace or conflict with.
    * Returns `undefined` if there is none, or if the package cannot be read, so that npm can report the problem.
    */
-  protected async _resolveLocalExtensionName(pkgRoot: string): Promise<string | undefined> {
+  private async _resolveLocalExtensionName(pkgRoot: string): Promise<string | undefined> {
     let pkg: PackageJson;
     try {
-      pkg = JSON.parse(await fs.readFile(path.join(pkgRoot, 'package.json'), 'utf8'));
+      pkg = parsePackageJsonContents(await fs.readFile(path.join(pkgRoot, 'package.json'), 'utf8'));
     } catch {
       return undefined;
     }
@@ -344,9 +352,18 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
       let pkgName: string;
       let pkgVer: string | undefined;
       if (installType === INSTALL_TYPE_LOCAL) {
-        pkgName = path.isAbsolute(installSpec) ? installSpec : path.resolve(installSpec);
-        // npm runs from `APPIUM_HOME`, so a relative path could point to another package there
+        // npm runs from `APPIUM_HOME`, so a relative path (or one without a drive on Windows)
+        // could point to another package there
+        pkgName = path.resolve(installSpec);
         installSpec = pkgName;
+        // npm would install a tarball, but it cannot be registered as a local extension afterwards.
+        // A missing path is left to npm to report.
+        if ((await fs.exists(pkgName)) && !(await fs.stat(pkgName)).isDirectory()) {
+          throw this._createFatalError(
+            `Cannot install the ${this.type} from '${pkgName}', because it is not a folder. ` +
+              `--source=${INSTALL_TYPE_LOCAL} needs the path to a folder with a package.json`,
+          );
+        }
         probableExtName = await this._resolveLocalExtensionName(pkgName);
       } else {
         // at this point we have either an npm package or an appium verified extension
@@ -380,8 +397,9 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
               `of supported ${this.type}s? ${JSON.stringify(knownNames)}`;
             throw this._createFatalError(msg);
           }
-          probableExtName = name;
           pkgName = this.knownExtensions[name];
+          // the package may also be installed under another name, for example from a fork
+          probableExtName = this.config.isInstalled(name) ? name : this._findExtensionNameByPackage(pkgName);
           // given that we'll use the install type in the driver json, store it as
           // 'npm' now
           installType = INSTALL_TYPE_NPM;
@@ -665,7 +683,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
     }
     let doctorSpec: {checks: string[]} | undefined;
     try {
-      doctorSpec = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')).appium?.doctor;
+      doctorSpec = parsePackageJsonContents(await fs.readFile(packageJsonPath, 'utf8')).appium?.doctor;
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       throw this._createFatalError(`The manifest at '${packageJsonPath}' cannot be parsed: ${message}`);

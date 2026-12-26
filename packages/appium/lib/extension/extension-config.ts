@@ -11,7 +11,7 @@ import {APPIUM_VER} from '../helpers/build.js';
 import {log} from '../logger.js';
 import type {SchemaObject} from '../schema/ajv.js';
 import {ALLOWED_SCHEMA_EXTENSIONS, isAllowedSchemaFileExtension, registerSchema} from '../schema/schema.js';
-import {capitalize, resolveFrom} from '../utils/index.js';
+import {capitalize, parsePackageJsonContents, resolveFrom} from '../utils/index.js';
 import type {ExtensionList, ExtensionListData, InstalledExtensionListData} from './list-types.js';
 import {INSTALL_TYPES, manifestValidator} from './manifest/index.js';
 import type {ExtManifestProblem, Manifest} from './manifest/index.js';
@@ -594,7 +594,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
     const packageJsonPath = path.join(moduleRoot, 'package.json');
     let extensionManifest: Record<string, any>;
     try {
-      extensionManifest = JSON.parse(await fs.readFile(packageJsonPath, 'utf8'));
+      extensionManifest = parsePackageJsonContents(await fs.readFile(packageJsonPath, 'utf8'));
     } catch (e: any) {
       throw new ReferenceError(
         `Could not read the ${this.extensionType} manifest at ${packageJsonPath}: ${e.message}`,

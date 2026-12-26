@@ -427,6 +427,29 @@ describe('ExtensionCommand', function () {
         });
       });
 
+      it(`should refuse a known ${type} if its package is installed under another name before running npm`, async function () {
+        (ec as any).knownExtensions = {known: pkgName};
+        await assert.rejects(ec.execute({[`${type}Command`]: 'install', [type]: 'known'}), {
+          message: new RegExp(`^A ${type} named "${extName}" is already installed`),
+        });
+        sinon.assert.notCalled(installStub);
+      });
+
+      it('should refuse a local file before running npm', async function () {
+        const tarball = path.join(tmpRoot, 'package.tgz');
+        await fs.writeFile(tarball, '');
+        await assert.rejects(install(tarball, 'local'), /is not a folder/);
+        sinon.assert.notCalled(installStub);
+      });
+
+      it('should refuse a local copy of the installed package if its package.json has a BOM', async function () {
+        const root = await createLocalPackage(pkgName, extName);
+        const pkgJsonPath = path.join(root, 'package.json');
+        await fs.writeFile(pkgJsonPath, `\uFEFF${await fs.readFile(pkgJsonPath, 'utf8')}`);
+        await assert.rejects(install(root, 'local'), /named "short" is already installed/);
+        sinon.assert.notCalled(installStub);
+      });
+
       it('should run npm for a package that is not installed', async function () {
         installStub.rejects(new Error('npm failed'));
         await assert.rejects(install('another-package', 'npm'), /npm failed/);

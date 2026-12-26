@@ -33,3 +33,4 @@ export {
 } from './object.js';
 export {packageDidChange} from './package-changed.js';
 export {appiumPackageRoot, npmPackage} from './package-json.js';
+export {parsePackageJsonContents} from './read-package.js';

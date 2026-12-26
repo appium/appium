@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import {describe, it} from 'node:test';
 
+import {parseBinary} from 'plist';
+
 import {fs, node, plist, tempDir} from '../../lib/index.js';
 
 const SUPPORT_ROOT = node.getModuleRootSync('@appium/support', import.meta.filename)!;
@@ -131,5 +133,41 @@ describe('plist', function () {
     const bin = plist.createBinaryPlist({a: 1, b: null, arr: [1, null, 2]});
     const parsed = plist.parsePlist(bin);
     assert.deepStrictEqual(parsed, {a: 1, b: null, arr: [1, null, 2]});
+  });
+
+  it('should write {UID: n} as a keyed archive UID and read it back', function () {
+    const data = {$top: {root: {UID: 1}}, $objects: ['$null', {$class: {UID: 2}}]};
+    const bin = plist.createBinaryPlist(data);
+    // plist reports real UIDs as CF$UID, while a plain dictionary would keep the UID key
+    assert.deepStrictEqual((parseBinary(bin) as typeof data).$top.root, {CF$UID: 1});
+    assert.deepStrictEqual(plist.parsePlist(bin), data);
+    assert.deepStrictEqual(plist.parseBinaryPlist(bin), [data]);
+  });
+
+  it('should read CF$UID as a UID from a binary plist', function () {
+    const bin = plist.createBinaryPlist({ref: {CF$UID: 3}});
+    assert.deepStrictEqual(plist.parsePlist(bin), {ref: {UID: 3}});
+  });
+
+  it('should fail on a UID that does not fit in 32 bits', function () {
+    assert.throws(() => plist.createBinaryPlist({ref: {UID: 2 ** 32}}), RangeError);
+  });
+
+  it('should parse integers beyond the safe range as numbers', function () {
+    const value = 2 ** 60;
+    for (const data of [plist.createBinaryPlist({value}), plist.createPlist({value})]) {
+      assert.deepStrictEqual(plist.parsePlist(data), {value});
+    }
+  });
+
+  it('should fail to parse a single word or blank input', function () {
+    for (const data of ['foo', '', '  \n']) {
+      assert.throws(() => plist.parsePlist(data), `${JSON.stringify(data)} must not be parsed`);
+      assert.throws(() => plist.parsePlist(Buffer.from(data)));
+    }
+  });
+
+  it('should parse an xml plist with a string root', function () {
+    assert.strictEqual(plist.parsePlist(plist.createPlist('foo' as unknown as object)), 'foo');
   });
 });

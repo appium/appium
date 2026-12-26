@@ -124,7 +124,9 @@ export class CliConsole {
 
     let newMsg = `${logSymbols[symbol]} ${msg}`;
     if (this.useColor) {
-      newMsg = styleText(CliConsole.symbolToColor[symbol], newMsg);
+      // The console has already resolved color support, including an explicit useColor override.
+      const color = CliConsole.symbolToColor[symbol] as Parameters<typeof nodeStyleText>[0];
+      newMsg = nodeStyleText(color, newMsg, {validateStream: false});
     }
     return newMsg;
   }

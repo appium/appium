@@ -64,17 +64,19 @@ describe('console', function () {
         assert.match(decorated!, /^.\s+done$/);
       });
 
-      it('should colorize when useColor is enabled', function () {
-        const cli = new CliConsole({useColor: true});
-        const decorated = cli.decorate('done', 'success')!;
-        assert.match(stripColors(decorated), /^.\s+done$/);
-      });
-
-      describe('when useColor is defaulted from the environment', function () {
+      describe('color settings and the environment', function () {
         const originalEnv = {...process.env};
 
         afterEach(function () {
           process.env = {...originalEnv};
+        });
+
+        it('should honor an explicit useColor when FORCE_COLOR is disabled', function () {
+          process.env.FORCE_COLOR = '0';
+          const cli = new CliConsole({useColor: true});
+          const decorated = cli.decorate('done', 'success')!;
+          assert.notStrictEqual(decorated, stripColors(decorated));
+          assert.match(stripColors(decorated), /^.\s+done$/);
         });
 
         it('should not colorize when NO_COLOR is set', function () {

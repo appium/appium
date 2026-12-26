@@ -12,13 +12,6 @@ import {npm} from '../../lib/utils/index.js';
 /** Shared dependency used to verify that npm installs the drivers' transitive dependencies. */
 export const DRIVER_DEPENDENCY = '@appium/test-registry-dependency';
 
-interface DriverPackage {
-  name: string;
-  driverName?: string;
-  versions: string[];
-  distTags: Record<string, string>;
-}
-
 /** Loopback registry whose env isolates npm's registry, cache, npmrc files and proxy settings. */
 export interface DriverRegistry {
   env: Record<string, string>;
@@ -70,6 +63,13 @@ export async function startDriverRegistry(packages: DriverPackage[]): Promise<Dr
     await close();
     throw error;
   }
+}
+
+interface DriverPackage {
+  name: string;
+  driverName?: string;
+  versions: string[];
+  distTags: Record<string, string>;
 }
 
 function createRegistryServer(tarballs: Map<string, Buffer>, metadata: Map<string, string>) {

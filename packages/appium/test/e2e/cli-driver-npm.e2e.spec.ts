@@ -122,5 +122,6 @@ describe('Driver CLI with a local npm registry', {timeout: 600000}, function () 
     const list = await cli.runList(['--updates']);
     assert.strictEqual(list.test.installed, true);
     assert.strictEqual(list.test.updateVersion, undefined);
+    assert.strictEqual(list.test.updateError, undefined);
   });
 });

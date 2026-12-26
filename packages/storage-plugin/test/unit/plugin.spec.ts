@@ -300,7 +300,7 @@ describe('StoragePlugin routes', function () {
     let now: sinon.SinonStub;
     let server: ReturnType<typeof makeServer>;
     let stream: EventEmitter;
-    let send: sinon.SinonSpy;
+    let status: Promise<string>;
     let ttlMs: number;
 
     beforeEach(async function () {
@@ -314,8 +314,11 @@ describe('StoragePlugin routes', function () {
       const add = await routeCaller('/appium/storage/add', '', server);
       const {body} = await add(item);
       ttlMs = body.value.ttlMs;
-      send = sinon.spy();
-      server.webSocketsMapping[body.value.ws.events].emit('connection', Object.assign(new EventEmitter(), {send}));
+      const events = new EventEmitter();
+      status = new Promise((resolve) => {
+        Object.assign(events, {send: resolve});
+      });
+      server.webSocketsMapping[body.value.ws.events].emit('connection', events);
       stream = Object.assign(new EventEmitter(), {close: () => {}});
       server.webSocketsMapping[body.value.ws.stream].emit('connection', stream);
       await setImmediate();
@@ -328,17 +331,14 @@ describe('StoragePlugin routes', function () {
       await closeSockets(server);
     });
 
-    it('should not happen while the data is being received', async function () {
+    it('should not happen while the data is being received', {timeout: 5000}, async function () {
       const chunkSize = 5;
       for (let offset = 0; offset < content.length; offset += chunkSize) {
         clock.tick(ttlMs - 1000);
         assert.equal(server.removals, 0);
         stream.emit('message', content.subarray(offset, offset + chunkSize));
       }
-      while (!send.called) {
-        await setImmediate();
-      }
-      assert.deepEqual(JSON.parse(send.firstCall.args[0]), {value: {success: true, ...item}});
+      assert.deepEqual(JSON.parse(await status), {value: {success: true, ...item}});
     });
 
     it('should happen if no data is received', async function () {

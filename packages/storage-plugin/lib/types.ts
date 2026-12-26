@@ -24,6 +24,9 @@ export interface WsEndpoints {
 export interface AddRequestResult {
   /** The websocket pathname where the further upload is expected */
   ws: WsEndpoints;
-  /** For how long the websocket server is going to be alive in milliseconds */
+  /**
+   * For how long the websocket server is going to be alive in milliseconds if no data is received.
+   * The timeout restarts after each complete message, so it does not limit the total upload time.
+   */
   ttlMs: number;
 }

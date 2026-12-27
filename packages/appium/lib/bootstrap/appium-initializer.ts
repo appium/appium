@@ -213,9 +213,8 @@ export class AppiumInitializer {
     driverConfig: ExtensionConfigs['driverConfig'],
     pluginConfig: ExtensionConfigs['pluginConfig'],
   ): void {
-    const {extSearchRootWarning} = driverConfig.manifest;
-    if (extSearchRootWarning) {
-      logger.warn(extSearchRootWarning);
+    for (const warning of driverConfig.manifest.loadWarnings) {
+      logger.warn(warning);
     }
     driverConfig.printValidationSummary(logger);
     pluginConfig.printValidationSummary(logger);

@@ -56,7 +56,7 @@ export class Manifest {
   readonly #appiumHome: string;
   readonly #extSearchRoot: string | undefined;
   #extSearchRootError: Error | undefined;
-  #extSearchRootWarning: string | undefined;
+  #loadWarnings: string[] = [];
   /** Maps each extension from the search root to the ones that it replaces. */
   readonly #replacedExtensions = new WeakMap<ExtManifest<ExtensionType>, ReplacedExtension[]>();
   #manifestPath: string | undefined = undefined;
@@ -95,9 +95,9 @@ export class Manifest {
     return this.#extSearchRootError;
   }
 
-  /** Names the declared dependencies of the extension search root which are not installed, if there are any. */
-  get extSearchRootWarning(): string | undefined {
-    return this.#extSearchRootWarning;
+  /** Warnings from the last {@link Manifest.read}, for callers to print once their own logger is ready. */
+  get loadWarnings(): readonly string[] {
+    return this.#loadWarnings;
   }
 
   /** Schema revision of the in-memory manifest data (from YAML `schemaRev`). */
@@ -166,6 +166,7 @@ export class Manifest {
     }
 
     this.#reading = (async () => {
+      this.#loadWarnings = [];
       let data: ManifestData;
       let shouldWrite = false;
       const manifestPathResolved = await this.#setManifestPath();
@@ -373,7 +374,6 @@ export class Manifest {
    */
   async #addExtensionsFromSearchRoot(extSearchRoot: string): Promise<void> {
     this.#extSearchRootError = undefined;
-    this.#extSearchRootWarning = undefined;
     let pkgJsonPaths: string[];
     let missingNames: string[];
     try {
@@ -386,9 +386,10 @@ export class Manifest {
       return;
     }
     if (missingNames.length) {
-      this.#extSearchRootWarning =
+      this.#loadWarnings.push(
         `These dependencies of ${extSearchRoot} are not installed in any 'node_modules' folder, ` +
-        `so extensions among them are not available: ${missingNames.join(', ')}`;
+          `so extensions among them are not available: ${missingNames.join(', ')}`,
+      );
     }
 
     const entries = await asyncmap(

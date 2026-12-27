@@ -102,7 +102,9 @@ Appium then also loads the drivers and plugins from the `dependencies`, `devDepe
 `optionalDependencies` of that package. It looks for them in the `node_modules` folder of the
 package and of each parent folder, like Node.js does.
 
-- Add `appium` to the dependencies of the package too, because the drivers and plugins import it.
+- Add `appium` to the dependencies of the package too, because the drivers and plugins import it. If
+  `APPIUM_HOME` is not set, the package then becomes `APPIUM_HOME` when you run Appium in its folder,
+  and Appium does not load the extensions in `~/.appium`. To keep them, set `APPIUM_HOME=~/.appium`.
 - The dependencies must be installed in `node_modules` folders. Appium shows a warning if some of the
   `dependencies` or `devDependencies` are missing. Yarn Plug'n'Play does not create these folders. If
   you use it, set `nodeLinker: node-modules` in `.yarnrc.yml`.

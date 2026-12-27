@@ -17,6 +17,8 @@ import {INSTALL_TYPES, manifestValidator} from './manifest/index.js';
 import type {ExtManifestProblem, Manifest, ReplacedExtension} from './manifest/index.js';
 
 const DEFAULT_ENTRY_POINT = 'index.js';
+// A schema is parsed as JSON or loaded with `import()`, which can also load what is exported for `require()`.
+const SCHEMA_EXPORT_CONDITIONS: ReadonlySet<string> = new Set(['node', 'import', 'require', 'module-sync']);
 // Counter for `APPIUM_RELOAD_EXTENSIONS` cache-busting; `Date.now()` alone can collide when two
 // reloads happen within the same millisecond, which would serve the stale cached module.
 let reloadCounter = 0;
@@ -125,7 +127,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
     let moduleObject: any;
     if (typeof argSchemaPath === 'string') {
       const schemaPath = manifest.isFromExtSearchRoot(extType, extName)
-        ? await resolvePackageFile(extManifest.installPath as string, pkgName, argSchemaPath)
+        ? await resolveSchemaFile(extManifest.installPath as string, pkgName, argSchemaPath)
         : await resolveFrom(manifest.appiumHome, path.join(pkgName, argSchemaPath));
       if (path.extname(schemaPath) === '.json') {
         // `import()` of JSON needs an import attribute Node versions disagree on the
@@ -687,10 +689,10 @@ export function resolveEsmEntryPoint(exportsValue: unknown): string | undefined 
   }
 }
 
-/** Resolves a file of the package installed at `installPath`, respecting its `exports`. */
-async function resolvePackageFile(installPath: string, pkgName: string, filePath: string): Promise<string> {
+/** Resolves a schema file of the package installed at `installPath`, respecting its `exports`. */
+async function resolveSchemaFile(installPath: string, pkgName: string, filePath: string): Promise<string> {
   const {exports} = await readPackage({cwd: installPath, normalize: false});
   return exports == null
     ? path.resolve(installPath, filePath)
-    : await resolveFrom(installPath, path.posix.join(pkgName, filePath));
+    : await resolveFrom(installPath, path.posix.join(pkgName, filePath), SCHEMA_EXPORT_CONDITIONS);
 }

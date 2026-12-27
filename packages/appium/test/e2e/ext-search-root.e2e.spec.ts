@@ -129,24 +129,31 @@ describe(EXT_SEARCH_ROOT_ARG, {timeout: 150000}, function () {
     assert.strictEqual(nested.installPath, nestedDir);
   });
 
-  it('should list a driver that hides its package.json and maps its schema in exports', async function () {
-    const packageDir = path.join(workspaceRoot, 'node_modules', 'esm-driver');
-    await writeDriverPackage(packageDir, {
-      name: 'esm-driver',
-      type: 'module',
-      exports: {'.': {import: './build/index.js'}, './schema.json': './build/schema.json'},
-      appium: {...NESTED_DRIVER, schema: 'schema.json'},
-    });
-    await fs.mkdirp(path.join(packageDir, 'build'));
-    await fs.writeFile(path.join(packageDir, 'build', 'package.json'), JSON.stringify({type: 'module'}));
-    await fs.writeFile(
-      path.join(packageDir, 'build', 'schema.json'),
-      JSON.stringify({type: 'object', title: 'Nested', properties: {port: {type: 'integer'}}}),
-    );
-    await writeProject({dependencies: {'esm-driver': '*'}});
+  for (const {kind, exports} of [
+    {kind: 'a path', exports: {'./schema.json': './build/schema.json'}},
+    {kind: 'the import condition', exports: {'./schema.json': {import: './build/schema.json'}}},
+    {kind: 'the require condition', exports: {'./schema.json': {require: './build/schema.json'}}},
+    {kind: 'a pattern with nested conditions', exports: {'./*': {node: {import: './build/*'}}}},
+  ]) {
+    it(`should list a driver that hides its package.json and exports its schema with ${kind}`, async function () {
+      const packageDir = path.join(workspaceRoot, 'node_modules', 'esm-driver');
+      await writeDriverPackage(packageDir, {
+        name: 'esm-driver',
+        type: 'module',
+        exports: {'.': {import: './build/index.js'}, ...exports},
+        appium: {...NESTED_DRIVER, schema: 'schema.json'},
+      });
+      await fs.mkdirp(path.join(packageDir, 'build'));
+      await fs.writeFile(path.join(packageDir, 'build', 'package.json'), JSON.stringify({type: 'module'}));
+      await fs.writeFile(
+        path.join(packageDir, 'build', 'schema.json'),
+        JSON.stringify({type: 'object', title: 'Nested', properties: {port: {type: 'integer'}}}),
+      );
+      await writeProject({dependencies: {'esm-driver': '*'}});
 
-    assert.strictEqual((await listInstalled(DRIVER_TYPE)).nested.pkgName, 'esm-driver');
-  });
+      assert.strictEqual((await listInstalled(DRIVER_TYPE)).nested.pkgName, 'esm-driver');
+    });
+  }
 
   it('should keep extensions installed in APPIUM_HOME and never save the ones of the project', async function () {
     const packageDir = path.join(workspaceRoot, 'local-driver');
@@ -175,18 +182,23 @@ describe(EXT_SEARCH_ROOT_ARG, {timeout: 150000}, function () {
     assert.deepStrictEqual(Object.keys(await listInstalled(DRIVER_TYPE)), ['fake']);
   });
 
-  it('should reject two drivers of the project with the same automationName', async function () {
-    for (const driverName of ['first', 'second']) {
-      await writeDriverPackage(path.join(workspaceRoot, 'node_modules', `${driverName}-driver`), {
-        name: `${driverName}-driver`,
-        appium: {...NESTED_DRIVER, driverName},
-      });
-    }
-    await writeProject({dependencies: {'first-driver': '*', 'second-driver': '*'}});
+  for (const automationNames of [
+    ['Foo', 'Foo'],
+    ['Foo', 'foo'],
+  ]) {
+    it(`should reject two drivers of the project with the automationNames ${automationNames.join(' and ')}`, async function () {
+      for (const [index, automationName] of automationNames.entries()) {
+        await writeDriverPackage(path.join(workspaceRoot, 'node_modules', `driver-${index}`), {
+          name: `driver-${index}`,
+          appium: {...NESTED_DRIVER, driverName: `driver-${index}`, automationName},
+        });
+      }
+      await writeProject({dependencies: {'driver-0': '*', 'driver-1': '*'}});
 
-    const {stdout, stderr} = await runAppium([DRIVER_TYPE, LIST, '--installed', EXT_SEARCH_ROOT_ARG, projectRoot]);
-    assert.match(`${stdout}\n${stderr}`, /Multiple drivers claim support for the same automationName/);
-  });
+      const {stdout, stderr} = await runAppium([DRIVER_TYPE, LIST, '--installed', EXT_SEARCH_ROOT_ARG, projectRoot]);
+      assert.match(`${stdout}\n${stderr}`, /Multiple drivers claim support for the same automationName/);
+    });
+  }
 
   describe('when the project has an extension that matches one installed in APPIUM_HOME', function () {
     beforeEach(async function () {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {X509Certificate} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
+import http from 'node:http';
 import https from 'node:https';
 import {after, afterEach, before, beforeEach, describe, it} from 'node:test';
 
@@ -308,6 +309,32 @@ describe('server close', function () {
       wss.close();
       // a second close() resolves, so this also stops the server when the test failed before closing it
       await wsServer.close();
+    }
+  });
+
+  it('should not wait for a client that keeps its connection after the last response', async function () {
+    const exit = sandbox.stub(process, 'exit');
+    const port = await getTestPort();
+    const requestEntered = Promise.withResolvers<Response>();
+    const slowServer = await server({
+      routeConfiguringFunction: (app: Application) => {
+        app.get('/slow', (_req: Request, res: Response) => requestEntered.resolve(res));
+      },
+      port,
+      cliArgs: {shutdownTimeout: 3000} as unknown as ServerArgs,
+    });
+    const agent = new http.Agent({keepAlive: true});
+    try {
+      const request = axios.get(`http://${TEST_HOST}:${port}/slow`, {httpAgent: agent});
+      const res = await requestEntered.promise;
+      const closed = slowServer.close();
+      res.send('done');
+      assert.strictEqual((await request).data, 'done');
+      await closed;
+      assert.ok(exit.notCalled);
+    } finally {
+      agent.destroy();
+      await slowServer.close();
     }
   });
 });

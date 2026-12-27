@@ -392,12 +392,24 @@ function installGracefulClose(appiumServer: AppiumServer, gracefulShutdownTimeou
     socket.once('close', () => openSockets.delete(socket));
   });
 
+  let isClosing = false;
+  // http.Server.close() closes only the connections that are idle when it is called. A client that
+  // gets its response later may keep the connection alive, and nothing is left to wait for then.
+  appiumServer.on('request', (_req, res: http.ServerResponse) => {
+    res.once('close', () => {
+      if (isClosing) {
+        appiumServer.closeIdleConnections();
+      }
+    });
+  });
+
   // http.Server.close() only stops new connections, but we need to wait until
   // all connections are closed and the `close` event is emitted
   const originalClose = appiumServer.close.bind(appiumServer) as (callback?: (err?: Error | null) => void) => void;
   appiumServer.close = async () =>
     await new Promise<void>((_resolve, _reject) => {
       log.info('Closing Appium HTTP server');
+      isClosing = true;
       const timer = new timing.Timer().start();
       // Without a shutdown timeout, open connections are destroyed below instead of waited for.
       const onTimeout =

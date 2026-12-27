@@ -134,6 +134,28 @@ describe('@appium/strongbox', function () {
         assert.strictEqual(await byName['item-a'].read(), 'hello');
         assert.strictEqual(await byName['item-b'].read(), 'world');
       });
+
+      it('should clear stale cached values on read() and clear() when removed by another instance', async function () {
+        const first = strongbox(NAME);
+        const itemA = await first.createItemWithValue('item-a', 'hello');
+        const itemB = await first.createItemWithValue('item-b', 'world');
+
+        const second = strongbox(NAME);
+        const secondA = await second.createItem('item-a');
+        const secondB = await second.createItem('item-b');
+        await secondA.clear();
+        await secondB.clear();
+
+        assert.strictEqual(await itemA.read(), undefined);
+        assert.strictEqual(itemA.value, undefined);
+        await itemA.write('hello');
+        assert.strictEqual(await secondA.read(), 'hello');
+
+        await itemB.clear();
+        assert.strictEqual(itemB.value, undefined);
+        await itemB.write('world');
+        assert.strictEqual(await secondB.read(), 'world');
+      });
     });
   });
 });

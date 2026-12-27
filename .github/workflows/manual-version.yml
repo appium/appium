@@ -25,6 +25,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
         with:
+          # the branch head, so that a re-run sees the release commit of the failed one
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -41,6 +43,7 @@ jobs:
           run-build: 'true'
 
       - name: Version
+        id: version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -54,3 +57,15 @@ jobs:
           gh auth setup-git
           npx --no appium-releaser version "${flags[@]}"
           npx --no appium-releaser github-release
+
+      # The releaser exits 0 if the branch moved under it, and no other run follows a manual one.
+      - name: Fail if the branch moved before the versioning
+        env:
+          VERSIONED: ${{ steps.version.outputs.versioned }}
+        run: |
+          set -euo pipefail
+          remote="$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)"
+          if [ -z "$VERSIONED" ] && [ "$remote" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::$GITHUB_REF_NAME has moved, so nothing was versioned. Run the workflow again."
+            exit 1
+          fi

@@ -66,7 +66,7 @@
     "rebuild": "run-s clean build",
     "reinstall": "run-s clean clean:deps ci",
     "reinstall:angry": "npm run clean:dangerously && npm ci",
-    "release": "appium-releaser release",
+    "release": "npm run rebuild && appium-releaser release",
     "stage-synced-pkgs": "git add -A packages/appium/README.md \"packages/*/package.json\"",
     "start": "appium",
     "sync-pkgs": "node ./scripts/sync-monorepo-packages.mjs",

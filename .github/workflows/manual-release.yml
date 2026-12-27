@@ -57,6 +57,7 @@ jobs:
       # Versions, tags, creates GitHub releases and publishes whatever npm lacks, so running it
       # again picks up what an earlier run left out.
       - name: Release
+        id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run }}
@@ -86,3 +87,17 @@ jobs:
           # The checkout keeps no token, so git gets it from gh.
           gh auth setup-git
           npm run release -- "${flags[@]}"
+
+      # The releaser exits 0 if the branch moved under it, and no other run follows a manual one.
+      - name: Fail if the branch moved before the release
+        if: ${{ !inputs.dry_run }}
+        env:
+          # '[][][]' when the release step did nothing
+          DONE: ${{ steps.release.outputs.versioned }}${{ steps.release.outputs.released }}${{ steps.release.outputs.published }}
+        run: |
+          set -euo pipefail
+          remote="$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)"
+          if [ "$DONE" = '[][][]' ] && [ "$remote" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::$GITHUB_REF_NAME has moved, so nothing was released. Run the workflow again."
+            exit 1
+          fi

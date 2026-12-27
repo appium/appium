@@ -81,7 +81,7 @@
   },
   "devDependencies": {
     "@appium/oxc-config": "2.0.0-beta.0",
-    "@appium/releaser": "^1.5.0",
+    "@appium/releaser": "1.5.0",
     "@tsconfig/node22": "22.0.8",
     "@types/express": "5.0.6",
     "@types/json-schema": "7.0.15",

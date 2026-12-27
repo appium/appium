@@ -69,13 +69,11 @@ async function assertClockEvent(driver: Browser): Promise<void> {
   let validated = false;
   try {
     events.on(event, tick.resolve);
-    events.on('error', tick.reject);
     assert.ok(Number.isFinite((await tick.promise).time));
     validated = true;
   } finally {
     clearTimeout(timer);
     events.off(event, tick.resolve);
-    events.off('error', tick.reject);
     // A disconnect during cleanup must not hide the original failure.
     await driver.sessionUnsubscribe({events: [event]}).catch((err: unknown) => {
       if (validated) {

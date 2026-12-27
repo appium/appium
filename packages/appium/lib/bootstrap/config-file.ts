@@ -19,6 +19,30 @@ import {camelCase, getPath, mapKeys, mapValues} from '../utils/index.js';
 const rawConfig = new Map<string, string>();
 
 /**
+ * Filenames looked up in each directory while searching for a config file.
+ * `lilconfig` does not look for YAML files or for a bare `.appiumrc` on its own,
+ * so its default names are kept in their order and the remaining documented ones follow.
+ */
+const CONFIG_SEARCH_PLACES = Object.freeze([
+  'package.json',
+  '.appiumrc.json',
+  '.appiumrc.js',
+  '.appiumrc.cjs',
+  '.appiumrc.mjs',
+  '.config/appiumrc',
+  '.config/appiumrc.json',
+  '.config/appiumrc.js',
+  '.config/appiumrc.cjs',
+  '.config/appiumrc.mjs',
+  'appium.config.js',
+  'appium.config.cjs',
+  'appium.config.mjs',
+  '.appiumrc.yaml',
+  '.appiumrc.yml',
+  '.appiumrc',
+]);
+
+/**
  * Result of calling {@link readConfigFile}.
  */
 export interface ReadConfigFileResult {
@@ -62,6 +86,7 @@ export async function readConfigFile(
       noExt: jsonLoader as LoaderSync,
     },
     packageProp: 'appiumConfig',
+    searchPlaces: [...CONFIG_SEARCH_PLACES],
   });
 
   const result = filepath ? await loadConfigFile(lc, filepath) : await searchConfigFile(lc);

@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {mkdtemp, realpath, rm, writeFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import {describe, it, afterEach, beforeEach} from 'node:test';
 
 import {util} from '@appium/support';
@@ -200,6 +203,60 @@ describe('config file behavior', function () {
           });
         });
       });
+    });
+  });
+
+  describe('when not provided a path to a config file', function () {
+    const JSON_CONTENT = JSON.stringify({server: {port: 31337}});
+    const YAML_CONTENT = 'server:\n  port: 31337\n';
+    const JS_CONTENT = `module.exports = ${JSON_CONTENT};\n`;
+    // the filenames listed in the config guide as automatically discovered
+    const DISCOVERED_FILES: Record<string, string> = {
+      '.appiumrc.json': JSON_CONTENT,
+      '.appiumrc.yaml': YAML_CONTENT,
+      '.appiumrc.yml': YAML_CONTENT,
+      '.appiumrc.js': JS_CONTENT,
+      '.appiumrc.cjs': JS_CONTENT,
+      'appium.config.js': JS_CONTENT,
+      'appium.config.cjs': JS_CONTENT,
+      '.appiumrc': JSON_CONTENT,
+    };
+
+    let prevCwd: string;
+    let tmpDir: string;
+
+    beforeEach(async function () {
+      prevCwd = process.cwd();
+      tmpDir = await realpath(await mkdtemp(path.join(os.tmpdir(), 'appium-config-search-')));
+      process.chdir(tmpDir);
+    });
+
+    afterEach(async function () {
+      process.chdir(prevCwd);
+      await rm(tmpDir, {recursive: true, force: true});
+    });
+
+    for (const [filename, content] of Object.entries(DISCOVERED_FILES)) {
+      it(`should discover ${filename} in the current working directory`, async function () {
+        const filepath = path.join(tmpDir, filename);
+        await writeFile(filepath, content, 'utf8');
+        const result = await readConfigFile();
+        assert.deepStrictEqual(result, {
+          config: {server: {port: 31337}},
+          filepath,
+          errors: [],
+        });
+      });
+    }
+
+    it('should prefer .appiumrc.json to the other discovered files', async function () {
+      await writeFile(path.join(tmpDir, '.appiumrc.yaml'), 'server:\n  port: 1111\n', 'utf8');
+      await writeFile(path.join(tmpDir, '.appiumrc'), JSON.stringify({server: {port: 2222}}), 'utf8');
+      const filepath = path.join(tmpDir, '.appiumrc.json');
+      await writeFile(filepath, JSON_CONTENT, 'utf8');
+      const result = await readConfigFile();
+      assert.strictEqual(result.filepath, filepath);
+      assert.deepStrictEqual(result.config, {server: {port: 31337}});
     });
   });
 });

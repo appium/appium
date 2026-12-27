@@ -79,6 +79,17 @@ describe('Log Internals', function () {
     assert.strictEqual(preprocessor.preprocess('the token is $ecret'), `the token is ${replacer}`);
   });
 
+  it('should still mask secrets in the middle of a log line if the sticky flag is given', async function () {
+    const issues = await preprocessor.loadRules([{pattern: 'alpha-secret-123', flags: 'y'}]);
+    assert.strictEqual(issues.length, 0);
+    assert.strictEqual(preprocessor.rules.length, 1);
+    const replacer = preprocessor.rules[0].replacer;
+    assert.strictEqual(
+      preprocessor.preprocess('login alpha-secret-123 again alpha-secret-123'),
+      `login ${replacer} again ${replacer}`,
+    );
+  });
+
   it('should not preprocess a value which is a part of a longer word', async function () {
     const issues = await preprocessor.loadRules(['yolo']);
     assert.strictEqual(issues.length, 0);

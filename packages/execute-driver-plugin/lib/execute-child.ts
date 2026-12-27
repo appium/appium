@@ -19,6 +19,8 @@ export const MJSONWP_ELEMENT_KEY = 'ELEMENT';
 
 /** Longest message or stack, in characters, that is sent to the parent process for a script error */
 const MAX_ERROR_LENGTH = 4096;
+// the defaults of inspect would cut nested and long values
+const LOG_INSPECT_LIMITS = {depth: 10, maxArrayLength: 1000, maxStringLength: 100_000};
 
 const UNDICI_CONNECTED_CHANNEL = 'undici:client:connected';
 const CERT_MISMATCH = 'The server certificate does not match the one Appium was started with';
@@ -163,26 +165,6 @@ async function runScript(eventParams: DriverScriptMessageEvent): Promise<RunScri
 }
 
 /**
- * Logs are sent to the parent process as JSON, so describe the values that JSON does not support,
- * e.g. a circular object or a BigInt, as text.
- */
-function toLogEntry(value: unknown): unknown {
-  try {
-    const json = JSON.stringify(value);
-    return json === undefined ? value : JSON.parse(json);
-  } catch {
-    // handled below
-  }
-  try {
-    // customInspect: false skips an inspect function defined by the script
-    return inspect(value, {customInspect: false});
-  } catch {
-    // the line above can still run code of the script, e.g. a Proxy trap, which may throw
-    return 'The script logged a value that cannot be described';
-  }
-}
-
-/**
  * We can get any manner of crazy thing back from a vm executing untrusted
  * code. We might also get WebdriverIO objects that aren't suitable for JSON
  * response. So make sure we convert the things we know about to their
@@ -248,6 +230,26 @@ function formatScriptResult(value: any): string {
     return `Result was: ${JSON.stringify(value)}`;
   } catch (err: any) {
     return err.message.split('\n')[0];
+  }
+}
+
+/**
+ * Logs are sent to the parent process as JSON, so describe the values that JSON does not support,
+ * e.g. a circular object or a BigInt, as text.
+ */
+function toLogEntry(value: unknown): unknown {
+  try {
+    const json = JSON.stringify(value);
+    return json === undefined ? value : JSON.parse(json);
+  } catch {
+    // handled below
+  }
+  try {
+    // customInspect: false skips an inspect function defined by the script
+    return inspect(value, {...LOG_INSPECT_LIMITS, customInspect: false});
+  } catch {
+    // the line above can still run code of the script, e.g. a Proxy trap, which may throw
+    return 'The script logged a value that cannot be described';
   }
 }
 

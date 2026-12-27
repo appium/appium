@@ -88,6 +88,19 @@ describe('script logs', function () {
     });
   });
 
+  it('should keep nested and long values if they are described', async function () {
+    const {success} = await run(`
+      console.log({a: {b: {c: {d: 'needed'}}}, id: 10n});
+      console.warn([10n, ...Array(499).fill(7)]);
+      console.error({id: 10n, text: 'x'.repeat(50000)});
+      return 'done';
+    `);
+    const {log, warn, error} = success?.logs ?? {};
+    assert.match(log?.[0], /d: 'needed'/);
+    assert.equal(warn?.[0].match(/7/g).length, 499);
+    assert.match(error?.[0], /x{50000}'/);
+  });
+
   it('should not fail if a value cannot be described', async function () {
     const {success} = await run(`
       const fail = () => { throw new Error('no access'); };

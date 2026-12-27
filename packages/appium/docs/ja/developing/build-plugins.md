@@ -63,20 +63,16 @@ metadata'):
 The required subfields are:
 
 - `pluginName`: this should be a short name for your plugin.
-- `mainClass`: this is a named export (in CommonJS style) from your `main` field. It must be a
-  class which extends Appium's `BasePlugin` (see below).
+- `mainClass`: the name of the plugin class exported as a named export from the module
+  specified by `main`. This class must extend Appium's `BasePlugin` (see below).
 
 ### Extend Appium's `BasePlugin` class
 
-Ultimately, your plugin is much easier to write because most of the hard work of defining patterns
-for overriding commands is done for you. This is
-all encoded up as a class which Appium exports for you to use, called `BasePlugin`. It is exported
-from `appium/plugin`, so you can use one of these styles to import it and create your _own_ class
-that extends it:
+`BasePlugin` provides methods for overriding Appium commands. Import it from
+`appium/plugin.js` using ESM syntax and export your own subclass:
 
 ```js
-import {BasePlugin} from 'appium/plugin';
-// or: const {BasePlugin} = require('appium/plugin');
+import {BasePlugin} from 'appium/plugin.js';
 
 export class MyPlugin extends BasePlugin {
   // class methods here
@@ -181,7 +177,7 @@ handling, you need to implement `async` methods in your class with the same name
 commands to be handled (just exactly how drivers themselves are
 implemented). Curious what command names there
 are? They are defined in the Appium base driver's
-[routes.js](https://github.com/appium/appium-base-driver/blob/master/lib/protocol/routes.js) file,
+[routes/index.ts](https://github.com/appium/appium/blob/master/packages/base-driver/lib/protocol/routes/index.ts#L21-L35) file,
 and of course you can add more as defined in the next section.
 
 Each command method is sent the following arguments:
@@ -255,10 +251,10 @@ The WebDriver spec defines a set of error
 codes to accompany command responses if an
 error occurred. Appium has created error classes for each of these codes, so you can throw the
 appropriate error from inside a command, and it will do the right thing in terms of the protocol
-response to the user. To get access to these error classes, import them from `appium/driver`:
+response to the user. To get access to these error classes, import them from `appium/driver.js`:
 
 ```js
-import {errors} from 'appium/driver';
+import {errors} from 'appium/driver.js';
 
 throw new errors.NoSuchElementError();
 ```
@@ -271,8 +267,8 @@ levels). If you want to create an Appium logger outside of a plugin context (say
 helper file), you can always construct your own too:
 
 ```js
-import {logging} from 'appium/support';
-const log = logging.getLogger('MyPlugin');
+import {logger} from 'appium/support.js';
+const log = logger.getLogger('MyPlugin');
 ```
 
 ## Further possibilities for Appium plugins

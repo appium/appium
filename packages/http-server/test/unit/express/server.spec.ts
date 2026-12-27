@@ -957,6 +957,11 @@ describe('server configuration', function () {
       assert.strictEqual(normalizeBasePath('/foo/'), '/foo');
       assert.strictEqual(normalizeBasePath('/'), '');
     });
+    it('should remove all trailing slashes at once', function () {
+      assert.strictEqual(normalizeBasePath('/wd/hub//'), '/wd/hub');
+      assert.strictEqual(normalizeBasePath('wd/hub///'), '/wd/hub');
+      assert.strictEqual(normalizeBasePath('//'), '');
+    });
     it('should ensure a leading slash is present', function () {
       assert.strictEqual(normalizeBasePath('foo'), '/foo');
       assert.strictEqual(normalizeBasePath('wd/hub'), '/wd/hub');

@@ -635,6 +635,39 @@ describe('FakeDriver via HTTP', function () {
       assert.strictEqual(await driver.getUrl(), 'https://appium.io');
     });
   });
+
+  for (const rawBasePath of ['/wd/hub/', 'wd/hub', '/wd/hub//']) {
+    describe(`Bidi protocol with --base-path ${rawBasePath}`, function () {
+      const {setup, teardown} = createServer();
+      let driver: AppiumTestBrowser | undefined;
+
+      before(async function () {
+        await setup({basePath: rawBasePath});
+      });
+      after(async function () {
+        await teardown();
+      });
+      afterEach(async function () {
+        await driver?.deleteSession();
+        driver = undefined;
+      });
+
+      it('should connect to the returned BiDi URL', async function () {
+        driver = (await wdio({
+          ...wdOpts,
+          path: '/wd/hub',
+          capabilities: {...caps, webSocketUrl: true},
+        })) as AppiumTestBrowser;
+
+        await driver.browsingContextNavigate({
+          context: 'foo',
+          url: 'https://appium.io',
+          wait: 'complete',
+        });
+        assert.strictEqual(await driver.getUrl(), 'https://appium.io');
+      });
+    });
+  }
 });
 
 describe('Bidi over SSL', function () {

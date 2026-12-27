@@ -45,8 +45,8 @@ jobs:
           install-command: npm ci
           run-build: 'true'
 
-      # Versions, tags, creates GitHub releases and publishes whatever npm lacks, so running it
-      # again picks up what an earlier run left out.
+      # Versions, tags, creates GitHub releases and publishes. To recover a failed run, run it again
+      # before the failed packages change: releasing one again skips the version that failed.
       - name: Release
         id: release
         env:
@@ -57,20 +57,19 @@ jobs:
           set -euo pipefail
 
           flags=()
+          dry=()
           if [ "$GRADUATE_PRERELEASE" = "true" ]; then
             flags+=(--graduate)
           fi
           if [ "$DRY_RUN" = "true" ]; then
-            flags+=(--dry-run)
+            dry+=(--dry-run)
           fi
 
           # The checkout keeps no token, so git gets it from gh.
           gh auth setup-git
           # First for what a failed run left out, as `release` may move past those versions.
-          if [ "$DRY_RUN" != "true" ]; then
-            npx --no appium-releaser github-release
-          fi
-          npm run release -- "${flags[@]}"
+          npx --no appium-releaser github-release "${dry[@]}"
+          npm run release -- "${flags[@]}" "${dry[@]}"
 
       # The releaser exits 0 if the branch moved under it, and no other run follows a manual one.
       - name: Fail if the branch moved before the release

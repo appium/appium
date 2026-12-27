@@ -4,6 +4,7 @@ import {
   CREATE_SESSION_COMMAND,
   DELETE_SESSION_COMMAND,
   DriverCore,
+  errors,
   type ExtensionCore,
   generateDriverLogPrefix,
   getProxyReq,
@@ -64,6 +65,9 @@ const desiredCapabilityConstraints = {
   },
 } as const;
 
+/** How long a shutdown waits for a driver to end a session that it has not finished starting. */
+const START_TEARDOWN_TIMEOUT_MS = 2000;
+
 export type AppiumDriverConstraints = typeof desiredCapabilityConstraints;
 export type W3CAppiumDriverCaps = W3CDriverCaps<AppiumDriverConstraints>;
 
@@ -85,6 +89,17 @@ interface SessionHandlerResult<V = unknown> {
 type SessionHandlerCreateResult = SessionHandlerResult<[string, DriverCapsWithBidiUrl, string | undefined]>;
 
 type SessionHandlerDeleteResult = SessionHandlerResult<void>;
+
+/** A session whose creation is not complete yet. */
+interface SessionStart {
+  driver: ExternalDriver;
+  /** Resolved when the creation is over, including the cleanup of a session that could not be created. */
+  finished: PromiseWithResolvers<void>;
+  /** Resolved when the server cannot wait for the driver any longer. */
+  abandoned: PromiseWithResolvers<void>;
+  /** Set when the server ends the driver before the creation is complete. */
+  teardown?: Promise<void>;
+}
 
 /** @internal Not part of {@link ExternalDriver}; used only when wiring session IPC. */
 type IpcAssignable = {
@@ -144,6 +159,8 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
 
   /** Inner driver deleteSession calls that are still running, by session id */
   private readonly pendingTeardowns = new Map<string, Promise<unknown>>();
+
+  private readonly sessionStarts = new Set<SessionStart>();
 
   /**
    * @param opts - CLI/server options (address, port, security, default capabilities, etc.)
@@ -209,13 +226,16 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
     };
   }
 
-  /** Marks the server as shutting down and ends all sessions (forced unexpected shutdown). */
+  /**
+   * Marks the server as shutting down, rejects new sessions and ends all sessions (forced unexpected
+   * shutdown), including the ones that are still starting.
+   */
   async shutdown(reason: string | null = null): Promise<void> {
     this._isShuttingDown = true;
-    await this.deleteAllSessions({
-      force: true,
-      reason: reason ?? undefined,
-    });
+    await Promise.all([
+      this.deleteAllSessions({force: true, reason: reason ?? undefined}),
+      this.endStartingSessions(reason ?? undefined),
+    ]);
   }
 
   /**
@@ -311,6 +331,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
     let innerSessionId: string;
     let registeredSessionId: string | undefined;
     let dCaps: DriverCapsWithBidiUrl;
+    let sessionStart: SessionStart | undefined;
     try {
       // Parse the caps into a format that the InnerDriver will accept
       const parsedCaps = parseCapsForInnerDriver<AppiumDriverConstraints>(
@@ -333,11 +354,14 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       } = await this.driverConfig.findMatchingDriver(desiredCaps);
       this.printNewSessionAnnouncement(InnerDriver.name, driverVersion, InnerDriver.baseVersion);
 
+      this.assertNotShuttingDown();
       if (this.args.sessionOverride) {
         await this.deleteAllSessions();
+        this.assertNotShuttingDown();
       }
 
       const driverInstance = new InnerDriver(this.args, true) as unknown as ExternalDriver;
+      sessionStart = this.trackSessionStart(driverInstance);
 
       this.configureDriverFeatures(driverInstance, driverName);
 
@@ -369,10 +393,14 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         driverInstance.initialSettings = node.deepFreeze(structuredClone(w3cSettings));
       }
 
-      [innerSessionId, dCaps] = (await driverInstance.createSession(processedW3CCapabilities as never)) as [
-        string,
-        DriverCapsWithBidiUrl,
-      ];
+      const createdSession = await Promise.race([
+        driverInstance.createSession(processedW3CCapabilities as never),
+        sessionStart.abandoned.promise,
+      ]);
+      if (!createdSession) {
+        throw makeShuttingDownError();
+      }
+      [innerSessionId, dCaps] = createdSession as [string, DriverCapsWithBidiUrl];
       this.sessions[innerSessionId] = driverInstance;
       registeredSessionId = innerSessionId;
       // create an IPC channel for the driver and all plugins on this session
@@ -381,10 +409,10 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         maxTopics: this.args.maxIpcTopics,
         log: driverInstance.log,
       });
-      const extDriver = driverInstance as unknown as IpcAssignable;
-      await extDriver.assignIpc(this.sessionIpcs[innerSessionId]);
-
       this.attachUnexpectedShutdownHandler(driverInstance, innerSessionId);
+      this.assertNotShuttingDown();
+      const extDriver = driverInstance as unknown as IpcAssignable;
+      await Promise.race([extDriver.assignIpc(this.sessionIpcs[innerSessionId]), sessionStart.abandoned.promise]);
 
       this.log.info(
         `New ${InnerDriver.name} session created successfully, session ` +
@@ -396,7 +424,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         this.log.info(
           `Applying the initial values to Appium settings parsed from W3C caps: ` + JSON.stringify(w3cSettings),
         );
-        await driverInstance.updateSettings(w3cSettings);
+        await Promise.race([driverInstance.updateSettings(w3cSettings), sessionStart.abandoned.promise]);
       }
 
       // if the user has asked for bidi support, send our bidi url back to the user. The inner
@@ -415,16 +443,25 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         dCaps.webSocketUrl = bidiUrl;
       }
 
+      this.assertNotShuttingDown();
       // The session becomes idle only after all initialization has completed.
       await driverInstance.startNewCommandTimeout();
     } catch (error: unknown) {
-      if (registeredSessionId) {
-        await this.cleanupFailedSession(registeredSessionId);
+      if (sessionStart && registeredSessionId) {
+        await Promise.race([
+          this.cleanupLateSession(sessionStart, registeredSessionId),
+          sessionStart.abandoned.promise,
+        ]);
       }
       return markResponseEnvelope({
         protocol,
         error: error instanceof Error ? error : new Error(String(error)),
       });
+    } finally {
+      if (sessionStart) {
+        this.sessionStarts.delete(sessionStart);
+        sessionStart.finished.resolve();
+      }
     }
 
     return markResponseEnvelope({
@@ -516,10 +553,14 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
 
   /**
    * Ends every active session, either by normal `deleteSession` or by `startUnexpectedShutdown`
-   * when `force` is true, and waits for the sessions that are already being deleted.
+   * when `force` is true, and waits for the sessions that are already being deleted. With `force`
+   * it leaves out the sessions that are still starting.
    */
   async deleteAllSessions(opts: {force?: boolean; reason?: string} = {}): Promise<void> {
-    const sessionsCount = Object.keys(this.sessions).length;
+    const {force = false, reason} = opts;
+    const startingDrivers = new Set(force ? [...this.sessionStarts].map(({driver}) => driver) : []);
+    const sessions = Object.entries(this.sessions).filter(([, drv]) => !startingDrivers.has(drv));
+    const sessionsCount = sessions.length;
     // A second deleteSession or startUnexpectedShutdown call would run the driver teardown twice
     const teardowns = [...this.pendingTeardowns.values()];
     if (0 === sessionsCount && 0 === teardowns.length) {
@@ -527,7 +568,6 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       return;
     }
 
-    const {force = false, reason} = opts;
     if (sessionsCount) {
       this.log.debug(`Cleaning up ${util.pluralize('active session', sessionsCount, true)}`);
     }
@@ -536,8 +576,8 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
     }
     const cleanupPromises = [
       ...(force
-        ? Object.values(this.sessions).map((drv) => drv.startUnexpectedShutdown(reason ? new Error(reason) : undefined))
-        : Object.keys(this.sessions).map((id) => this.deleteSession(id))),
+        ? sessions.map(([, drv]) => drv.startUnexpectedShutdown(reason ? new Error(reason) : undefined))
+        : sessions.map(([id]) => this.deleteSession(id))),
       ...teardowns,
     ];
     await this.settleTeardowns(cleanupPromises);
@@ -856,12 +896,70 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
     return typeof dstSession?.canProxy === 'function' && dstSession.canProxy(sessionId);
   }
 
+  private assertNotShuttingDown(): void {
+    if (this._isShuttingDown) {
+      throw makeShuttingDownError();
+    }
+  }
+
+  private trackSessionStart(driver: ExternalDriver): SessionStart {
+    const sessionStart: SessionStart = {
+      driver,
+      finished: Promise.withResolvers(),
+      abandoned: Promise.withResolvers(),
+    };
+    this.sessionStarts.add(sessionStart);
+    return sessionStart;
+  }
+
+  /**
+   * Lets the sessions that are still starting complete their start, because only then their drivers
+   * can end everything they have started. The last part of the shutdown timeout is left to end the
+   * drivers that are not ready by then.
+   */
+  private async endStartingSessions(reason?: string): Promise<void> {
+    if (!this.sessionStarts.size) {
+      return;
+    }
+
+    const startTimeoutMs = Math.max(this.args.shutdownTimeout - START_TEARDOWN_TIMEOUT_MS, 0);
+    this.log.info(
+      `Waiting up to ${startTimeoutMs}ms for ${util.pluralize('session', this.sessionStarts.size, true)} ` +
+        `to finish starting`,
+    );
+    await waitAtMost(startTimeoutMs, Promise.all([...this.sessionStarts].map(({finished}) => finished.promise)));
+
+    const lateStarts = [...this.sessionStarts];
+    const teardowns = lateStarts.map((sessionStart) => this.endLateStart(sessionStart, reason));
+    await waitAtMost(START_TEARDOWN_TIMEOUT_MS, Promise.all(teardowns));
+    for (const {abandoned} of lateStarts) {
+      abandoned.resolve();
+    }
+  }
+
+  private async endLateStart(sessionStart: SessionStart, reason?: string): Promise<void> {
+    sessionStart.teardown ??= this.settleTeardowns([
+      sessionStart.driver.startUnexpectedShutdown(reason ? new Error(reason) : undefined),
+    ]);
+    await sessionStart.teardown;
+    await sessionStart.finished.promise;
+  }
+
   private async settleTeardowns(teardowns: Promise<unknown>[]): Promise<void> {
     for (const result of await Promise.allSettled(teardowns)) {
       if (result.status === 'rejected') {
         this.log.debug(result.reason);
       }
     }
+  }
+
+  /**
+   * Cleans up a session that could not be created. A driver that has completed its start while the
+   * server was ending it must be ended again, but not before the first teardown is over.
+   */
+  private async cleanupLateSession({teardown}: SessionStart, sessionId: string): Promise<void> {
+    await teardown;
+    await this.cleanupFailedSession(sessionId);
   }
 
   private async cleanupFailedSession(sessionId: string): Promise<void> {
@@ -936,6 +1034,17 @@ export class NoDriverProxyCommandError extends Error {
         `'command()' method, in addition to the normal 'proxyReqRes'`,
     );
   }
+}
+
+async function waitAtMost(timeoutMs: number, promise: Promise<unknown>): Promise<void> {
+  const timeout = Promise.withResolvers<void>();
+  const timer = setTimeout(timeout.resolve, timeoutMs);
+  await Promise.race([promise, timeout.promise]);
+  clearTimeout(timer);
+}
+
+function makeShuttingDownError(): Error {
+  return new errors.SessionNotCreatedError('The server is shutting down');
 }
 
 // to handle a given command, a plugin should either implement that command as a plugin

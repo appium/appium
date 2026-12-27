@@ -5,13 +5,19 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {describe, it, beforeEach, afterEach, before, after, mock} from 'node:test';
 
-import {BaseDriver, getResponseForW3CError, routeConfiguringFunction, runWithProxyReq} from '@appium/base-driver';
+import {
+  BaseDriver,
+  errors,
+  getResponseForW3CError,
+  routeConfiguringFunction,
+  runWithProxyReq,
+} from '@appium/base-driver';
 import {BasePlugin} from '@appium/base-plugin';
 import {getTestPort, httpPost, TEST_HOST} from '@appium/driver-test-support';
 import {FakeDriver} from '@appium/fake-driver';
 import {server} from '@appium/http-server';
 import type {Capabilities, Constraints, DriverClass, NSCapabilities, W3CCapabilities} from '@appium/types';
-import type {SinonMock, SinonSandbox, SinonStubbedMember} from 'sinon';
+import type {SinonMock, SinonSandbox, SinonSpy, SinonStubbedMember} from 'sinon';
 import {createSandbox, stub} from 'sinon';
 import {WebSocket, WebSocketServer} from 'ws';
 
@@ -757,8 +763,222 @@ describe('AppiumDriver', function () {
       });
     });
     describe('shutdown', function () {
+      let appium: InstanceType<typeof AppiumModule.AppiumDriver>;
+      let deleteInnerSession: SinonSpy;
+
+      const CAPS_WITH_SETTINGS: any = {
+        ...W3C_CAPS,
+        alwaysMatch: {...W3C_CAPS.alwaysMatch, 'appium:settings': {ignoreUnimportantViews: true}},
+      };
+
+      class DirectCreatePlugin extends BasePlugin {
+        async createSession(_next: () => Promise<unknown>, driver: any, caps: any) {
+          return await driver.createSession(caps);
+        }
+      }
+
+      /** Makes the inner driver stop at the given method until `resume` is called. */
+      function pauseInnerDriver(method: 'createSession' | 'assignIpc' | 'updateSettings') {
+        const paused = Promise.withResolvers<void>();
+        const resumed = Promise.withResolvers<void>();
+        const driver = fakeDriver as any;
+        const original = driver[method].bind(driver);
+        sandbox.stub(driver, method).callsFake(async (...args: any[]) => {
+          const result = await original(...args);
+          paused.resolve();
+          await resumed.promise;
+          return result;
+        });
+        return {paused: paused.promise, resume: resumed.resolve};
+      }
+
+      /** Makes each teardown of the inner driver take 50 ms and records how many run at the same time. */
+      function slowDownTeardowns(onTeardown?: () => void) {
+        const teardowns = {total: 0, running: 0, mostRunning: 0};
+        deleteInnerSession.restore();
+        sandbox.stub(fakeDriver, 'deleteSession').callsFake(async () => {
+          teardowns.total++;
+          teardowns.running++;
+          teardowns.mostRunning = Math.max(teardowns.mostRunning, teardowns.running);
+          onTeardown?.();
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          teardowns.running--;
+        });
+        return teardowns;
+      }
+
+      function useFakeTimeouts() {
+        return sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      }
+
+      function assertNotCreated({error}: {error?: Error}) {
+        assert.ok(error instanceof errors.SessionNotCreatedError);
+      }
+
+      beforeEach(function () {
+        [appium] = getDriverAndFakeDriver({shutdownTimeout: 5000});
+        deleteInnerSession = sandbox.spy(fakeDriver, 'deleteSession');
+      });
+
+      for (const method of ['createSession', 'assignIpc', 'updateSettings'] as const) {
+        it(`should wait for a session that is in ${method} and delete it once`, async function () {
+          const {paused, resume} = pauseInnerDriver(method);
+          const creation = appium.createSession(CAPS_WITH_SETTINGS);
+          await paused;
+          const shutdown = appium.shutdown();
+          assert.strictEqual(deleteInnerSession.callCount, 0);
+          resume();
+          await shutdown;
+          assertNotCreated(await creation);
+          assert.strictEqual(deleteInnerSession.callCount, 1);
+          assert.deepStrictEqual(Object.keys(appium.sessions), []);
+        });
+      }
+
+      for (const method of ['assignIpc', 'updateSettings'] as const) {
+        it(`should end a session that is still in ${method} after the shutdown timeout once`, async function () {
+          appium.args.shutdownTimeout = 10;
+          const {paused, resume} = pauseInnerDriver(method);
+          deleteInnerSession.restore();
+          deleteInnerSession = sandbox.stub(fakeDriver, 'deleteSession').callsFake(async () => resume());
+          const creation = appium.createSession(CAPS_WITH_SETTINGS);
+          await paused;
+          await appium.shutdown();
+          assertNotCreated(await creation);
+          assert.strictEqual(deleteInnerSession.callCount, 1);
+        });
+      }
+
+      it('should end a driver again if it completes its start while it is being ended', async function () {
+        appium.args.shutdownTimeout = 10;
+        const {paused, resume} = pauseInnerDriver('createSession');
+        const teardowns = slowDownTeardowns(resume);
+        const creation = appium.createSession(W3C_CAPS);
+        await paused;
+        const clock = useFakeTimeouts();
+        const shutdown = appium.shutdown();
+        await clock.tickAsync(200);
+        await shutdown;
+        assertNotCreated(await creation);
+        assert.strictEqual(teardowns.total, 2);
+        assert.strictEqual(teardowns.mostRunning, 1);
+      });
+
+      it('should delete a session that gets its id after the shutdown timeout', async function () {
+        appium.args.shutdownTimeout = 10;
+        const started = Promise.withResolvers<void>();
+        const ended = Promise.withResolvers<void>();
+        const createInnerSession = fakeDriver.createSession.bind(fakeDriver);
+        const endInnerSession = fakeDriver.startUnexpectedShutdown.bind(fakeDriver);
+        sandbox.stub(fakeDriver, 'createSession').callsFake(async (caps: any) => {
+          started.resolve();
+          await ended.promise;
+          return await createInnerSession(caps);
+        });
+        sandbox.stub(fakeDriver, 'startUnexpectedShutdown').callsFake(async (err?: Error) => {
+          await endInnerSession(err);
+          ended.resolve();
+        });
+        const creation = appium.createSession(W3C_CAPS);
+        await started.promise;
+        await appium.shutdown();
+        assertNotCreated(await creation);
+        assert.strictEqual(deleteInnerSession.callCount, 1);
+      });
+
+      it('should end a session that is still starting once if the server gets two signals', async function () {
+        appium.args.shutdownTimeout = 10;
+        const {paused, resume} = pauseInnerDriver('createSession');
+        const teardown = Promise.withResolvers<void>();
+        const endInnerSession = sandbox.stub(fakeDriver, 'startUnexpectedShutdown').returns(teardown.promise);
+        const creation = appium.createSession(W3C_CAPS);
+        await paused;
+        const clock = useFakeTimeouts();
+        const shutdowns = Promise.all([appium.shutdown(), appium.shutdown()]);
+        await clock.tickAsync(appium.args.shutdownTimeout);
+        resume();
+        teardown.resolve();
+        await shutdowns;
+        assertNotCreated(await creation);
+        assert.strictEqual(endInnerSession.callCount, 1);
+      });
+
+      for (const method of ['createSession', 'assignIpc', 'updateSettings'] as const) {
+        it(`should not wait for a driver that hangs in ${method} and in its teardown`, async function () {
+          deleteInnerSession.restore();
+          sandbox.stub(fakeDriver, 'deleteSession').returns(new Promise(() => {}));
+          const {paused} = pauseInnerDriver(method);
+          const creation = appium.createSession(CAPS_WITH_SETTINGS);
+          await paused;
+          const clock = useFakeTimeouts();
+          const shutdown = appium.shutdown();
+          await clock.tickAsync(appium.args.shutdownTimeout);
+          await shutdown;
+          assertNotCreated(await creation);
+        });
+      }
+
+      it('should not end a driver two times at once while a plugin handles the shutdown', async function () {
+        appium.args.shutdownTimeout = 10;
+        const {paused, resume} = pauseInnerDriver('updateSettings');
+        const teardowns = slowDownTeardowns();
+        const creation = appium.createSession(CAPS_WITH_SETTINGS);
+        await paused;
+        const [sessionId] = Object.keys(appium.sessions);
+        const onUnexpectedShutdown = async () => {
+          resume();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        };
+        appium.sessionPlugins[sessionId] = [{name: 'slow', onUnexpectedShutdown} as any];
+        const clock = useFakeTimeouts();
+        const shutdown = appium.shutdown();
+        await clock.tickAsync(200);
+        await shutdown;
+        assertNotCreated(await creation);
+        assert.strictEqual(teardowns.mostRunning, 1);
+      });
+
+      it('should not wait for a driver that hangs when it is ended again', async function () {
+        const {paused, resume} = pauseInnerDriver('createSession');
+        deleteInnerSession.restore();
+        const deletion = sandbox.stub(fakeDriver, 'deleteSession').returns(new Promise(() => {}));
+        deletion.onFirstCall().callsFake(async () => resume());
+        const creation = appium.createSession(W3C_CAPS);
+        await paused;
+        const clock = useFakeTimeouts();
+        const shutdown = appium.shutdown();
+        await clock.tickAsync(appium.args.shutdownTimeout);
+        await shutdown;
+        assert.strictEqual(deletion.callCount, 2);
+        assertNotCreated(await creation);
+      });
+
+      for (const [source, plugins] of [
+        ['a client', []],
+        ['a plugin that calls the driver', [DirectCreatePlugin]],
+      ] as const) {
+        it(`should reject a new session of ${source}`, async function () {
+          setPluginClassesForTest(appium, new Map(plugins.map((cls) => [cls, 'direct'])));
+          const createInnerSession = sandbox.spy(fakeDriver, 'createSession');
+          await appium.shutdown();
+          assertNotCreated(await appium.executeCommand('createSession', W3C_CAPS));
+          assert.strictEqual(createInnerSession.callCount, 0);
+        });
+      }
+
+      it('should not override the sessions that are being ended', async function () {
+        const teardown = Promise.withResolvers<void>();
+        sandbox.stub(fakeDriver, 'startUnexpectedShutdown').returns(teardown.promise);
+        appium.sessions.ready = fakeDriver as any;
+        appium.args.sessionOverride = true;
+        const shutdown = appium.shutdown();
+        assertNotCreated(await appium.createSession(W3C_CAPS));
+        assert.strictEqual(deleteInnerSession.callCount, 0);
+        teardown.resolve();
+        await shutdown;
+      });
+
       it('should wait for the other sessions if a driver fails to end its session', async function () {
-        const [appium] = getDriverAndFakeDriver();
         const teardown = Promise.withResolvers<void>();
         const slowDriver = new FakeDriver();
         const failingDriver = new FakeDriver();

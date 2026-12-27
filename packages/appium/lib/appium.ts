@@ -50,7 +50,7 @@ import {
 } from './helpers/capability.js';
 import * as insecureFeatures from './insecure-features.js';
 import * as inspectorCommands from './inspector-commands.js';
-import {getDefaultsForExtension} from './schema/index.js';
+import {getSchemaRegistry} from './schema/schema.js';
 import {pickBy} from './utils/index.js';
 
 const desiredCapabilityConstraints = {
@@ -138,6 +138,9 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   listExtensions = inspectorCommands.listExtensions;
 
   private _isShuttingDown = false;
+
+  // Sessions may start after another server has been initialized in the same process.
+  private readonly schema = getSchemaRegistry();
 
   /** Inner driver deleteSession calls that are still running, by session id */
   private readonly pendingTeardowns = new Map<string, Promise<unknown>>();
@@ -266,7 +269,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       return undefined;
     }
 
-    const defaults = getDefaultsForExtension(DRIVER_TYPE, extName);
+    const defaults = this.schema.getDefaultsForExtension(DRIVER_TYPE, extName);
     const cliArgs = util.isEmpty(defaults)
       ? allCliArgsForExt
       : pickBy(

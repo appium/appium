@@ -70,6 +70,7 @@ class AppiumSchema {
       AppiumSchema.#instance = instance;
       bindAll(instance, [
         'withNewSchema',
+        'forStandaloneSchema',
         'captureExtensionDefaults',
         'finalize',
         'flatten',
@@ -105,19 +106,19 @@ class AppiumSchema {
 
   /** Runs startup with independent schemas while preserving the first finalized standalone schema. */
   async withNewSchema<T>(initialize: () => Promise<T>): Promise<T> {
-    const state = AppiumSchema.createState();
-    const scope: {state?: SchemaState} = {state};
+    const scope: {state?: SchemaState} = {state: AppiumSchema.createState()};
     try {
-      const result = await this.#context.run(scope, initialize);
-      if (!this.#standalone.finalizedSchemas && state.finalizedSchemas) {
-        this.#standalone = state;
-      }
-      return result;
+      return await this.#context.run(scope, initialize);
     } finally {
       // HTTP listeners inherit this scope and can outlive startup. Release the temporary
       // state so public schema helpers in their callbacks use the standalone schema.
       delete scope.state;
     }
+  }
+
+  /** Keeps the public API independent of the startup context inherited by extension code. */
+  forStandaloneSchema<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+    return (...args) => this.#context.run({state: this.#standalone}, fn, ...args);
   }
 
   /** Keeps session-time lookups tied to the server that loaded the extension. */
@@ -206,6 +207,10 @@ class AppiumSchema {
     finalizedSchemas[APPIUM_CONFIG_SCHEMA_ID] = finalSchema;
     await ajv.validateSchema(finalSchema, true);
     state.finalizedSchemas = finalizedSchemas;
+    // Config validation runs after finalization. Callers need this schema to diagnose a failed init().
+    if (!this.#standalone.finalizedSchemas) {
+      this.#standalone = state;
+    }
     return Object.freeze(finalizedSchemas);
   }
 
@@ -459,6 +464,7 @@ const appiumSchema = AppiumSchema.create();
 
 export const {
   withNewSchema,
+  forStandaloneSchema,
   captureExtensionDefaults,
   registerSchema,
   getAllArgSpecs,

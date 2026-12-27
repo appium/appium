@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {after, before, beforeEach, describe, it, type TestContext} from 'node:test';
@@ -8,7 +8,7 @@ import {log as globalLog, type MessageObject} from '@appium/logger';
 
 import {log} from '../../../lib/logger.js';
 import {clear as clearLogSink} from '../../../lib/logsink.js';
-import {finalizeSchema, getSchema, init, main, validate} from '../../../lib/main.js';
+import {finalizeSchema, getSchema, init, main, readConfigFile, validate} from '../../../lib/main.js';
 import {resetSchema} from '../../../lib/schema/schema.js';
 
 const TOKEN = '4723secret';
@@ -42,6 +42,7 @@ describe('bootstrap/appium-initializer', function () {
         path.join(dir, 'package.json'),
         JSON.stringify({
           name: 'example-driver',
+          type: 'module',
           version: '1.0.0',
           peerDependencies: {appium: '*'},
           appium: {
@@ -53,7 +54,7 @@ describe('bootstrap/appium-initializer', function () {
           },
         }),
       );
-      await writeFile(path.join(dir, 'index.js'), 'exports.ExampleDriver = class ExampleDriver {};');
+      await writeFile(path.join(dir, 'index.js'), 'export class ExampleDriver {}');
       return appiumHome;
     }
 
@@ -87,11 +88,7 @@ describe('bootstrap/appium-initializer', function () {
       assert.strictEqual(getSchema('driver-alpha.json'), schema);
     });
 
-    it('keeps the standalone schema inside HTTP request callbacks after main returns', async function (t) {
-      await initWithDriver('port', 'alpha');
-      const ref = 'driver-alpha.json';
-      const schema = getSchema(ref);
-      const schemas = await finalizeSchema();
+    async function startServer(t: TestContext, appiumHome: string) {
       const maxListeners = process.getMaxListeners();
       t.after(() => process.setMaxListeners(maxListeners));
       for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -105,12 +102,48 @@ describe('bootstrap/appium-initializer', function () {
         });
       }
       const server = await main({
-        appiumHome: await homeWithDriver('port', 'beta'),
+        appiumHome,
         address: '127.0.0.1',
         port: 0,
         throwInsteadOfExit: true,
       });
       t.after(async () => await server.close());
+      return server;
+    }
+
+    it('keeps the standalone schema during driver import in a second startup', async function (t) {
+      await initWithDriver('port', 'alpha');
+      const home = await homeWithDriver('port', 'beta');
+      const dir = path.join(home, 'node_modules', 'example-driver');
+      const api = new URL('../../../lib/main.js', import.meta.url).href;
+      await writeFile(path.join(dir, 'config.json'), JSON.stringify({server: {driver: {alpha: {port: 1}}}}));
+      await writeFile(
+        path.join(dir, 'index.js'),
+        `import {writeFileSync} from 'node:fs';
+         import {fileURLToPath} from 'node:url';
+         import {finalizeSchema, getSchema, readConfigFile, validate} from ${JSON.stringify(api)};
+         const ref = 'driver-alpha.json';
+         const schema = getSchema(ref);
+         const schemas = await finalizeSchema();
+         const config = await readConfigFile(fileURLToPath(new URL('./config.json', import.meta.url)));
+         const result = {sameSchema: schemas[ref] === schema, errors: validate({port: 1}, ref), configErrors: config.errors};
+         writeFileSync(new URL('./lookup.json', import.meta.url), JSON.stringify(result));
+         export class ExampleDriver {}`,
+      );
+      await startServer(t, home);
+      assert.deepStrictEqual(JSON.parse(await readFile(path.join(dir, 'lookup.json'), 'utf8')), {
+        sameSchema: true,
+        errors: [],
+        configErrors: [],
+      });
+    });
+
+    it('keeps the standalone schema inside HTTP request callbacks after main returns', async function (t) {
+      await initWithDriver('port', 'alpha');
+      const ref = 'driver-alpha.json';
+      const schema = getSchema(ref);
+      const schemas = await finalizeSchema();
+      const server = await startServer(t, await homeWithDriver('port', 'beta'));
       const address = server.address();
       assert.ok(address && typeof address !== 'string');
       assert.strictEqual(getSchema(ref), schema);
@@ -136,6 +169,18 @@ describe('bootstrap/appium-initializer', function () {
       const server = await initWithDriver('alpha');
       assert.deepStrictEqual(server.parsedArgs.driver?.example, {alpha: 42});
       assert.strictEqual(await finalizeSchema(), schemas);
+    });
+
+    it('retains the first finalized schema for diagnostics when config validation fails', async function () {
+      const appiumHome = await homeWithDriver('port', 'alpha');
+      const configFile = path.join(appiumHome, 'invalid.json');
+      await writeFile(configFile, JSON.stringify({server: {port: 'invalid'}}));
+      await assert.rejects(init({appiumHome, configFile, throwInsteadOfExit: true}), /Errors in config file/);
+      const schema = getSchema('driver-alpha.json');
+      assert.ok((await readConfigFile(configFile)).errors?.length);
+      const next = await initWithDriver('port', 'beta');
+      assert.deepStrictEqual(next.parsedArgs.driver, {beta: {port: 42}});
+      assert.strictEqual(getSchema('driver-alpha.json'), schema);
     });
 
     it('keeps the standalone schema when initialization fails', async function () {

@@ -300,11 +300,13 @@ argument specs and validators for that startup. This lets two Appium homes provi
 versions of the same driver. When a session starts, the server still uses the defaults from
 its own initialization.
 
-Outside startup, `finalizeSchema()`, `getSchema()` and `validate()` keep using the first
-finalized schema. If you have not finalized a schema explicitly, the first successful
-initialization supplies it. This also applies inside HTTP request callbacks after `main()`
-returns, even when another server handles the request. To inspect a particular server's
-merged arguments, use the `parsedArgs` returned by its `init()` call.
+The public helpers exported by `appium` (`finalizeSchema()`, `getSchema()`, `validate()` and
+`readConfigFile()`) use the first finalized schema. This also applies when extensions call
+them during import or from an HTTP request callback on another server. Appium finalizes
+the schema before validating the configuration file, so you can still use these helpers
+to diagnose a configuration error if the first `init()` fails at that step.
+To inspect a particular server's merged arguments, use the `parsedArgs` returned by its
+`init()` call.
 
 The constructor does very little; it instantiates an `Ajv` instance and configures it with Appium's
 [custom keywords](#custom-keyword-reference) and adds support for the `format` keyword via the

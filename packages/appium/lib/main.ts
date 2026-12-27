@@ -13,8 +13,15 @@ import type {
 
 import {AppiumInitializer} from './bootstrap/appium-initializer.js';
 import {AppiumMainRunner} from './bootstrap/appium-main-runner.js';
+import {readConfigFile as readConfig} from './bootstrap/config-file.js';
 import type {ExtCommandInitResult, InitResult, ServerInitData} from './bootstrap/init-types.js';
-import {withNewSchema} from './schema/schema.js';
+import {
+  finalizeSchema as finalize,
+  forStandaloneSchema,
+  getSchema as lookup,
+  validate as validateConfig,
+  withNewSchema,
+} from './schema/schema.js';
 import {resolveAppiumHome as resolveAppiumHomeUtil} from './utils/index.js';
 
 const mainRunner = new AppiumMainRunner();
@@ -57,8 +64,14 @@ if (import.meta.main) {
 // Re-export helpers from the same package so `import { … } from 'appium'` stays a supported
 // programmatic API (this file is the package `types` entry). The monorepo does not import these
 // from `'appium'`; consumers use local paths or `@appium/support`. Dropping them is semver-major.
-export {readConfigFile} from './bootstrap/config-file.js';
-export {finalizeSchema, getSchema, validate} from './schema/schema.js';
+/** Reads and validates a config file against the standalone schema. */
+export const readConfigFile: typeof readConfig = forStandaloneSchema(readConfig);
+/** Finalizes the standalone configuration schema. */
+export const finalizeSchema: typeof finalize = forStandaloneSchema(finalize);
+/** Returns the standalone schema for the requested ID. */
+export const getSchema: typeof lookup = forStandaloneSchema(lookup);
+/** Validates a value against the standalone schema. */
+export const validate: typeof validateConfig = forStandaloneSchema(validateConfig);
 export const resolveAppiumHome = resolveAppiumHomeUtil;
 
 export type {ExtCommandInitResult, InitResult, ServerInitData};

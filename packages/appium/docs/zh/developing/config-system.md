@@ -245,7 +245,10 @@ _扩展应能够向 Appium 注册自定义 CLI 参数，而用户应能像使用
 
 如今，只要为其选项提供 schema，驱动或插件就能向 Appium 注册 CLI 参数和配置文件 schema。
 
-要注册一个 schema，扩展必须在其 `package.json` 中提供 `appium.schema` 属性。其值可以是 schema 本身，也可以是指向 schema 的路径。若是后者，schema 应为 JSON 或一个 CommonJS 模块（暂不支持 ESM，也不支持 YAML）。
+要注册一个 schema，扩展必须在其 `package.json` 中提供 `appium.schema` 属性。
+The value can be a schema or a path to a schema file. Appium supports JSON (`.json`),
+ES modules (`.js`), and CommonJS modules (`.js` or `.cjs`). In an ES module, export the schema
+with `export default`. In a CommonJS module, assign it to `module.exports`.
 
 对于该 schema 中的每个属性，它都会以 `--<extension-type>-<extension-name>-<property-name>` 形式的 CLI 参数出现。例如，若 `fake` 驱动提供了一个 `foo` 属性，那么参数就是 `--driver-fake-foo`，并且会像其他任何 CLI 参数一样出现在
 `appium server --help` 中。

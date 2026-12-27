@@ -55,15 +55,16 @@ Appium 并不会凭空赋予你自动化任何平台的能力。它所做的只�
 - `driverName`：你的驱动的简短名称。
 - `automationName`：用户在 `appium:automationName` 能力中填写的字符串，用于让 Appium 使&#x7528;_&#x4F60;&#x7684;_&#x9A71;动。
 - `platformNames`：一个数组，包含你的驱动认为合法的一个或多个平台名称。当用户发起会话并传入  `platformName` 能力时，该值必须在此列表中，你的驱动才会处理该会话。这些名称通常应包含你的驱动所面向的操作系统——例如，面向 iOS 的驱动应包含 `iOS`，而面向 Windows 上 Chrome 浏览器的驱动应包含 `Windows`。
-- `mainClass`：从 `main` 字段具名导出（CommonJS 风格）的类。它必须是继承自 Appium 的 `BaseDriver` 的类（见下文）。
+- `mainClass`: the name of the driver class exported as a named export from the module
+  specified by `main`. This class must extend Appium's `BaseDriver` (see below).
 
 ### 继承 Appium 的 `BaseDriver` 类
 
-归根结底，你的驱动之所以好写，是因为实现 WebDriver 协议以及处理某些通用逻辑的繁重工作已经由 Appium 代劳了。这一切都封装在一个 Appium 导出的类中，名为 `BaseDriver`。它从 `appium/driver` 导出，你可以用下面任一方式导入它，并创建继承它&#x7684;_&#x4F60;自己&#x7684;_&#x7C7B;：
+`BaseDriver` implements much of the WebDriver protocol. Import it from
+`appium/driver.js` using ESM syntax and export your own subclass:
 
 ```js
-import {BaseDriver} from 'appium/driver';
-// or: const {BaseDriver} = require('appium/driver');
+import {BaseDriver} from 'appium/driver.js';
 
 export class MyDriver extends BaseDriver {
 }
@@ -253,10 +254,10 @@ async findElOrEls(strategy, selector, mult, context) {
 - 单个 W3C 元素（即上面描述的对象）
 - W3C 元素数组
 
-注意，你可以从 `appium/support` 导入 W3C web 元素标识符：
+Note that you can import that W3C web element identifier from `appium/support.js`:
 
 ```js
-import {util} from 'appium/support';
+import {util} from 'appium/support.js';
 const { W3C_WEB_ELEMENT_IDENTIFIER } = util;
 ```
 
@@ -277,10 +278,10 @@ this.locatorStrategies = ['xpath', 'custom-strategy'];
 
 ### 抛出 WebDriver 错误
 
-WebDriver 规范定义了一组[错误码](https://github.com/jlipps/simple-wd-spec#error-codes)，用于在命令发生错误时伴随响应返回。 Appium 为每个错误码都创建了对应的错误类，因此你可以在命令内部抛出相应的错误，Appium 会按照协议规范把它正确地响应给用户。要获得这些错误类，从 `appium/driver` 导入即可：
+WebDriver 规范定义了一组[错误码](https://github.com/jlipps/simple-wd-spec#error-codes)，用于在命令发生错误时伴随响应返回。 Appium 为每个错误码都创建了对应的错误类，因此你可以在命令内部抛出相应的错误，Appium 会按照协议规范把它正确地响应给用户。 To get access to these error classes, import them from `appium/driver.js`:
 
 ```
-import {errors} from 'appium/driver';
+import {errors} from 'appium/driver.js';
 
 throw new errors.NoSuchElementError();
 ```
@@ -290,8 +291,8 @@ throw new errors.NoSuchElementError();
 你当然可以随时用 `console.log`，但 Appium 为你提供了一个更贴心的日志器 `this.log`（它有 `.info`、`.debug`、`.log`、`.warn`、`.error` 等不同日志级别的方法）。如果你想在驱动上下文之外（比如脚本或辅助文件中）创建 Appium 日志器，也可以自行构造：
 
 ```js
-import {logging} from 'appium/support';
-const log = logging.getLogger('MyDriver');
+import {logger} from 'appium/support.js';
+const log = logger.getLogger('MyDriver');
 ```
 
 ## Appium 驱动的进阶能力
@@ -307,7 +308,9 @@ const log = logging.getLogger('MyDriver');
 schema 的规则如下：
 
 - Schema 必须符合 [JSON Schema Draft-07](https://ajv.js.org/json-schema.html#draft-07)。
-- 如果 `schema` 属性是 schema 文件的路径，该文件必须是 JSON 或 JS（CommonJS）格式。
+- If `schema` is a file path, use JSON (`.json`), an ES module (`.js`), or a CommonJS module
+  (`.js` or `.cjs`). In an ES module, export the schema with `export default`. In a CommonJS
+  module, assign it to `module.exports`.
 - 不支持自定义 `$id` 值。要使用 `$ref`，请提供相对于 schema 根的值，例如 `/properties/foo`。
 - `format` 关键字的已知取值一般是受支持的，但其他一些关键字可能不受支持。如果你需要用到的某个关键字不受支持，请[提出支持请求](https://github.com/appium/appium/issues/new)或提交 PR！
 - Schema 的类型必须是 `object`（`{"type": "object"}`），参数放在 `properties` 关键字中。不支持嵌套属性。
@@ -421,7 +424,7 @@ getProxyAvoidList() {
 然后要设置代理本身。做法是使用 Appium 提供的特殊类 `WebDriverProxy`。你需要用连接远程服务器所需的详细信息创建 `WebDriverProxy` 对象：
 
 ```js
-// import {WebDriverProxy} from 'appium/driver';
+// import {WebDriverProxy} from 'appium/driver.js';
 
 const proxy = new WebDriverProxy({
     server: 'remote.server',
@@ -679,7 +682,7 @@ To support settings in your own driver, first of all define `this.settings` to b
 the appropriate class, in your constructor:
 
 ```js
-// import {DeviceSettings} from 'appium/driver';
+// import {DeviceSettings} from 'appium/driver.js';
 
 this.settings = new DeviceSettings();
 ```

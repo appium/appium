@@ -8,13 +8,8 @@ on:
         required: true
         type: boolean
         default: true
-      allow_legacy_peer_deps:
-        description: 'Beta branch only: pass --legacy-peer-deps to the npm lockfile update, for when a dependent''s peerDependencies range still lags a just-bumped major (causes ERESOLVE otherwise). Leave off unless you hit that failure.'
-        required: true
-        type: boolean
-        default: false
       graduate_prerelease:
-        description: 'Non-beta branches only: graduate packages from prerelease versions (e.g. 4.0.0-beta.N) to stable on the first release of a major.'
+        description: 'Graduate packages from prerelease versions (e.g. 4.0.0-beta.N) to stable on the first release of a major.'
         required: true
         type: boolean
         default: false
@@ -26,14 +21,10 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    # keep this branch name in sync with env.BETA_BRANCH below - the `env` context isn't available
-    # to jobs.<job_id>.if (GitHub Actions resolves it before job-level env is set up)
-    if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/appium4') && contains(fromJSON('["mykola-mokhnach", "jlipps", "eglitise", "KazuCocoa"]'), github.actor)
+    if: github.ref == 'refs/heads/master' && contains(fromJSON('["mykola-mokhnach", "jlipps", "eglitise", "KazuCocoa"]'), github.actor)
     permissions:
       contents: write # release commit, tags and GitHub releases
       id-token: write # OIDC for npm trusted publishing and provenance
-    env:
-      BETA_BRANCH: appium4
 
     steps:
       - name: Checkout repository
@@ -61,23 +52,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DRY_RUN: ${{ inputs.dry_run }}
-          ALLOW_LEGACY_PEER_DEPS: ${{ inputs.allow_legacy_peer_deps }}
           GRADUATE_PRERELEASE: ${{ inputs.graduate_prerelease }}
         run: |
           set -euo pipefail
 
-          # On the beta branch ($BETA_BRANCH), every release is a beta prerelease anchored at its
-          # target major (see packages/semantic-release-config's "Next-major beta branches" docs
-          # for the equivalent semantic-release behavior this mirrors).
           flags=()
-          if [ "$GITHUB_REF_NAME" = "$BETA_BRANCH" ]; then
-            flags+=(--preid beta --tag beta)
-            # Independent next-major beta.0 bumps can briefly outrun a dependent's committed
-            # peerDependencies range. Opt-in only - it masks a real (if temporary) peer mismatch.
-            if [ "$ALLOW_LEGACY_PEER_DEPS" = "true" ]; then
-              export npm_config_legacy_peer_deps=true
-            fi
-          elif [ "$GRADUATE_PRERELEASE" = "true" ]; then
+          if [ "$GRADUATE_PRERELEASE" = "true" ]; then
             flags+=(--graduate)
           fi
           if [ "$DRY_RUN" = "true" ]; then

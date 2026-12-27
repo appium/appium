@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/@appium/releaser/schema/releaser.config.schema.json",
   "schemaRev": 1,
-  "allowBranches": ["master", "appium4"],
+  "allowBranches": ["master"],
   "ignoreChanges": ["**/test/**", "**/*.md"]
 }

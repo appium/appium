@@ -1,7 +1,6 @@
 {
   "name": "@appium/base-plugin",
   "version": "4.0.3",
-  "gitHead": "f7b20335eab4022e5cbbb627ec86866a994444f8",
   "description": "The base plugin used to create Appium plugins",
   "keywords": [
     "android",

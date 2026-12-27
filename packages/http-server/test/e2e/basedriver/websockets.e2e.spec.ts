@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {after, before, describe, it} from 'node:test';
+import {after, before, describe, it, type TestContext} from 'node:test';
 
 import {DEFAULT_WS_PATHNAME_PREFIX, routeConfiguringFunction} from '@appium/base-driver';
 import {getTestPort, TEST_HOST} from '@appium/driver-test-support';
@@ -30,6 +30,14 @@ describe('Websockets (e2e)', function () {
     await baseServer.close();
   });
 
+  function connect(t: TestContext, url: string) {
+    const client = new WebSocket(url);
+    // Terminating a pending handshake emits an error after t.signal removes the once() listeners.
+    client.on('error', () => {});
+    t.after(() => client.terminate());
+    return client;
+  }
+
   async function expectGreeting(client: WebSocket, signal: AbortSignal) {
     const [message] = await Promise.race([once(client, 'message', {signal}), once(client, 'close', {signal})]);
     assert.ok(Buffer.isBuffer(message), 'WebSocket closed before receiving data');
@@ -44,8 +52,7 @@ describe('Websockets (e2e)', function () {
       await baseServer.addWebSocketHandler(endpoint, wss);
       try {
         for (const sessionId of ['%FF', '%', 'valid-session']) {
-          const client = new WebSocket(`ws://${TEST_HOST}:${port}/bidi/${sessionId}`);
-          t.after(() => client.terminate());
+          const client = connect(t, `ws://${TEST_HOST}:${port}/bidi/${sessionId}`);
           await expectGreeting(client, t.signal);
           const closed = once(client, 'close', {signal: t.signal});
           client.close();
@@ -64,16 +71,14 @@ describe('Websockets (e2e)', function () {
       await baseServer.addWebSocketHandler(endpoint, wss);
       assert.strictEqual(Object.keys(await baseServer.getWebSocketHandlers()).length, 1);
 
-      const client = new WebSocket(url);
-      t.after(() => client.terminate());
+      const client = connect(t, url);
       await expectGreeting(client, t.signal);
       const closed = once(client, 'close', {signal: t.signal});
       assert.strictEqual(await baseServer.removeWebSocketHandler(endpoint), true);
       await closed;
       assert.strictEqual(Object.keys(await baseServer.getWebSocketHandlers()).length, 0);
 
-      const next = new WebSocket(url);
-      t.after(() => next.terminate());
+      const next = connect(t, url);
       await assert.rejects(once(next, 'open', {signal: t.signal}), {code: 'ECONNRESET'});
     });
   });

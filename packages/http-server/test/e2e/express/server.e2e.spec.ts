@@ -96,9 +96,12 @@ describe('server', function () {
 
     // Surface request errors (such as a missing route) before waiting for shutdown.
     await Promise.race([pauseEntered.promise, request]);
+    const start = performance.now();
     await hwServer.close();
+    const elapsed = performance.now() - start;
 
     await assert.rejects(request, {code: 'ECONNRESET'});
+    assert.ok(elapsed < 3000, `Closing the server took ${elapsed}ms`);
     assert.ok(exit.notCalled);
   });
   it('should error if we try to start on a bad hostname', {timeout: 60000}, async function () {

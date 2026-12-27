@@ -262,7 +262,7 @@ export function normalizeBasePath(basePath: string): string {
   }
 
   // ensure the path prefix does not end in '/', since our method map starts all paths with '/'
-  basePath = basePath.replace(/\/$/, '');
+  basePath = basePath.replace(/\/+$/, '');
 
   // likewise, ensure the path prefix does always START with /, unless the path
   // is empty meaning no base path at all

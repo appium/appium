@@ -359,7 +359,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       driverInstance.server = this.server;
       driverInstance.serverHost = this.args.address;
       driverInstance.serverPort = this.args.port;
-      driverInstance.serverPath = this.args.basePath;
+      driverInstance.serverPath = this.basePath;
 
       // Some backends start acting on the app during createSession, before updateSettings can run.
       if (!util.isEmpty(w3cSettings)) {
@@ -400,11 +400,11 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       // driver will need to have already saved any internal bidi urls it might want to proxy to,
       // cause we are going to overwrite that information here!
       if (dCaps.webSocketUrl) {
-        const {address, port, basePath} = this.args;
+        const {address, port} = this.args;
         const scheme = `ws${this.server.isSecure() ? 's' : ''}`;
         const host = bidiCommands.determineBiDiHost(address);
         const urlHost = net.formatHostnameForUrl(host);
-        const bidiUrl = `${scheme}://${urlHost}:${port}${basePath}${BIDI_BASE_PATH}/${innerSessionId}`;
+        const bidiUrl = `${scheme}://${urlHost}:${port}${this.basePath}${BIDI_BASE_PATH}/${innerSessionId}`;
         this.log.info(
           `Upstream driver responded with webSocketUrl ${dCaps.webSocketUrl}, will rewrite to ` +
             `${bidiUrl} for response to client`,

@@ -417,7 +417,7 @@ describe('AppiumDriver', function () {
           it(`should return a valid BiDi URL for ${address} with TLS=${secure}`, async function () {
             appium.args.address = address;
             appium.args.port = 4723;
-            appium.args.basePath = '/wd/hub';
+            appium.basePath = '/wd/hub';
             appium.server = {isSecure: () => secure} as any;
             mockFakeDriver
               .expects('createSession')
@@ -433,6 +433,36 @@ describe('AppiumDriver', function () {
             mockFakeDriver.verify();
           });
         }
+      }
+
+      for (const [rawBasePath, basePath] of [
+        ['/wd/hub/', '/wd/hub'],
+        ['wd/hub', '/wd/hub'],
+        ['/', ''],
+      ]) {
+        it(`should use the base path of the server routes when --base-path is ${rawBasePath}`, async function () {
+          const port = await getTestPort();
+          Object.assign(appium.args, {address: TEST_HOST, port, basePath: rawBasePath});
+          appium.server = await server({
+            routeConfiguringFunction: routeConfiguringFunction(appium),
+            port,
+            basePath: rawBasePath,
+          });
+          try {
+            mockFakeDriver
+              .expects('createSession')
+              .once()
+              .returns([SESSION_ID, {...BASE_CAPS, webSocketUrl: true}]);
+
+            const {value, error} = await appium.createSession(W3C_CAPS);
+
+            assert.equal(error, undefined);
+            assert.equal(value![1].webSocketUrl, `ws://${TEST_HOST}:${port}${basePath}/bidi/${SESSION_ID}`);
+            assert.equal(fakeDriver.serverPath, basePath);
+          } finally {
+            await appium.server.close();
+          }
+        });
       }
 
       it(`should call inner driver's createSession with desired capabilities`, async function () {

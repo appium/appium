@@ -22,8 +22,8 @@ const mainRunner = new AppiumMainRunner();
 /**
  * Initializes Appium, but does not start the server.
  *
- * Each call builds its own configuration schema. After initialization, standalone
- * `getSchema()` and `validate()` calls use the most recently completed successful startup.
+ * Each call builds its own configuration schema. Standalone schema helpers retain
+ * the first finalized schema, even after another server starts in the same process.
  *
  * If `args` contains a non-empty `subcommand` which is not `server`, this function will return an empty object.
  */

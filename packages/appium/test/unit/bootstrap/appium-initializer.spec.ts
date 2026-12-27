@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {after, before, describe, it, type TestContext} from 'node:test';
+import {after, before, beforeEach, describe, it, type TestContext} from 'node:test';
 
 import {log as globalLog, type MessageObject} from '@appium/logger';
 
 import {log} from '../../../lib/logger.js';
 import {clear as clearLogSink} from '../../../lib/logsink.js';
-import {getSchema, init, validate} from '../../../lib/main.js';
+import {finalizeSchema, getSchema, init, validate} from '../../../lib/main.js';
+import {resetSchema} from '../../../lib/schema/schema.js';
 
 const TOKEN = '4723secret';
 
@@ -30,7 +31,10 @@ describe('bootstrap/appium-initializer', function () {
   });
 
   describe('extension schemas', function () {
-    async function initWithDriver(option: string) {
+    beforeEach(resetSchema);
+    after(resetSchema);
+
+    async function initWithDriver(option: string, driverName = 'example') {
       const appiumHome = await mkdtemp(path.join(cliHome, 'home-'));
       const dir = path.join(appiumHome, 'node_modules', 'example-driver');
       await mkdir(dir, {recursive: true});
@@ -41,7 +45,7 @@ describe('bootstrap/appium-initializer', function () {
           version: '1.0.0',
           peerDependencies: {appium: '*'},
           appium: {
-            driverName: 'example',
+            driverName,
             automationName: 'Example',
             platformNames: ['Android'],
             mainClass: 'ExampleDriver',
@@ -54,6 +58,7 @@ describe('bootstrap/appium-initializer', function () {
 
     it('preserves server defaults when a later init loads a different schema for the same driver', async function () {
       const first = await initWithDriver('alpha');
+      const schemas = await finalizeSchema();
       const second = await initWithDriver('beta');
 
       assert.ok(second.driverConfig.isInstalled('example'));
@@ -63,12 +68,28 @@ describe('bootstrap/appium-initializer', function () {
       assert.strictEqual(second.appiumDriver.getCliArgsForDriver('example'), undefined);
 
       const ref = 'driver-example.json';
-      assert.deepStrictEqual(Object.keys(getSchema(ref).properties), ['beta']);
-      assert.deepStrictEqual(validate({beta: 1}, ref), []);
-      assert.ok(validate({alpha: 1}, ref).length);
+      assert.strictEqual(await finalizeSchema(), schemas);
+      assert.deepStrictEqual(Object.keys(getSchema(ref).properties), ['alpha']);
+      assert.deepStrictEqual(validate({alpha: 1}, ref), []);
+      assert.ok(validate({beta: 1}, ref).length);
     });
 
-    it('keeps the last successful schema when initialization fails', async function () {
+    it('loads different drivers without replacing the standalone schema', async function () {
+      await initWithDriver('port', 'alpha');
+      const schema = getSchema('driver-alpha.json');
+      const second = await initWithDriver('port', 'beta');
+      assert.deepStrictEqual(second.parsedArgs.driver, {beta: {port: 42}});
+      assert.strictEqual(getSchema('driver-alpha.json'), schema);
+    });
+
+    it('preserves a schema finalized before startup', async function () {
+      const schemas = await finalizeSchema();
+      const server = await initWithDriver('alpha');
+      assert.deepStrictEqual(server.parsedArgs.driver?.example, {alpha: 42});
+      assert.strictEqual(await finalizeSchema(), schemas);
+    });
+
+    it('keeps the standalone schema when initialization fails', async function () {
       await initWithDriver('alpha');
       const configFile = path.join(cliHome, 'invalid.json');
       await writeFile(configFile, JSON.stringify({server: {port: 'invalid'}}));

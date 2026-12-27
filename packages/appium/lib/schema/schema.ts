@@ -56,7 +56,7 @@ interface SchemaState {
 
 class AppiumSchema {
   static #instance: AppiumSchema;
-  readonly #context = new AsyncLocalStorage<SchemaState>();
+  readonly #context = new AsyncLocalStorage<{state?: SchemaState}>();
   #standalone = AppiumSchema.createState();
 
   private constructor() {}
@@ -106,17 +106,24 @@ class AppiumSchema {
   /** Runs startup with independent schemas while preserving the first finalized standalone schema. */
   async withNewSchema<T>(initialize: () => Promise<T>): Promise<T> {
     const state = AppiumSchema.createState();
-    const result = await this.#context.run(state, initialize);
-    if (!this.#standalone.finalizedSchemas && state.finalizedSchemas) {
-      this.#standalone = state;
+    const scope: {state?: SchemaState} = {state};
+    try {
+      const result = await this.#context.run(scope, initialize);
+      if (!this.#standalone.finalizedSchemas && state.finalizedSchemas) {
+        this.#standalone = state;
+      }
+      return result;
+    } finally {
+      // HTTP listeners inherit this scope and can outlive startup. Release the temporary
+      // state so public schema helpers in their callbacks use the standalone schema.
+      delete scope.state;
     }
-    return result;
   }
 
   /** Keeps session-time lookups tied to the server that loaded the extension. */
   captureExtensionDefaults(): AppiumSchema['getDefaultsForExtension'] {
     const state = this.#state;
-    return (type, name) => this.#context.run(state, () => this.getDefaultsForExtension(type, name));
+    return (type, name) => this.#context.run({state}, () => this.getDefaultsForExtension(type, name));
   }
 
   /**
@@ -355,7 +362,7 @@ class AppiumSchema {
   }
 
   get #state(): SchemaState {
-    return this.#context.getStore() ?? this.#standalone;
+    return this.#context.getStore()?.state ?? this.#standalone;
   }
 
   private static createState(): SchemaState {

@@ -8,7 +8,7 @@ import {log as globalLog, type MessageObject} from '@appium/logger';
 
 import {log} from '../../../lib/logger.js';
 import {clear as clearLogSink} from '../../../lib/logsink.js';
-import {finalizeSchema, getSchema, init, validate} from '../../../lib/main.js';
+import {finalizeSchema, getSchema, init, main, validate} from '../../../lib/main.js';
 import {resetSchema} from '../../../lib/schema/schema.js';
 
 const TOKEN = '4723secret';
@@ -34,7 +34,7 @@ describe('bootstrap/appium-initializer', function () {
     beforeEach(resetSchema);
     after(resetSchema);
 
-    async function initWithDriver(option: string, driverName = 'example') {
+    async function homeWithDriver(option: string, driverName: string) {
       const appiumHome = await mkdtemp(path.join(cliHome, 'home-'));
       const dir = path.join(appiumHome, 'node_modules', 'example-driver');
       await mkdir(dir, {recursive: true});
@@ -53,7 +53,12 @@ describe('bootstrap/appium-initializer', function () {
           },
         }),
       );
-      return await init({appiumHome, throwInsteadOfExit: true});
+      await writeFile(path.join(dir, 'index.js'), 'exports.ExampleDriver = class ExampleDriver {};');
+      return appiumHome;
+    }
+
+    async function initWithDriver(option: string, driverName = 'example') {
+      return await init({appiumHome: await homeWithDriver(option, driverName), throwInsteadOfExit: true});
     }
 
     it('preserves server defaults when a later init loads a different schema for the same driver', async function () {
@@ -80,6 +85,50 @@ describe('bootstrap/appium-initializer', function () {
       const second = await initWithDriver('port', 'beta');
       assert.deepStrictEqual(second.parsedArgs.driver, {beta: {port: 42}});
       assert.strictEqual(getSchema('driver-alpha.json'), schema);
+    });
+
+    it('keeps the standalone schema inside HTTP request callbacks after main returns', async function (t) {
+      await initWithDriver('port', 'alpha');
+      const ref = 'driver-alpha.json';
+      const schema = getSchema(ref);
+      const schemas = await finalizeSchema();
+      const maxListeners = process.getMaxListeners();
+      t.after(() => process.setMaxListeners(maxListeners));
+      for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+        const existing = new Set(process.listeners(signal));
+        t.after(() => {
+          for (const listener of process.listeners(signal)) {
+            if (!existing.has(listener)) {
+              process.off(signal, listener);
+            }
+          }
+        });
+      }
+      const server = await main({
+        appiumHome: await homeWithDriver('port', 'beta'),
+        address: '127.0.0.1',
+        port: 0,
+        throwInsteadOfExit: true,
+      });
+      t.after(async () => await server.close());
+      const address = server.address();
+      assert.ok(address && typeof address !== 'string');
+      assert.strictEqual(getSchema(ref), schema);
+
+      async function checkSchema() {
+        assert.strictEqual(getSchema(ref), schema);
+        assert.deepStrictEqual(validate({port: 1}, ref), []);
+        assert.strictEqual(await finalizeSchema(), schemas);
+      }
+      const checked = new Promise<void>((resolve) => {
+        server.once('request', () => resolve(checkSchema()));
+      });
+      const [response] = await Promise.all([
+        fetch(`http://127.0.0.1:${address.port}/status`, {headers: {connection: 'close'}}),
+        checked,
+      ]);
+      assert.strictEqual(response.status, 200);
+      await response.text();
     });
 
     it('preserves a schema finalized before startup', async function () {

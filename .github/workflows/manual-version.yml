@@ -1,16 +1,14 @@
 # This job only publishes new releases on GitHub and updates the changelog, without publishing to NPM.
-# It can be used if the standard release workflow failed and *only* published to NPM.
+# The next release run publishes the versions it creates.
 
 name: Appium Server Version (Without NPM Publish)
 
 on:
   workflow_dispatch:
 
+# The version job asks for what it writes.
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
-  id-token: write
+  contents: read
 
 jobs:
   version:
@@ -18,6 +16,8 @@ jobs:
     # keep this branch name in sync with env.BETA_BRANCH below - the `env` context isn't available
     # to jobs.<job_id>.if (GitHub Actions resolves it before job-level env is set up)
     if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/appium4') && contains(fromJSON('["mykola-mokhnach", "jlipps", "eglitise", "KazuCocoa"]'), github.actor)
+    permissions:
+      contents: write # release commit, tags and GitHub releases
     env:
       BETA_BRANCH: appium4
 
@@ -26,6 +26,7 @@ jobs:
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Configure git user
         run: |
@@ -39,12 +40,17 @@ jobs:
           install-command: npm ci
           run-build: 'true'
 
-      - name: Run Lerna version
+      - name: Version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          BETA_FLAGS=""
-          if [ "${{ github.ref_name }}" = "$BETA_BRANCH" ]; then
-            BETA_FLAGS="--conventional-prerelease --preid beta"
+          set -euo pipefail
+          flags=()
+          if [ "$GITHUB_REF_NAME" = "$BETA_BRANCH" ]; then
+            flags+=(--preid beta)
           fi
-          npx lerna version --yes $BETA_FLAGS
+
+          # The checkout keeps no token, so git gets it from gh.
+          gh auth setup-git
+          npx --no appium-releaser version "${flags[@]}"
+          npx --no appium-releaser github-release

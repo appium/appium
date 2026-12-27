@@ -72,7 +72,7 @@ function isFinalPackage(packageJson) {
 }
 
 /**
- * Lerna rewrites bumped monorepo deps as `^x.y.z`; restore the range policy.
+ * Releasing rewrites bumped monorepo deps as `^x.y.z`; restore the range policy.
  * @param {Object} packageJson
  * @param {Set<string>} localNames
  */

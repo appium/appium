@@ -191,6 +191,44 @@ describe('bootstrap/appium-initializer', function () {
       assert.deepStrictEqual(Object.keys(getSchema('driver-example.json').properties), ['alpha']);
     });
 
+    it('keeps plugin defaults and config overrides separate across concurrent servers', async function () {
+      async function initWithPlugin(option: string, value: number) {
+        const appiumHome = await homeWithDriver('port', 'example');
+        const dir = path.join(appiumHome, 'node_modules', 'example-plugin');
+        await mkdir(dir, {recursive: true});
+        await writeFile(
+          path.join(dir, 'package.json'),
+          JSON.stringify({
+            name: 'example-plugin',
+            version: '1.0.0',
+            peerDependencies: {appium: '*'},
+            appium: {
+              pluginName: 'example',
+              mainClass: 'ExamplePlugin',
+              schema: {
+                type: 'object',
+                properties: {
+                  [option]: {type: 'integer', default: value},
+                  limit: {type: 'integer', default: 1},
+                },
+              },
+            },
+          }),
+        );
+        const configFile = path.join(appiumHome, 'config.json');
+        await writeFile(configFile, JSON.stringify({server: {plugin: {example: {limit: value + 1}}}}));
+        return await init({appiumHome, configFile, throwInsteadOfExit: true});
+      }
+
+      const [first, second] = await Promise.all([initWithPlugin('alpha', 10), initWithPlugin('beta', 20)]);
+      assert.ok(first.pluginConfig.isInstalled('example'));
+      assert.ok(second.pluginConfig.isInstalled('example'));
+      assert.deepStrictEqual(first.appiumDriver.getCliArgsForPlugin('example'), {alpha: 10, limit: 11});
+      assert.deepStrictEqual(second.appiumDriver.getCliArgsForPlugin('example'), {beta: 20, limit: 21});
+      assert.deepStrictEqual(first.parsedArgs.driver?.example, {port: 42});
+      assert.deepStrictEqual(second.parsedArgs.driver?.example, {port: 42});
+    });
+
     it('isolates schemas during overlapping initializations', async function () {
       const [first, second] = await Promise.all([initWithDriver('alpha'), initWithDriver('beta')]);
       assert.deepStrictEqual(first.parsedArgs.driver?.example, {alpha: 42});

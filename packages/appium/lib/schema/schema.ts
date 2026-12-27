@@ -57,6 +57,7 @@ interface SchemaState {
 class AppiumSchema {
   static #instance: AppiumSchema;
   readonly #context = new AsyncLocalStorage<{state?: SchemaState}>();
+  #activeStartups = 0;
   #standalone = AppiumSchema.createState();
 
   private constructor() {}
@@ -107,24 +108,32 @@ class AppiumSchema {
   /** Runs startup with independent schemas while preserving the first finalized standalone schema. */
   async withNewSchema<T>(initialize: () => Promise<T>): Promise<T> {
     const scope: {state?: SchemaState} = {state: AppiumSchema.createState()};
+    this.#activeStartups++;
     try {
       return await this.#context.run(scope, initialize);
     } finally {
       // HTTP listeners inherit this scope and can outlive startup. Release the temporary
       // state so public schema helpers in their callbacks use the standalone schema.
       delete scope.state;
+      // On Node 22, leaving the store enabled keeps promise hooks active across the process.
+      // Wait for overlapping initializations to finish before releasing this store.
+      this.#activeStartups--;
+      if (!this.#activeStartups) {
+        this.#context.disable();
+      }
     }
   }
 
   /** Keeps the public API independent of the startup context inherited by extension code. */
   forStandaloneSchema<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
-    return (...args) => this.#context.run({state: this.#standalone}, fn, ...args);
+    return (...args) =>
+      this.#state === this.#standalone ? fn(...args) : this.#context.run({state: this.#standalone}, fn, ...args);
   }
 
   /** Keeps session-time lookups tied to the server that loaded the extension. */
   captureExtensionDefaults(): AppiumSchema['getDefaultsForExtension'] {
     const state = this.#state;
-    return (type, name) => this.#context.run({state}, () => this.getDefaultsForExtension(type, name));
+    return (type, name) => AppiumSchema.extensionDefaults(state, type, name);
   }
 
   /**
@@ -287,21 +296,7 @@ class AppiumSchema {
    * Returns flattened defaults for a specific extension.
    */
   getDefaultsForExtension(extType: ExtensionType, extName: string): Record<string, ArgSpecDefaultValue> {
-    if (!this.isFinalized()) {
-      throw new SchemaFinalizationError();
-    }
-    const specs = [...this.#state.argSpecs.values()].filter(
-      (spec) => spec.extType === extType && spec.extName === extName,
-    );
-    return specs.reduce(
-      (defaults, {defaultValue, rawDest}) => {
-        if (defaultValue !== undefined) {
-          defaults[rawDest] = defaultValue;
-        }
-        return defaults;
-      },
-      {} as Record<string, ArgSpecDefaultValue>,
-    );
+    return AppiumSchema.extensionDefaults(this.#state, extType, extName);
   }
 
   /**
@@ -368,6 +363,23 @@ class AppiumSchema {
 
   get #state(): SchemaState {
     return this.#context.getStore()?.state ?? this.#standalone;
+  }
+
+  private static extensionDefaults(
+    state: SchemaState,
+    extType: ExtensionType,
+    extName: string,
+  ): Record<string, ArgSpecDefaultValue> {
+    if (!state.finalizedSchemas) {
+      throw new SchemaFinalizationError();
+    }
+    const defaults: Record<string, ArgSpecDefaultValue> = {};
+    for (const spec of state.argSpecs.values()) {
+      if (spec.extType === extType && spec.extName === extName && spec.defaultValue !== undefined) {
+        defaults[spec.rawDest] = spec.defaultValue;
+      }
+    }
+    return defaults;
   }
 
   private static createState(): SchemaState {

@@ -540,13 +540,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         : Object.keys(this.sessions).map((id) => this.deleteSession(id))),
       ...teardowns,
     ];
-    for (const cleanupPromise of cleanupPromises) {
-      try {
-        await cleanupPromise;
-      } catch (e) {
-        this.log.debug(e);
-      }
-    }
+    await this.settleTeardowns(cleanupPromises);
   }
 
   /**
@@ -860,6 +854,14 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   override canProxy(sessionId: string): boolean {
     const dstSession = this.sessions[sessionId];
     return typeof dstSession?.canProxy === 'function' && dstSession.canProxy(sessionId);
+  }
+
+  private async settleTeardowns(teardowns: Promise<unknown>[]): Promise<void> {
+    for (const result of await Promise.allSettled(teardowns)) {
+      if (result.status === 'rejected') {
+        this.log.debug(result.reason);
+      }
+    }
   }
 
   private async cleanupFailedSession(sessionId: string): Promise<void> {

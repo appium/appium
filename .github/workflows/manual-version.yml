@@ -55,6 +55,8 @@ jobs:
 
           # The checkout keeps no token, so git gets it from gh.
           gh auth setup-git
+          # First for what a failed run left out, as `version` may move past those versions.
+          npx --no appium-releaser github-release
           npx --no appium-releaser version "${flags[@]}"
           npx --no appium-releaser github-release
 

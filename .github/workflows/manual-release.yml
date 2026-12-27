@@ -86,6 +86,10 @@ jobs:
 
           # The checkout keeps no token, so git gets it from gh.
           gh auth setup-git
+          # First for what a failed run left out, as `release` may move past those versions.
+          if [ "$DRY_RUN" != "true" ]; then
+            npx --no appium-releaser github-release
+          fi
           npm run release -- "${flags[@]}"
 
       # The releaser exits 0 if the branch moved under it, and no other run follows a manual one.

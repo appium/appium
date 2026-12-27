@@ -53,7 +53,7 @@ export class SecureValuesPreprocessor {
 
       if (Object.hasOwn(rule, 'flags') && rule.flags != null) {
         // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_Expressions#Advanced_searching_with_flags_2
-        for (const flag of ['i', 'g', 'm', 's', 'u', 'y']) {
+        for (const flag of ['i', 'g', 'm', 's', 'u']) {
           if (rule.flags?.includes(flag)) {
             flags.push(flag);
           }

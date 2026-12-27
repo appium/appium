@@ -26,21 +26,26 @@ Configuration files can be named anything, but the following filenames will be a
 discovered and loaded by Appium:
 
 - `.appiumrc.json` (recommended)
-- `.appiumrc.yaml`
-- `.appiumrc.yml`
 - `.appiumrc.js`
 - `.appiumrc.cjs`
 - `appium.config.js`
 - `appium.config.cjs`
+- `.appiumrc.yaml`
+- `.appiumrc.yml`
 - `.appiumrc` (which is considered to be JSON)
 
 Further, _if your project uses Node.js,_ you can store the configuration inside an `appiumConfig`
 property in your `package.json` and it will be automatically discovered.
 
+Only one config file is loaded. If a directory contains more than one, the `appiumConfig` property
+in `package.json` is preferred, followed by the files in the order listed above. For example,
+`appium.config.js` is loaded in preference to `.appiumrc.yaml` in the same directory.
+
 ### Config File Search
 
 Appium will search _up_ the directory tree from the current working directory for one of these
 files. If it reaches the current user's home directory or filesystem root, it will stop looking.
+A config file in a nearer directory is preferred to one further up the tree.
 
 To specify a _custom_ location for your config file, use `appium --config /path/to/config/file`.
 

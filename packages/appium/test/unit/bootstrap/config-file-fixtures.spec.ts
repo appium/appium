@@ -249,6 +249,28 @@ describe('config file behavior', function () {
       });
     }
 
+    const NO_DATA_FILES: Record<string, string> = {
+      '.appiumrc.yaml': '# server:\n#   port: 31337\n',
+      '.appiumrc.yml': '# server:\n#   port: 31337\n',
+      '.appiumrc': 'null\n',
+    };
+
+    for (const [filename, content] of Object.entries(NO_DATA_FILES)) {
+      it(`should treat a discovered ${filename} with no data as empty`, async function () {
+        const filepath = path.join(tmpDir, filename);
+        await writeFile(filepath, content, 'utf8');
+        const result = await readConfigFile();
+        assert.deepStrictEqual(result, {config: undefined, filepath, isEmpty: true});
+      });
+
+      it(`should treat ${filename} with no data as empty when provided its path`, async function () {
+        const filepath = path.join(tmpDir, filename);
+        await writeFile(filepath, content, 'utf8');
+        const result = await readConfigFile(filepath);
+        assert.deepStrictEqual(result, {config: undefined, filepath, isEmpty: true});
+      });
+    }
+
     it('should prefer .appiumrc.json to the other discovered files', async function () {
       await writeFile(path.join(tmpDir, '.appiumrc.yaml'), 'server:\n  port: 1111\n', 'utf8');
       await writeFile(path.join(tmpDir, '.appiumrc'), JSON.stringify({server: {port: 2222}}), 'utf8');

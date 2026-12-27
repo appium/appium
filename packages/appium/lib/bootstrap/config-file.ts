@@ -91,6 +91,13 @@ export async function readConfigFile(
 
   const result = filepath ? await loadConfigFile(lc, filepath) : await searchConfigFile(lc);
 
+  if (result?.filepath && !result.isEmpty && result.config == null) {
+    // A file with no data parses to `null`, for example YAML that holds only comments.
+    // `lilconfig` flags only blank files as empty, so flag this one the same way.
+    rawConfig.delete(result.filepath);
+    return {...result, config: undefined, isEmpty: true};
+  }
+
   if (result?.filepath && !result?.isEmpty) {
     const {pretty = true} = opts;
     try {

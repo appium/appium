@@ -397,7 +397,7 @@ export class NPM {
     for (const name of extensionNames) {
       try {
         const extDir = path.join(cwd, 'node_modules', name);
-        const installed = JSON.parse(await fs.readFile(path.join(extDir, 'package.json'), 'utf8'));
+        const installed = parsePackageJsonContents(await fs.readFile(path.join(extDir, 'package.json'), 'utf8'));
         if (!installed?.appium || typeof installed.appium !== 'object') {
           continue;
         }
@@ -692,7 +692,7 @@ async function collectInstalledVersions(
     visited.add(dir);
     let manifest: PackageJson;
     try {
-      manifest = JSON.parse(await fs.readFile(path.join(dir, 'package.json'), 'utf8'));
+      manifest = parsePackageJsonContents(await fs.readFile(path.join(dir, 'package.json'), 'utf8'));
     } catch {
       continue;
     }

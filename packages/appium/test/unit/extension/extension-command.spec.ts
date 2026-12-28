@@ -338,8 +338,11 @@ describe('ExtensionCommand', function () {
         [`${scopedPkgName}@2.0.0`, 'npm', undefined, 'scoped'],
         ['https://example.com/test.git', 'git', pkgName, extName],
         ['example/test', 'github', pkgName, extName],
+        // npm would take the package name from the repository, and could replace the installed package
+        ['https://example.com/test.git', 'git', extName, extName],
+        ['example/test', 'github', extName, extName],
       ] as const) {
-        it(`should refuse ${spec} from ${installType} before running npm`, async function () {
+        it(`should refuse ${spec} from ${installType}${packageName ? ` with --package=${packageName}` : ''} before running npm`, async function () {
           await assert.rejects(install(spec, installType, packageName), {
             message: new RegExp(`^A ${type} named "${expectedName}" is already installed`),
           });
@@ -365,15 +368,10 @@ describe('ExtensionCommand', function () {
         sinon.assert.calledOnce(installStub);
       });
 
-      for (const [spec, installType, packageName] of [
-        [extName, 'npm', undefined],
-        [`${extName}@2.0.0`, 'npm', undefined],
-        ['https://example.com/test.git', 'git', extName],
-        ['example/test', 'github', extName],
-      ] as const) {
-        it(`should run npm for ${spec} from ${installType} if only the name of an installed ${type} matches the package name`, async function () {
+      for (const spec of [extName, `${extName}@2.0.0`]) {
+        it(`should run npm for ${spec} from npm if only the name of an installed ${type} matches the package name`, async function () {
           installStub.rejects(new Error('npm failed'));
-          await assert.rejects(install(spec, installType, packageName), /npm failed/);
+          await assert.rejects(install(spec, 'npm'), /npm failed/);
           sinon.assert.calledOnce(installStub);
         });
       }
@@ -448,6 +446,16 @@ describe('ExtensionCommand', function () {
         await fs.writeFile(pkgJsonPath, `\uFEFF${await fs.readFile(pkgJsonPath, 'utf8')}`);
         await assert.rejects(install(root, 'local'), /named "short" is already installed/);
         sinon.assert.notCalled(installStub);
+      });
+
+      it('should read the repository URL of an installed package if its package.json has a BOM', async function () {
+        const root = await createLocalPackage(pkgName, extName);
+        const pkg = {...packageJson(pkgName, extName), repository: 'https://example.com/test'};
+        await fs.writeFile(path.join(root, 'package.json'), `\uFEFF${JSON.stringify(pkg)}`);
+        assert.strictEqual(
+          await (ec as any)._getRepositoryUrl({installed: true, installPath: root}),
+          'https://example.com/test',
+        );
       });
 
       it('should run npm for a package that is not installed', async function () {

@@ -341,6 +341,28 @@ describe('utils/npm', function () {
         assert.deepStrictEqual((await readHome(cwd)).allowScripts, {mine: true, native: false});
       });
 
+      it('keeps the policy of an installed extension if the package.json files have a BOM', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await installDriverA(cwd, {native: false, addon: true}, {native: '1.0.0', addon: '2.0.0'}, {});
+        const driverDir = path.join(cwd, 'node_modules', 'driverA');
+        const manifests = await fs.glob('**/package.json', {cwd: driverDir, absolute: true});
+        // driverA and both of its dependencies
+        assert.strictEqual(manifests.length, 3);
+        for (const manifest of manifests) {
+          await fs.writeFile(manifest, `\uFEFF${await fs.readFile(manifest, 'utf8')}`);
+        }
+        const npm = new NPM();
+        const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {other: true}});
+
+        await install(npm, cwd, pkgName);
+
+        assert.deepStrictEqual(seen.atInstall.allowScripts, {
+          'native@1.0.0': false,
+          'addon@2.0.0': true,
+          other: true,
+        });
+      });
+
       it('restores the policies only of the registry-installed extensions', async function (t) {
         for (const options of [
           {spec: 'file:../driverA'},

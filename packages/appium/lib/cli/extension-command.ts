@@ -280,31 +280,6 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
   }
 
   /**
-   * Finds the name of the installed extension that comes from the given npm package.
-   * Extension names are not considered, because a package may have the same name as an unrelated extension.
-   */
-  private _findExtensionNameByPackage(pkgName: string): string | undefined {
-    return Object.entries(this.config.installedExtensions).find(([, ext]) => ext.pkgName === pkgName)?.[0];
-  }
-
-  /**
-   * Resolves a local package folder to the name of the installed extension it would replace or conflict with.
-   * Returns `undefined` if there is none, or if the package cannot be read, so that npm can report the problem.
-   */
-  private async _resolveLocalExtensionName(pkgRoot: string): Promise<string | undefined> {
-    let pkg: PackageJson;
-    try {
-      pkg = parsePackageJsonContents(await fs.readFile(path.join(pkgRoot, 'package.json'), 'utf8'));
-    } catch {
-      return undefined;
-    }
-    const extName = (pkg.appium as Record<string, unknown> | undefined)?.[`${this.type}Name`];
-    return typeof extName === 'string' && this.config.isInstalled(extName)
-      ? extName
-      : this._findExtensionNameByPackage(pkg.name ?? '');
-  }
-
-  /**
    * Build the initial list data structure from installed and known extensions
    */
   protected async _install({installSpec, installType, packageName}: InstallOpts): Promise<Record<string, any>> {
@@ -321,7 +296,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
     /**
      * The probable (?) name of the extension derived from the install spec.
      *
-     * Package names are resolved to the name of the installed extension. It is empty if there is none.
+     * Package names are resolved to the name of the installed extension, if there is one.
      */
     let probableExtName: string | undefined;
 
@@ -337,7 +312,8 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
         installType,
         pkgName: packageName as string,
       };
-      probableExtName = this._findExtensionNameByPackage(packageName as string);
+      // npm takes the package name from the repository, so --package may also be the name of an installed extension
+      probableExtName = this._resolveExtensionName(packageName as string);
     } else if (installType === INSTALL_TYPE_GIT) {
       // git urls can have '.git' at the end, but this is not necessary and would complicate the
       // way we download and name directories, so we can just remove it
@@ -347,7 +323,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
         installType,
         pkgName: packageName as string,
       };
-      probableExtName = this._findExtensionNameByPackage(packageName as string);
+      probableExtName = this._resolveExtensionName(packageName as string);
     } else {
       let pkgName: string;
       let pkgVer: string | undefined;
@@ -862,6 +838,31 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
     }
   }
 
+  /**
+   * Finds the name of the installed extension that comes from the given npm package.
+   * Extension names are not considered, because a package may have the same name as an unrelated extension.
+   */
+  private _findExtensionNameByPackage(pkgName: string): string | undefined {
+    return Object.entries(this.config.installedExtensions).find(([, ext]) => ext.pkgName === pkgName)?.[0];
+  }
+
+  /**
+   * Resolves a local package folder to the name of the installed extension it would replace or conflict with.
+   * Returns `undefined` if there is none, or if the package cannot be read, so that npm can report the problem.
+   */
+  private async _resolveLocalExtensionName(pkgRoot: string): Promise<string | undefined> {
+    let pkg: PackageJson;
+    try {
+      pkg = parsePackageJsonContents(await fs.readFile(path.join(pkgRoot, 'package.json'), 'utf8'));
+    } catch {
+      return undefined;
+    }
+    const extName = (pkg.appium as Record<string, unknown> | undefined)?.[`${this.type}Name`];
+    return typeof extName === 'string' && this.config.isInstalled(extName)
+      ? extName
+      : this._findExtensionNameByPackage(pkg.name ?? '');
+  }
+
   private _formatIncompatibleUpdateMsg(
     ext: string,
     {version, serverRange}: {version: string; serverRange: string},
@@ -1219,7 +1220,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
     try {
       const pkgJsonPath = path.join(String(data.installPath), 'package.json');
       if (await fs.exists(pkgJsonPath)) {
-        const pkg = JSON.parse(await fs.readFile(pkgJsonPath, 'utf8'));
+        const pkg = parsePackageJsonContents(await fs.readFile(pkgJsonPath, 'utf8'));
         if (pkg.repository) {
           if (typeof pkg.repository === 'string') {
             return pkg.repository;

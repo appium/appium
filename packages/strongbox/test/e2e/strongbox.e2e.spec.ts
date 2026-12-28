@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
 import {rm} from 'node:fs/promises';
 import {it} from 'node:test';
 
 import {strongbox} from '../../lib/index.js';
 
 it('lists and lazily reads items persisted by another Strongbox instance', async function (t) {
-  const name = `e2e-persistence-${randomUUID()}`;
+  const name = 'appium-strongbox-e2e-persistence';
   const writer = strongbox(name);
-  t.after(() => rm(writer.container, {recursive: true, force: true}));
+  const clean = () => rm(writer.container, {recursive: true, force: true});
+  t.after(clean);
+  await clean();
 
   const first = await writer.createItemWithValue<string>('first', 'original');
   await first.write('updated');
+  assert.strictEqual(first.value, 'updated');
   await writer.createItemWithValue('second item', 'another value');
 
   const reader = strongbox(name);

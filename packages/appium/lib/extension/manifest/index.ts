@@ -1,4 +1,5 @@
 export {Manifest} from './manifest.js';
+export type {ReplacedExtension} from './manifest.js';
 export {
   INSTALL_TYPE_DEV,
   INSTALL_TYPE_GIT,

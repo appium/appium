@@ -6,6 +6,11 @@
       "matchPackageNames": ["oxfmt", "oxlint", "oxlint-tsgolint"],
       "groupName": "oxc-related packages"
     },
+    {
+      "description": "Runs with the right to publish, so review its updates",
+      "matchPackageNames": ["@appium/releaser"],
+      "automerge": false
+    },
   ],
   "schedule": ["after 10pm", "before 5:00am"],
   "timezone": "America/Vancouver"

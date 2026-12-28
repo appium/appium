@@ -1,7 +1,6 @@
 {
   "name": "@appium/images-plugin",
   "version": "6.1.0",
-  "gitHead": "f7b20335eab4022e5cbbb627ec86866a994444f8",
   "description": "Plugin for working with images and image elements in Appium",
   "keywords": [
     "android",

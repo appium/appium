@@ -1,7 +1,6 @@
 {
   "name": "@appium/base-driver",
   "version": "11.0.3",
-  "gitHead": "f7b20335eab4022e5cbbb627ec86866a994444f8",
   "description": "Base driver class for Appium drivers",
   "keywords": [
     "android",

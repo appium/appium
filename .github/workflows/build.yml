@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - master
-      - appium4
     # this list of paths could potentially impact the build
     paths:
       - '**/tsconfig*.json'
@@ -18,7 +17,7 @@ on:
       - 'packages/**/*.json'
       - 'packages/*/architecture/**'
       - 'package*.json'
-      - 'lerna.json'
+      - 'releaser.config.json'
       - '.npmrc'
       - '.github/workflows/build.yml' # this file
       - 'oxlint.config.mjs'
@@ -28,7 +27,6 @@ on:
   pull_request:
     branches:
       - master
-      - appium4
     paths:
       - '**/tsconfig*.json'
       - 'packages/base-driver/test-fixtures/**/*'
@@ -42,7 +40,7 @@ on:
       - 'packages/**/*.json'
       - 'packages/*/architecture/**'
       - 'package*.json'
-      - 'lerna.json'
+      - 'releaser.config.json'
       - '.npmrc'
       - '.github/workflows/build.yml' # this file
       - 'oxlint.config.mjs'
@@ -231,5 +229,3 @@ jobs:
         run: npm run arch:check
       - name: Format check
         run: npm run format:check
-      - name: Verify changelog generation
-        run: npm run verify:changelog-generation

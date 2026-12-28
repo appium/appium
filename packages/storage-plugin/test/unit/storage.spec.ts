@@ -122,6 +122,36 @@ describe('storage', function () {
     });
   }
 
+  it('should reject invalid or path-traversing names in delete() without deleting outside root', async function () {
+    const outsideFile = path.join(path.dirname(storageRoot!), `outside-${Date.now()}.txt`);
+    await fs.writeFile(outsideFile, 'keep');
+    storage = new Storage(storageRoot!, true, false, log);
+    try {
+      await assert.rejects(storage.delete(`../${path.basename(outsideFile)}`), StorageArgumentError);
+      await assert.rejects(storage.delete('.'), StorageArgumentError);
+      assert.strictEqual(await fs.exists(outsideFile), true);
+      assert.strictEqual(await fs.exists(storageRoot!), true);
+    } finally {
+      await fs.rimraf(outsideFile);
+    }
+  });
+
+  it('should close destination stream and clean up .filepart when source stream errors', async function () {
+    storage = new Storage(storageRoot!, true, false, log);
+    const streamError = new Error('upload interrupted');
+    const failingSource = new Readable({
+      read() {
+        this.push(Buffer.from('partial'));
+        process.nextTick(() => this.destroy(streamError));
+      },
+    });
+    await assert.rejects(
+      storage.add({name: 'broken.apk', sha1: 'a'.repeat(40)}, failingSource),
+      (err: unknown) => err === streamError,
+    );
+    assert.deepEqual(await fs.readdir(storageRoot!), []);
+  });
+
   describe('validateStorageItemName', function () {
     it('should allow the reserved suffix inside a name', function () {
       assert.doesNotThrow(() => validateStorageItemName('app.filepart.apk'));

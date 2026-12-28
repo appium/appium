@@ -187,7 +187,15 @@ async function prepareWebSockets(
     wsUpstream.on('error', (e) => {
       log.info(`The ${eventsPathname} web socket connection has notified about an error: ${e.message}`);
     });
-    signaler.on('status', (value) => wsUpstream.send(JSON.stringify(value)));
+    const onStatus = (value: unknown) => {
+      if (wsUpstream.readyState === undefined || wsUpstream.readyState === wsUpstream.OPEN) {
+        wsUpstream.send(JSON.stringify(value));
+      }
+    };
+    signaler.on('status', onStatus);
+    wsUpstream.once('close', () => {
+      signaler.off('status', onStatus);
+    });
   });
   eventsServer.on('error', (e) => {
     log.info(`The ${eventsPathname} web socket server has notified about an error: ${e.message}`);

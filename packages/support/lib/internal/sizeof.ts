@@ -38,26 +38,19 @@ function measureObject(value: object | null, seen: WeakSet<object>): number {
   if (Array.isArray(value)) {
     let bytes = 0;
     for (let i = 0, length = value.length; i < length; i++) {
-      bytes += measure(value[i], seen);
+      if (i in value) {
+        bytes += measure(value[i], seen);
+      }
     }
     return bytes;
   }
-  return measureProperties(value, seen);
-}
-
-function measureProperties(obj: object, seen: WeakSet<object>): number {
-  const keys: (string | symbol)[] = [];
-  for (const key in obj) {
-    keys.push(key);
-  }
-  keys.push(...Object.getOwnPropertySymbols(obj));
 
   let bytes = 0;
-  for (const key of keys) {
-    const value = (obj as Record<string | symbol, unknown>)[key];
+  for (const key of getPropertyKeys(value)) {
+    const property = (value as Record<string | symbol, unknown>)[key];
     bytes += measure(key, seen);
     try {
-      bytes += measure(value, seen);
+      bytes += measure(property, seen);
     } catch (ex) {
       if (ex instanceof RangeError) {
         bytes = 0;
@@ -65,4 +58,13 @@ function measureProperties(obj: object, seen: WeakSet<object>): number {
     }
   }
   return bytes;
+}
+
+function getPropertyKeys(obj: object): (string | symbol)[] {
+  const keys: (string | symbol)[] = [];
+  for (const key in obj) {
+    keys.push(key);
+  }
+  keys.push(...Object.getOwnPropertySymbols(obj));
+  return keys;
 }

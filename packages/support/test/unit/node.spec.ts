@@ -70,6 +70,18 @@ describe('node utilities', function () {
       assert.strictEqual(node.getObjectSize(items), 16);
     });
 
+    it('should skip holes when reading sparse arrays', function () {
+      const sparse = [1];
+      sparse[2] = 2;
+      const items = new Proxy(sparse, {
+        get(target, key, receiver) {
+          assert.notStrictEqual(key, '1');
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      assert.strictEqual(node.getObjectSize(items), 16);
+    });
+
     it('should size arrays with circular references', function () {
       const self: unknown[] = [1];
       self.push(self);

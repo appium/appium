@@ -100,7 +100,7 @@ export interface DeployOpts {
    */
   port?: number;
   /**
-   * Host to serve on
+   * Host to serve on. `mike serve` does not support IPv6 addresses.
    * @defaultValue localhost
    */
   host?: string;
@@ -135,7 +135,7 @@ export async function deploy({
   alias,
   aliasType = DEFAULT_DEPLOY_ALIAS_TYPE,
   port = DEFAULT_SERVE_PORT,
-  host = DEFAULT_SERVE_HOST,
+  host,
   serveOpts,
   execOpts,
 }: DeployOpts = {}) {
@@ -169,7 +169,8 @@ export async function deploy({
   }
   if (serve) {
     // mike rejects the options of `mike deploy` here
-    const mikeArgs = toMikeArgs({...commonOpts, 'dev-addr': `${host}:${port}`});
+    // with an empty host it would listen on all interfaces
+    const mikeArgs = toMikeArgs({...commonOpts, 'dev-addr': `${host || DEFAULT_SERVE_HOST}:${port}`});
     stop(); // discard
     // unsure about how SIGHUP is handled here
     await doServe(mikePath, mikeArgs, serveOpts);

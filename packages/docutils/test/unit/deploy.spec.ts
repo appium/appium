@@ -57,6 +57,7 @@ describe('deploy', function () {
       [{}, 'localhost:8000'],
       [{port: 9000}, 'localhost:9000'],
       [{host: '0.0.0.0'}, '0.0.0.0:8000'],
+      [{host: ''}, 'localhost:8000'],
       [{port: 9000, host: '0.0.0.0'}, '0.0.0.0:9000'],
     ] as const) {
       it(`should pass ${JSON.stringify(opts)} to mike serve as --dev-addr ${devAddr}`, async function () {

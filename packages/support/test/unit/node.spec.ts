@@ -25,6 +25,40 @@ describe('node utilities', function () {
       );
     });
 
+    it('should size symbols by their descriptions', function () {
+      assert.strictEqual(node.getObjectSize(Symbol()), 0);
+      assert.strictEqual(node.getObjectSize(Symbol.for('ab')), 4);
+      assert.strictEqual(node.getObjectSize({[Symbol('x')]: 1}), 10);
+    });
+
+    it('should count shared objects once across properties and array elements', function () {
+      const entry = {x: 1};
+      assert.strictEqual(node.getObjectSize({a: entry, b: [entry]}), 14);
+      assert.strictEqual(node.getObjectSize({b: [entry], a: entry}), 14);
+      assert.strictEqual(node.getObjectSize([entry, entry]), 10);
+      assert.strictEqual(node.getObjectSize([entry, {x: 1}]), 20);
+    });
+
+    it('should count every property name regardless of reference order', function () {
+      const entry = {x: 1};
+      assert.strictEqual(node.getObjectSize({a: entry, long: entry}), 20);
+      assert.strictEqual(node.getObjectSize({long: entry, a: entry}), 20);
+    });
+
+    it('should count buffers by identity across properties and array elements', function () {
+      const buf = Buffer.alloc(3);
+      assert.strictEqual(node.getObjectSize({a: buf, b: buf}), 7);
+      assert.strictEqual(node.getObjectSize([buf, buf]), 3);
+      assert.strictEqual(node.getObjectSize({a: buf, b: [buf]}), 7);
+      assert.strictEqual(node.getObjectSize([buf, Buffer.from(buf)]), 6);
+    });
+
+    it('should count a self-referencing object once', function () {
+      const obj: {x: number; self?: unknown} = {x: 1};
+      obj.self = obj;
+      assert.strictEqual(node.getObjectSize(obj), 18);
+    });
+
     it('should size arrays with circular references', function () {
       const self: unknown[] = [1];
       self.push(self);

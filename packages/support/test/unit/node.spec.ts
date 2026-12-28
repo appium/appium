@@ -59,6 +59,17 @@ describe('node utilities', function () {
       assert.strictEqual(node.getObjectSize(obj), 18);
     });
 
+    it('should size arrays even when an own property shadows reduce', function () {
+      const items = Object.assign([1, 2], {reduce: 0});
+      assert.strictEqual(node.getObjectSize(items), 16);
+      assert.strictEqual(node.getObjectSize({a: items}), 18);
+    });
+
+    it('should size indexed elements independently of a custom array iterator', function () {
+      const items = Object.assign([1, 2], {[Symbol.iterator]: () => [0].values()});
+      assert.strictEqual(node.getObjectSize(items), 16);
+    });
+
     it('should size arrays with circular references', function () {
       const self: unknown[] = [1];
       self.push(self);

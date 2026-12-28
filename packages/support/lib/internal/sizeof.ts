@@ -20,21 +20,29 @@ function measure(value: unknown, seen: WeakSet<object>): number {
     case 'symbol':
       return (value.description?.length ?? 0) * ECMA_SIZES.STRING;
     case 'object':
-      if (value === null || seen.has(value)) {
-        return 0;
-      }
-      seen.add(value);
-
-      if (Buffer.isBuffer(value)) {
-        return value.length;
-      }
-      if (Array.isArray(value)) {
-        return value.reduce<number>((bytes, item) => bytes + measure(item, seen), 0);
-      }
-      return measureProperties(value, seen);
+      return measureObject(value, seen);
     default:
       return 0;
   }
+}
+
+function measureObject(value: object | null, seen: WeakSet<object>): number {
+  if (value === null || seen.has(value)) {
+    return 0;
+  }
+  seen.add(value);
+
+  if (Buffer.isBuffer(value)) {
+    return value.length;
+  }
+  if (Array.isArray(value)) {
+    let bytes = 0;
+    for (let i = 0, length = value.length; i < length; i++) {
+      bytes += measure(value[i], seen);
+    }
+    return bytes;
+  }
+  return measureProperties(value, seen);
 }
 
 function measureProperties(obj: object, seen: WeakSet<object>): number {

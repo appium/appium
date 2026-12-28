@@ -392,6 +392,21 @@ describe('finding elements by image', function () {
       // once for the find and once for the staleness check
       assert.strictEqual(getContainerRect.callCount, 2);
     });
+    it('should not scale the template again when checking staleness before a click', async function () {
+      await (d as any).settings.update({fixImageTemplateScale: true});
+      const png = (width: number, height: number) =>
+        sharp({create: {width, height, channels: 3, background: '#fff'}})
+          .png()
+          .toBuffer();
+      useScreenshot(await png(size.width * 2, size.height * 2));
+      (d as any).performActions = async () => {};
+      const el = (await f.findByImage(await png(40, 40), d as any, {multiple: false})) as Element;
+      await f.getImageElement(util.unwrapElement(el))!.click(d as any);
+      const widths = await Promise.all(
+        compareStub.getCalls().map(async (c) => (await sharp(c.args[2]).metadata()).width),
+      );
+      assert.deepStrictEqual(widths, [20, 20]);
+    });
     it('should size the template against the pixel crop of a native container', async function () {
       await (d as any).settings.update({fixImageFindScreenshotDims: false, fixImageTemplateSize: true});
       const png = (width: number, height: number) =>

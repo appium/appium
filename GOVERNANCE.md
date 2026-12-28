@@ -129,11 +129,15 @@ patch). \$0.
 - L: a very valuable or sizable change. \$100.
 - XL: a massive change or set of changes. \$500.
 
-At the end of each month, Committers will total up the number of changes receiving potential
-payout. If the total amount of funds allocated for Contributor payout exceeds the total amount to
-be paid, then each Contributor will receive an OpenCollective link to claim their funds. If not
-enough funds exist to cover all payouts, then the payout amounts will be scaled down in a pro rata
-fashion.
+At the end of each month, Committers will total up the number of changes receiving potential payout.
+Each set of changes is then assigned a monetary value. If not enough funds exist to cover all
+payouts, then the payout amounts will be scaled down in a pro rata fashion. In practice, since the
+amount of available funds can only be known once all payments for previous months have been
+arranged, it may take 2-3 months until the exact payout amounts can be calculated.
+
+Once the payout amounts for each Contributor in a given month are available, Committers will invite
+all Contributors to submit an expense, or, for new Contributors, request their OpenCollective
+account details beforehand. Until that point, no further action is required from a Contributor.
 
 The scope for Committer or Contributor payouts is work completed within any "core" Appium
 repository (i.e., those officially maintained by the Appium team, residing within the Appium

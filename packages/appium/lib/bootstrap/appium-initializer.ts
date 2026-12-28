@@ -64,8 +64,8 @@ export class AppiumInitializer {
 
     const {preConfigArgs, throwInsteadOfExit, warnings} = await this.parsePreConfigArgs(args);
     this.throwInsteadOfExit = throwInsteadOfExit;
-    if (driverConfig.manifest.extSearchRootError) {
-      throw driverConfig.manifest.extSearchRootError;
+    if (driverConfig.manifest.loadError) {
+      throw driverConfig.manifest.loadError;
     }
 
     const configResult = await readConfigFile(preConfigArgs.configFile);

@@ -50,7 +50,7 @@ export async function reloadManifest(manifest: Manifest): Promise<void> {
  * The configs are per-process singletons: a provider stays set until another one replaces it.
  *
  * `extSearchRoot` is a project whose dependencies are searched for more extensions. They are only available through
- * the returned configs and never saved to the manifest. If the project cannot be read, `manifest.extSearchRootError` is set.
+ * the returned configs and never saved to the manifest. If the project cannot be read, `manifest.loadError` is set.
  */
 export async function loadExtensions(
   appiumHome: string,

@@ -55,7 +55,7 @@ export class Manifest {
   #visibleData!: ManifestData;
   readonly #appiumHome: string;
   readonly #extSearchRoot: string | undefined;
-  #extSearchRootError: Error | undefined;
+  #loadError: Error | undefined;
   #loadWarnings: string[] = [];
   /** Maps each extension from the search root to the ones that it replaces. */
   readonly #replacedExtensions = new WeakMap<ExtManifest<ExtensionType>, ReplacedExtension[]>();
@@ -88,11 +88,11 @@ export class Manifest {
   }
 
   /**
-   * Why the extension search root could not be read, if it could not.
-   * {@link Manifest.read} does not throw it, so that callers can report invalid arguments first.
+   * Error from the last {@link Manifest.read}, if any.
+   * It is not thrown there, so that callers can report invalid arguments first.
    */
-  get extSearchRootError(): Error | undefined {
-    return this.#extSearchRootError;
+  get loadError(): Error | undefined {
+    return this.#loadError;
   }
 
   /** Warnings from the last {@link Manifest.read}, for callers to print once their own logger is ready. */
@@ -167,6 +167,7 @@ export class Manifest {
 
     this.#reading = (async () => {
       this.#loadWarnings = [];
+      this.#loadError = undefined;
       let data: ManifestData;
       let shouldWrite = false;
       const manifestPathResolved = await this.#setManifestPath();
@@ -373,13 +374,12 @@ export class Manifest {
    * the same `automationName` counts too, because only one driver can serve it.
    */
   async #addExtensionsFromSearchRoot(extSearchRoot: string): Promise<void> {
-    this.#extSearchRootError = undefined;
     let pkgJsonPaths: string[];
     let missingNames: string[];
     try {
       ({pkgJsonPaths, missingNames} = await findDeclaredPackageJsons(extSearchRoot, MAX_CONCURRENT_FS_TASKS));
     } catch (err: any) {
-      this.#extSearchRootError = new Error(
+      this.#loadError = new Error(
         `Could not read the package.json of the extension search root '${extSearchRoot}'. Original error: ${err.message}`,
         {cause: err},
       );

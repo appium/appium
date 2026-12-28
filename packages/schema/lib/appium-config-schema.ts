@@ -276,10 +276,8 @@ export const AppiumConfigJsonSchema = {
         'shutdown-timeout': {
           default: 5000,
           description:
-            'For how long the server should delay its shutdown before ending the sessions that are still starting ' +
-            'and force-closing all open connections to it. ' +
-            'Setting its value to zero should close the server without waiting for them, ' +
-            'but a session that is still starting always gets up to 2 seconds to end.',
+            'For how long the server should delay its shutdown before force-closing all open connections to it. ' +
+            'Setting its value to zero should close the server without waiting for active connections.',
           title: 'Graceful server shutdown timeout in milliseconds',
           type: 'integer',
           minimum: 0,

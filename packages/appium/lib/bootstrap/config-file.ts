@@ -143,13 +143,21 @@ export function normalizeConfig(config: AppiumConfig): NormalizedAppiumConfig {
         return normalizeExtensionArgs(property, value);
       }
       // a section of a wrong type is left as it is, because `validate` reports it
-      return util.isPlainObject(value) && isSchemaTypeObject((schema as any).properties?.[property])
+      return isNonArrayObject(value) && isSchemaTypeObject((schema as any).properties?.[property])
         ? normalize(rootConfig, nextSection)
         : value;
     });
   };
 
   return normalize(config) as NormalizedAppiumConfig;
+}
+
+/**
+ * Matches what the schema accepts as an object.
+ * This includes class instances and objects with a custom prototype, which a JS config may export.
+ */
+function isNonArrayObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

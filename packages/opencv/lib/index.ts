@@ -398,7 +398,7 @@ export async function getImageOccurrence(
           }
         }
 
-        const nearMatches = filterNearMatches(matches, matchNeighbourThreshold);
+        const nearMatches = filterNearMatches(matches, matchNeighbourThreshold, method.includes('SQDIFF'));
 
         for (const {x, y, score} of nearMatches) {
           results.push({
@@ -577,13 +577,20 @@ async function cvMatFromImage(img: Buffer): Promise<any> {
   return cv.matFromImageData({data, width, height});
 }
 
-function filterNearMatches(nonZeroMatchResults: Match[], matchNeighbourThreshold: number): Match[] {
-  return nonZeroMatchResults.reduce((acc: Match[], element: Match) => {
-    if (!acc.some((match) => distance(match, element) <= matchNeighbourThreshold)) {
-      acc.push(element);
+/**
+ * Keeps only the best match of each group of neighbours.
+ *
+ * @returns The remaining matches, ordered from top to bottom and from left to right
+ */
+function filterNearMatches(matches: Match[], matchNeighbourThreshold: number, isLowerScoreBetter: boolean): Match[] {
+  const bestFirst = matches.toSorted((a, b) => (isLowerScoreBetter ? a.score - b.score : b.score - a.score));
+  const result: Match[] = [];
+  for (const element of bestFirst) {
+    if (!result.some((match) => distance(match, element) <= matchNeighbourThreshold)) {
+      result.push(element);
     }
-    return acc;
-  }, []);
+  }
+  return result.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
 function distance(point1: Point, point2: Point): number {

@@ -4,6 +4,7 @@ import {describe, it, before} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
 import {fs, node} from '@appium/support';
+import sharp from 'sharp';
 
 import {
   getImageOccurrence,
@@ -158,6 +159,39 @@ describe('OpenCV helpers', {timeout: 120000}, () => {
           multiple: true,
         });
         assert.strictEqual(multiple!.length, 1);
+      });
+
+      it('should return the best of the neighbour matches, ordered from top to bottom', async function () {
+        const icon = await sharp(
+          Buffer.from(
+            `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60">
+              <rect width="60" height="60" fill="#eee"/>
+              <circle cx="30" cy="30" r="22" fill="#1565c0"/>
+            </svg>`,
+          ),
+        )
+          .png()
+          .toBuffer();
+        // the upper icon is a bit different, so the best score belongs to the lower one
+        const upperIcon = await sharp(icon).modulate({brightness: 1.3}).toBuffer();
+        const screen = await sharp({create: {width: 400, height: 320, channels: 3, background: '#eee'}})
+          .composite([
+            {input: upperIcon, left: 250, top: 80},
+            {input: icon, left: 100, top: 200},
+          ])
+          .png()
+          .toBuffer();
+
+        const {multiple, rect} = await getImageOccurrence(screen, icon, {threshold: 0.9, multiple: true});
+
+        assert.deepEqual(
+          multiple!.map((match) => match.rect),
+          [
+            {x: 250, y: 80, width: 60, height: 60},
+            {x: 100, y: 200, width: 60, height: 60},
+          ],
+        );
+        assert.deepEqual(rect, multiple![0].rect);
       });
 
       it('should visualize the partial image position in the full image', async function () {

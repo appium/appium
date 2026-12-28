@@ -393,12 +393,15 @@ function installGracefulClose(appiumServer: AppiumServer, gracefulShutdownTimeou
   });
 
   let isClosing = false;
+  const lastResponses = new WeakMap<Socket, http.ServerResponse>();
   // http.Server.close() closes only the connections that are idle when it is called. A client that
   // gets its response later may keep the connection alive, and nothing is left to wait for then.
-  appiumServer.on('request', (_req, res: http.ServerResponse) => {
+  // closeIdleConnections() may cut the other responses: https://github.com/nodejs/node/issues/67910
+  appiumServer.on('request', ({socket}: http.IncomingMessage, res: http.ServerResponse) => {
+    lastResponses.set(socket, res);
     res.once('close', () => {
-      if (isClosing) {
-        appiumServer.closeIdleConnections();
+      if (isClosing && lastResponses.get(socket) === res) {
+        socket.destroySoon();
       }
     });
   });

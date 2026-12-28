@@ -157,15 +157,10 @@ export async function deploy({
   // substitute %s in message with version
   message = message?.replace('%s', version);
 
-  const mikeOpts = {
+  const commonOpts = {
     'config-file': mkDocsYmlPath,
-    push,
     remote,
     branch,
-    'deploy-prefix': deployPrefix,
-    message,
-    port,
-    host,
   };
 
   const mikePath = await findMike();
@@ -173,25 +168,14 @@ export async function deploy({
     throw new DocutilsError(`Could not find ${NAME_MIKE} executable; please run "${NAME_BIN} init"`);
   }
   if (serve) {
-    const mikeArgs = [
-      ...argify(
-        Object.fromEntries(Object.entries(mikeOpts).filter(([, value]) => typeof value === 'number' || Boolean(value))),
-      ),
-    ];
+    // mike rejects the options of `mike deploy` here
+    const mikeArgs = toMikeArgs({...commonOpts, 'dev-addr': `${host}:${port}`});
     stop(); // discard
     // unsure about how SIGHUP is handled here
     await doServe(mikePath, mikeArgs, serveOpts);
   } else {
     log.info('Deploying into branch %s', branch);
-    const mikeArgs = [
-      ...argify(
-        Object.fromEntries(
-          Object.entries(mikeOpts).filter(
-            ([key, value]) => !['port', 'host'].includes(key) && (typeof value === 'number' || Boolean(value)),
-          ),
-        ),
-      ),
-    ];
+    const mikeArgs = toMikeArgs({...commonOpts, push, 'deploy-prefix': deployPrefix, message});
     if (alias) {
       mikeArgs.push('--update-aliases', '--alias-type', aliasType);
       mikeArgs.push(version, alias);
@@ -228,6 +212,11 @@ export async function findDeployVersion(
     return usePrefixedMajorVersion ? `v${version}` : version;
   }
   return usePrefixedMajorVersion ? `v${versionParts[0]}` : `${versionParts[0]}.${versionParts[1]}`;
+}
+
+/** Converts the options to command line arguments, without the empty ones */
+function toMikeArgs(opts: Record<string, string | boolean | undefined>): string[] {
+  return argify(Object.fromEntries(Object.entries(opts).filter(([, value]) => Boolean(value))));
 }
 
 /**

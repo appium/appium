@@ -225,6 +225,7 @@ async function loadConfigFile(filepath: string): Promise<LilconfigResult> {
     throw err;
   }
   if (result && !result.isEmpty && result.config == null) {
+    rawConfig.delete(result.filepath);
     throw new Error(`Config file at user-provided path ${filepath} does not contain any Appium configuration`);
   }
   return result;
@@ -246,6 +247,8 @@ async function searchConfigFile(): Promise<LilconfigResult> {
       if (result && result.config != null) {
         return result;
       }
+      // also covers a package.json without Appium config, for which the search returns no result
+      rawConfig.delete(path.join(dir, searchPlace));
     }
     const parentDir = path.dirname(dir);
     if (dir === homeDir || dir === parentDir) {

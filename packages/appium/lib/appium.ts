@@ -540,11 +540,9 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         : Object.keys(this.sessions).map((id) => this.deleteSession(id))),
       ...teardowns,
     ];
-    for (const cleanupPromise of cleanupPromises) {
-      try {
-        await cleanupPromise;
-      } catch (e) {
-        this.log.debug(e);
+    for (const result of await Promise.allSettled(cleanupPromises)) {
+      if (result.status === 'rejected') {
+        this.log.debug(result.reason);
       }
     }
   }

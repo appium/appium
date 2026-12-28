@@ -756,6 +756,22 @@ describe('AppiumDriver', function () {
         assert.strictEqual(innerDeleteSession.callCount, 1);
       });
     });
+    describe('shutdown', function () {
+      it('should wait for the other sessions if a driver fails to end its session', async function () {
+        const [appium] = getDriverAndFakeDriver();
+        const teardown = Promise.withResolvers<void>();
+        const slowDriver = new FakeDriver();
+        const failingDriver = new FakeDriver();
+        sandbox.stub(slowDriver, 'startUnexpectedShutdown').returns(teardown.promise);
+        sandbox.stub(failingDriver, 'startUnexpectedShutdown').rejects(new Error('teardown failed'));
+        Object.assign(appium.sessions, {slow: slowDriver, failing: failingDriver});
+        const shutdown = appium.shutdown();
+        // Node.js reports an unhandled rejection after the microtasks, which ends the server process
+        await new Promise((resolve) => setImmediate(resolve));
+        teardown.resolve();
+        await shutdown;
+      });
+    });
     describe('executeCommand', function () {
       let appium: InstanceType<typeof AppiumModule.AppiumDriver>;
       let mockFakeDriver: SinonMock;

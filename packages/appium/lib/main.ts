@@ -39,7 +39,8 @@ export async function init<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 >(args?: Args<Cmd, SubCmd>): Promise<InitResult<Cmd>> {
-  return withNewSchema(() => new AppiumInitializer().init<Cmd, SubCmd>(args));
+  const {result} = await withNewSchema(() => new AppiumInitializer().init<Cmd, SubCmd>(args));
+  return result;
 }
 
 /**
@@ -56,8 +57,8 @@ export async function main<
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 >(args?: MainArgs<Cmd, SubCmd>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
   return withNewSchema(async () => {
-    const initResult = await new AppiumInitializer().init<Cmd, SubCmd>(args);
-    return mainRunner.run<Cmd>(initResult);
+    const startup = await new AppiumInitializer().init<Cmd, SubCmd>(args);
+    return mainRunner.run<Cmd>(startup);
   });
 }
 

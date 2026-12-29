@@ -134,8 +134,10 @@ it('should keep embedded drivers out of init() for the shared Appium home', asyn
   const initialized = await init({appiumHome, address: '127.0.0.1', loglevel: 'error', throwInsteadOfExit: true});
   const parsedNames: string[] = initialized.parsedArgs.useDrivers;
   assert.deepEqual(parsedNames, []);
-  assert.deepEqual(initialized.driverEntries, []);
-  assert.equal(initialized.appiumDriver.driverMatcher, initialized.driverConfig);
+  assert.equal('driverEntries' in initialized, false);
+  assert.equal('appiumHomeSourceName' in initialized, false);
+  assert.equal('driverMatcher' in initialized.appiumDriver, false);
+  assert.equal(initialized.appiumDriver.driverConfig, initialized.driverConfig);
   assert.ok(initialized.driverConfig.installedExtensions.fake);
   await assert.rejects(initialized.driverConfig.findMatchingDriver({automationName: 'First', platformName: 'TestOS'}));
 });
@@ -202,7 +204,11 @@ it('should keep the explicit empty driver selection instead of taking it from th
   const emptyServer = await main({...common, useDrivers: []});
   assert.ok(emptyServer);
   servers.push(emptyServer);
-  assert.deepEqual(received, [['fake'], []]);
+  // JavaScript callers can pass null for the default installed-driver selection.
+  const nullServer = await main({...common, useDrivers: null} as unknown as MainArgs);
+  assert.ok(nullServer);
+  servers.push(nullServer);
+  assert.deepEqual(received, [['fake'], [], []]);
 });
 
 it('should use the programmatic embedded list instead of drivers from the config file', async function (t) {

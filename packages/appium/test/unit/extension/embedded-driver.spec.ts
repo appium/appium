@@ -174,6 +174,9 @@ describe('embedded driver selection', function () {
     const caps = {automationName: 'B', platformName: 'iOS'};
     const named = await loadActiveDrivers(driverConfig, 1, ['a']);
     assert.deepEqual(named.hookNames, ['a']);
+    const fromNull = await loadActiveDrivers(driverConfig, 1, null);
+    assert.deepEqual(fromNull.hookNames, []);
+    assert.deepEqual([...fromNull.classes.values()], ['a', 'b']);
     assert.equal((await named.matcher.findMatchingDriver(caps)).driver, B);
     const mixed = await loadActiveDrivers(driverConfig, 1, ['a', entry(TestDriver)]);
     assert.deepEqual(mixed.hookNames, ['a', 'example']);
@@ -186,6 +189,24 @@ describe('embedded driver selection', function () {
         /Supported platformNames are: \["iOS"\]/,
       );
     }
+  });
+
+  it('uses the session loader for installed entries in a mixed selection', async function (t) {
+    class Initial extends TestDriver {}
+    class Reloaded extends TestDriver {}
+    const installed = {
+      a: {automationName: 'A', mainClass: 'Initial', platformNames: ['iOS'], version: '1.0.0', installPath: '/unused'},
+    } as unknown as typeof driverConfig.installedExtensions;
+    t.mock.getter(driverConfig, 'installedExtensions', () => installed);
+    let current = Initial;
+    const loader = t.mock.method(driverConfig, 'requireAsync', async () => current);
+    const {matcher} = await loadActiveDrivers(driverConfig, 1, ['a', entry(TestDriver)]);
+    const caps = {automationName: 'A', platformName: 'iOS'};
+    assert.equal((await matcher.findMatchingDriver(caps)).driver, Initial);
+    current = Reloaded;
+    assert.equal((await matcher.findMatchingDriver(caps)).driver, Reloaded);
+    assert.equal((await matcher.findMatchingDriver({...caps, automationName: 'Example'})).driver, TestDriver);
+    assert.equal(loader.mock.callCount(), 3);
   });
 
   it('should reject two drivers claiming the same automation name or driver name', async function () {

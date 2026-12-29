@@ -122,11 +122,11 @@ export async function getActivePlugins(
 export async function loadActiveDrivers(
   driverConfig: DriverConfig,
   maxParallelImports: number,
-  useDrivers: readonly (string | object)[] = [],
+  useDrivers?: readonly (string | object)[] | null,
 ): Promise<DriverSelection> {
   return resolveDriverSelection(
     driverConfig,
-    useDrivers,
+    useDrivers ?? [],
     async (names) =>
       (await importExtensions('driver', driverConfig, names, maxParallelImports)) as Array<[DriverClass, string]>,
   );

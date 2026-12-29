@@ -41,6 +41,7 @@ import type WebSocket from 'ws';
 import * as bidiCommands from './bidi/commands.js';
 import {BIDI_BASE_PATH, DRIVER_TYPE, SESSION_DISCOVERY_FEATURE} from './constants.js';
 import type {DriverConfig} from './extension/driver-config.js';
+import {getDriverMatcher} from './extension/driver-matcher.js';
 import {APPIUM_VER, getBuildInfo, updateBuildInfo} from './helpers/build.js';
 import {
   makeNonW3cCapsError,
@@ -114,17 +115,6 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
 
   /** Set during server init before listen; tests may assign a mock after construction. */
   driverConfig!: DriverConfig;
-
-  private selectedMatcher?: Pick<DriverConfig, 'findMatchingDriver' | 'automationNames'>;
-
-  /** Session matching and feature scopes must use the same per-server selection. */
-  get driverMatcher() {
-    return this.selectedMatcher ?? this.driverConfig;
-  }
-
-  set driverMatcher(matcher: Pick<DriverConfig, 'findMatchingDriver' | 'automationNames'>) {
-    this.selectedMatcher = matcher;
-  }
 
   /** Set when the HTTP server is created in server bootstrap. */
   server!: AppiumServer;
@@ -341,7 +331,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         driver: InnerDriver,
         version: driverVersion,
         driverName,
-      } = await this.driverMatcher.findMatchingDriver(desiredCaps);
+      } = await getDriverMatcher(this).findMatchingDriver(desiredCaps);
       this.printNewSessionAnnouncement(InnerDriver.name, driverVersion, InnerDriver.baseVersion);
 
       if (this.args.sessionOverride) {

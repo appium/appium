@@ -1,14 +1,14 @@
 import type {DriverClass} from '@appium/types';
 
 import {log} from '../logger.js';
-import type {DriverConfig, DriverNameMap} from './driver-config.js';
+import type {ActiveDriver, DriverConfig, DriverNameMap} from './driver-config.js';
 import {describeEmbeddedDriver, type EmbeddedDriver} from './embedded-driver.js';
 
 type LoadDrivers = (names: string[]) => Promise<Array<[DriverClass, string]>>;
 
 type Activation = {
   classes: DriverNameMap;
-  active: Map<string, EmbeddedDriver>;
+  active: Map<string, ActiveDriver>;
   scopes: Map<string, string>;
   descriptions: string[];
 };
@@ -51,7 +51,7 @@ class SelectionBuilder {
     }
 
     const ordered = entries.map((entry) => (typeof entry === 'string' ? entry : this.addEmbeddedDriver(entry)));
-    const pairs = await load(this.getPreferredDriverNames(names));
+    const pairs = await load(this.installedNamesToLoad(names));
     const imported = new Map(pairs.map(([driver, name]) => [name, driver]));
     return this.buildSelection(this.activate(ordered, imported));
   }
@@ -78,7 +78,7 @@ class SelectionBuilder {
   private activate(ordered: (string | EmbeddedDriver)[], imported: ReadonlyMap<string, DriverClass>): Activation {
     const installed = this.config.installedExtensions;
     const classes: DriverNameMap = new Map();
-    const active = new Map<string, EmbeddedDriver>();
+    const active = new Map<string, ActiveDriver>();
     const descriptions: string[] = [];
     const scopes = new Map(Object.entries(this.config.automationNames));
     for (const entry of ordered) {
@@ -101,7 +101,7 @@ class SelectionBuilder {
       classes.set(driver, name);
       scopes.set(name, automationName);
       active.set(automationName.toLowerCase(), {
-        driver,
+        ...(typeof entry === 'string' ? {mainClass: installed[name].mainClass} : {driver}),
         driverName: name,
         automationName,
         platformNames: [...platformNames],
@@ -167,17 +167,9 @@ class SelectionBuilder {
     return entry;
   }
 
-  private getPreferredDriverNames(requestedNames: string[]): string[] {
+  private installedNamesToLoad(requestedNames: string[]): string[] {
     const drivers = this.config.installedExtensions;
-    const requested = new Set(requestedNames);
-    const preferredNames = new Map<string, string>();
-    for (const [driverName, {automationName}] of Object.entries(drivers)) {
-      const automationKey = automationName.toLowerCase();
-      if (!this.embeddedDrivers.has(automationKey) && !preferredNames.has(automationKey)) {
-        preferredNames.set(automationKey, driverName);
-      }
-    }
-    return [...requested].filter((driverName) => {
+    return [...new Set(requestedNames)].filter((driverName) => {
       const {automationName} = drivers[driverName];
       const embedded = this.embeddedDrivers.get(automationName.toLowerCase());
       if (embedded) {
@@ -187,14 +179,7 @@ class SelectionBuilder {
         );
         return false;
       }
-      const preferredName = preferredNames.get(automationName.toLowerCase());
-      if (preferredName !== undefined && !requested.has(preferredName)) {
-        throw new TypeError(
-          `Requested driver '${driverName}' is shadowed by unselected driver '${preferredName}' ` +
-            `for automationName '${automationName}'`,
-        );
-      }
-      return preferredName === driverName;
+      return true;
     });
   }
 }

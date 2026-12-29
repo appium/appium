@@ -1,11 +1,12 @@
 import type {ServerOpts} from '@appium/http-server';
-import {util} from '@appium/support';
 import type {AppiumServer} from '@appium/types';
 import type {CliCommand, CliCommandServer} from 'appium/types/index.js';
 
+import {setDriverMatcher} from '../extension/driver-matcher.js';
 import {getActivePlugins, loadActiveDrivers} from '../extension/index.js';
 import {log as logger} from '../logger.js';
-import type {InitResult, ServerInitData} from './init-types.js';
+import type {Startup} from './appium-initializer.js';
+import type {ServerInitData} from './init-types.js';
 import {buildServerOpts, createAppiumServer, logStartupInfo} from './main-helpers.js';
 
 const MAX_SERVER_PROCESS_LISTENERS = 100;
@@ -16,19 +17,18 @@ const MAX_SERVER_PROCESS_LISTENERS = 100;
 export class AppiumMainRunner {
   /**
    * For server init: builds listeners and returns the server.
-   * For non-server commands, `initResult` is empty and this resolves to `undefined`.
-   *
-   * @param initResult - Output of {@link AppiumInitializer.init}
+   * Commands that finish during initialization have no runner options.
    */
-  async run<Cmd extends CliCommand = CliCommandServer>(
-    initResult: InitResult<Cmd>,
-  ): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
-    if (util.isEmpty(initResult)) {
+  async run<Cmd extends CliCommand = CliCommandServer>({
+    result,
+    runner,
+  }: Startup<Cmd>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
+    if (!runner) {
       return undefined as Cmd extends CliCommandServer ? AppiumServer : void;
     }
 
-    const {appiumDriver, driverConfig, pluginConfig, parsedArgs, appiumHome, appiumHomeSourceName, driverEntries} =
-      initResult as ServerInitData;
+    const {appiumDriver, driverConfig, pluginConfig, parsedArgs, appiumHome} = result as ServerInitData;
+    const {appiumHomeSourceName, driverEntries} = runner;
     const pluginClasses = await getActivePlugins(
       pluginConfig,
       parsedArgs.pluginsImportChunkSize,
@@ -47,7 +47,7 @@ export class AppiumMainRunner {
     logger.debug(`The ${appiumHomeSourceName}: ${appiumHome}`);
 
     const drivers = await loadActiveDrivers(driverConfig, parsedArgs.driversImportChunkSize, driverEntries);
-    appiumDriver.driverMatcher = drivers.matcher;
+    setDriverMatcher(appiumDriver, drivers.matcher);
     const {serverOpts, normalizedBasePath} = buildServerOpts(
       appiumDriver,
       parsedArgs,

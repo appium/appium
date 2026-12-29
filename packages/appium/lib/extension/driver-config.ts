@@ -18,6 +18,9 @@ export type MatchedDriver = {
 /** Maps loaded driver classes to the names used for server hooks and routes. */
 export type DriverNameMap = Map<DriverClass, string>;
 
+/** Keep a class only for imported drivers. Installed entries use the normal session loader. */
+export type ActiveDriver = EmbeddedDriver | (Omit<EmbeddedDriver, 'driver'> & {mainClass: string});
+
 export class DriverConfig extends ExtensionConfig<DriverType> {
   private static readonly _instances = new WeakMap<Manifest, DriverConfig>();
   private knownAutomationNames = new Set<string>();
@@ -62,7 +65,7 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
 
   async findMatchingDriver<C extends StringRecord>(
     {automationName, platformName}: C,
-    active?: ReadonlyMap<string, EmbeddedDriver>,
+    active?: ReadonlyMap<string, ActiveDriver>,
   ): Promise<MatchedDriver> {
     if (typeof platformName !== 'string') {
       throw new Error('You must include a platformName capability');

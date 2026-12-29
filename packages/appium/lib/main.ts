@@ -9,6 +9,7 @@ import type {
   CliCommandServer,
   CliCommandSetupSubcommand,
   CliExtensionSubcommand,
+  MainArgs,
 } from 'appium/types/index.js';
 
 import {AppiumInitializer} from './bootstrap/appium-initializer.js';
@@ -48,10 +49,12 @@ export async function init<
 export async function main<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
->(args?: Args<Cmd, SubCmd>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
+  const Drivers extends readonly (string | object)[] = NonNullable<MainArgs['useDrivers']>,
+>(args?: MainArgs<Cmd, SubCmd, Drivers>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
+  const {initArgs, embeddedSelection} = splitUseDrivers<Cmd, SubCmd, Drivers>(args);
   return withNewSchema(async () => {
-    const initResult = await new AppiumInitializer().init(args);
-    return mainRunner.run(initResult, args);
+    const initResult = await new AppiumInitializer().init<Cmd, SubCmd>(initArgs);
+    return mainRunner.run<Cmd, SubCmd>(initResult, initArgs, embeddedSelection);
   });
 }
 
@@ -75,3 +78,28 @@ export const validate: typeof validateConfig = forStandaloneSchema(validateConfi
 export const resolveAppiumHome = resolveAppiumHomeUtil;
 
 export type {ExtCommandInitResult, InitResult, ServerInitData};
+
+function splitUseDrivers<
+  Cmd extends CliCommand,
+  SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void,
+  Drivers extends readonly (string | object)[],
+>(args?: MainArgs<Cmd, SubCmd, Drivers>): {initArgs?: Args<Cmd, SubCmd>; embeddedSelection?: Drivers} {
+  const initArgs = args as Args<Cmd, SubCmd> | undefined;
+  if (!args || (args.subcommand && args.subcommand !== 'server')) {
+    return {initArgs};
+  }
+
+  const {useDrivers} = args as {useDrivers?: Drivers};
+  if (useDrivers?.length === 0) {
+    // An empty programmatic selection lets the config file supply driver names.
+    return {initArgs: {...args, useDrivers: undefined} as Args<Cmd, SubCmd>};
+  }
+  if (useDrivers?.some((entry) => typeof entry !== 'string')) {
+    const installedOrResolvedDrivers = useDrivers.filter((entry) => typeof entry === 'string');
+    return {
+      initArgs: {...args, useDrivers: installedOrResolvedDrivers} as Args<Cmd, SubCmd>,
+      embeddedSelection: useDrivers,
+    };
+  }
+  return {initArgs};
+}

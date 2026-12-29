@@ -10,7 +10,8 @@ import {satisfies} from 'semver';
 import {APPIUM_VER} from '../helpers/build.js';
 import {log} from '../logger.js';
 import type {SchemaObject} from '../schema/ajv.js';
-import {ALLOWED_SCHEMA_EXTENSIONS, isAllowedSchemaFileExtension, registerSchema} from '../schema/schema.js';
+import {ALLOWED_SCHEMA_EXTENSIONS, appiumSchema, isAllowedSchemaFileExtension} from '../schema/schema.js';
+import type {AppiumSchema} from '../schema/schema.js';
 import {capitalize, readPackage, resolveFrom} from '../utils/index.js';
 import type {ExtensionList, ExtensionListData, InstalledExtensionListData} from './list-types.js';
 import {INSTALL_TYPES, manifestValidator} from './manifest/index.js';
@@ -34,6 +35,8 @@ export type ExtManifestWithSchema<E extends ExtensionType> = ExtManifest<E> & {
 };
 
 export type ExtensionConfigMutationOpts = {write?: boolean};
+
+type ResolvedSchemaContext = {root: string; schema: AppiumSchema};
 
 /**
  * Results of the most recent {@linkcode ExtensionConfig.validate} call, not yet rendered anywhere.
@@ -117,6 +120,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
     extType: E,
     extName: string,
     extManifest: ExtManifestWithSchema<E>,
+    context?: ResolvedSchemaContext,
   ): Promise<SchemaObject | undefined> {
     const {pkgName, schema: argSchemaPath} = extManifest;
     if (!argSchemaPath) {
@@ -126,9 +130,11 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
     }
     let moduleObject: any;
     if (typeof argSchemaPath === 'string') {
-      const schemaPath = manifest.isFromExtSearchRoot(extType, extName)
-        ? await resolveSchemaFile(extManifest.installPath as string, pkgName, argSchemaPath)
-        : await resolveFrom(manifest.appiumHome, path.join(pkgName, argSchemaPath));
+      const schemaPath = context
+        ? path.resolve(context.root, argSchemaPath)
+        : manifest.isFromExtSearchRoot(extType, extName)
+          ? await resolveSchemaFile(extManifest.installPath as string, pkgName, argSchemaPath)
+          : await resolveFrom(manifest.appiumHome, path.join(pkgName, argSchemaPath));
       if (path.extname(schemaPath) === '.json') {
         // `import()` of JSON needs an import attribute Node versions disagree on the
         // syntax for; parsing directly avoids that entirely.
@@ -145,7 +151,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
     }
     // this sucks. default exports should be destroyed
     const schema = moduleObject.__esModule ? moduleObject.default : moduleObject;
-    await registerSchema(extType, extName, schema as SchemaObject);
+    await (context?.schema ?? appiumSchema).registerSchema(extType, extName, schema as SchemaObject);
     return schema;
   }
 
@@ -354,12 +360,14 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
    *
    * @param extName - Extension key
    * @param extManifest - Manifest entry that includes `schema`
+   * @param context - Package root and startup schema for a driver selected by location
    */
   async readExtensionSchema(
     extName: string,
     extManifest: ExtManifestWithSchema<ExtType>,
+    context?: ResolvedSchemaContext,
   ): Promise<SchemaObject | undefined> {
-    return await ExtensionConfig._readExtensionSchema(this.manifest, this.extensionType, extName, extManifest);
+    return await ExtensionConfig._readExtensionSchema(this.manifest, this.extensionType, extName, extManifest, context);
   }
 
   /**
@@ -551,14 +559,18 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
   }
 
   /** Validates and registers extension CLI/config schema when the manifest defines a `schema` field. */
-  protected async getSchemaProblems(extManifest: ExtManifest<ExtType>, extName: string): Promise<ExtManifestProblem[]> {
+  protected async getSchemaProblems(
+    extManifest: ExtManifest<ExtType>,
+    extName: string,
+    context?: ResolvedSchemaContext,
+  ): Promise<ExtManifestProblem[]> {
     const problems: ExtManifestProblem[] = [];
     if (ExtensionConfig.extDataHasSchema(extManifest)) {
       const {schema: argSchemaPath} = extManifest;
       if (typeof argSchemaPath === 'string') {
         if (isAllowedSchemaFileExtension(argSchemaPath)) {
           try {
-            await this.readExtensionSchema(extName, extManifest);
+            await this.readExtensionSchema(extName, extManifest, context);
           } catch (err: any) {
             problems.push({
               err: `Unable to register schema at path ${argSchemaPath}; ${err.message}`,
@@ -573,7 +585,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
         }
       } else if (util.isPlainObject(argSchemaPath)) {
         try {
-          await this.readExtensionSchema(extName, extManifest);
+          await this.readExtensionSchema(extName, extManifest, context);
         } catch (err: any) {
           problems.push({
             err: `Unable to register embedded schema; ${err.message}`,

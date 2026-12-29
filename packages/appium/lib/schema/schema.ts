@@ -54,7 +54,7 @@ interface SchemaState {
   finalizedSchemas: Record<string, StrictSchemaObject> | null;
 }
 
-class AppiumSchema {
+export class AppiumSchema {
   static #instance: AppiumSchema;
   readonly #context = new AsyncLocalStorage<{state?: SchemaState}>();
   #activeStartups = 0;
@@ -128,6 +128,19 @@ class AppiumSchema {
   forStandaloneSchema<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
     return (...args) =>
       this.#state === this.#standalone ? fn(...args) : this.#context.run({state: this.#standalone}, fn, ...args);
+  }
+
+  /** Copy the active startup registry, excluding installed drivers replaced by a package path. */
+  forResolvedDrivers(driverNames: Iterable<string>): AppiumSchema {
+    const schema = new AppiumSchema();
+    const installed = this.#state.registeredSchemas;
+    const target = schema.#state.registeredSchemas;
+    target[DRIVER_TYPE] = new Map(installed[DRIVER_TYPE]);
+    target[PLUGIN_TYPE] = new Map(installed[PLUGIN_TYPE]);
+    for (const name of driverNames) {
+      target[DRIVER_TYPE].delete(kebabCase(name));
+    }
+    return schema;
   }
 
   /** Keeps session-time lookups tied to the server that loaded the extension. */
@@ -472,7 +485,7 @@ export class SchemaUnsupportedSchemaError extends TypeError {
   }
 }
 
-const appiumSchema = AppiumSchema.create();
+export const appiumSchema = AppiumSchema.create();
 
 export const {
   withNewSchema,

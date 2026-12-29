@@ -276,11 +276,12 @@ export class Manifest {
   async syncWithInstalledExtensions(hasAppiumDependency = false): Promise<boolean> {
     let didChange = false;
 
-    const onMatch = async (filepath: string, devType = false): Promise<void> => {
+    const rootPackage = path.join(this.#appiumHome, 'package.json');
+    const onMatch = async (filepath: string): Promise<void> => {
       try {
         const pkg = JSON.parse(await fs.readFile(filepath, 'utf8')) as unknown;
         if (isExtension(pkg)) {
-          const installType = devType && hasAppiumDependency ? INSTALL_TYPE_DEV : INSTALL_TYPE_NPM;
+          const installType = filepath === rootPackage && hasAppiumDependency ? INSTALL_TYPE_DEV : INSTALL_TYPE_NPM;
           const changed = this.addExtensionFromPackage(pkg, filepath, installType);
           didChange = didChange || changed;
         }
@@ -289,14 +290,9 @@ export class Manifest {
       }
     };
 
-    const queue: Promise<void>[] = [onMatch(path.join(this.#appiumHome, 'package.json'), true)];
-
     const filepaths = await findNodeModulesPackageJsons(path.join(this.#appiumHome, 'node_modules'));
-    for (const filepath of filepaths) {
-      queue.push(onMatch(filepath));
-    }
-
-    await Promise.all(queue);
+    // Limit reads too: opening every package at once can silently skip extensions on EMFILE.
+    await asyncmap([rootPackage, ...filepaths], onMatch, {concurrency: MAX_CONCURRENT_FS_TASKS});
 
     return didChange;
   }

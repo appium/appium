@@ -13,7 +13,7 @@
     },
   ],
   "constraints": {
-    "npm": "^11.0.0"
+    "npm": "^12.0.0"
   },
   "schedule": ["after 10pm", "before 5:00am"],
   "timezone": "America/Vancouver"

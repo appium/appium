@@ -4384,16 +4384,17 @@
 <p>必需的子字段如下：</p>
 <ul>
 <li><code>pluginName</code>：你的插件的简短名称。</li>
-<li><code>mainClass</code>：从 <code>main</code> 字段具名导出（CommonJS 风格）的类。它必须是继承自 Appium 的  <code>BasePlugin</code> 的类（见下文）。</li>
+<li><code>mainClass</code>: the name of the plugin class exported as a named export from the module
+  specified by <code>main</code>. This class must extend Appium's <code>BasePlugin</code> (see below).</li>
 </ul>
 <h3 id="appium-baseplugin">继承 Appium 的 <code>BasePlugin</code> 类<a class="headerlink" href="#appium-baseplugin" title="Permanent link">&para;</a></h3>
-<p>归根结底，你的插件之所以好写，是因为定义"重写命令"的各种模式所需的繁重工作已经替你完成了。这一切都封装在一个 Appium 导出的类中，名为 <code>BasePlugin</code>。它从 <code>appium/plugin</code> 导出，你可以用下面任一方式导入它，并创建继承它&#x7684;<em>&#x4F60;自己&#x7684;</em>&#x7C7B;：</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">BasePlugin</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/plugin'</span><span class="p">;</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="c1">// or: const {BasePlugin} = require('appium/plugin');</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="k">export</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nx">MyPlugin</span><span class="w"> </span><span class="k">extends</span><span class="w"> </span><span class="nx">BasePlugin</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="c1">// class methods here</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="p">}</span>
+<p><code>BasePlugin</code> provides methods for overriding Appium commands. Import it from
+<code>appium/plugin.js</code> using ESM syntax and export your own subclass:</p>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">BasePlugin</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/plugin.js'</span><span class="p">;</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="k">export</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nx">MyPlugin</span><span class="w"> </span><span class="k">extends</span><span class="w"> </span><span class="nx">BasePlugin</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="c1">// class methods here</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="p">}</span>
 </span></code></pre></div>
 <div class="admonition 注意">
 <p class="admonition-title">注意</p>
@@ -4441,8 +4442,9 @@
 can be kept on <code>this</code>. If <code>createSession</code> fails, that instance is dropped. Commands that do not
 belong to a session, such as <code>getStatus</code>, are handled by another instance which no session uses.</p>
 <h3 id="appium">拦截并处理特定的 Appium 命令<a class="headerlink" href="#appium" title="Permanent link">&para;</a></h3>
-<p>这是 Appium 插件最常见的用法——修改或替换本应由当前驱动处理的一个或多个命令的执行。要覆盖默认的命令处理逻辑，你需要在类中实现与所要处理的 Appium 命令同名的 <code>async</code> 方法（和<a href="../build-drivers/#implement-webdriver-classic-commands">驱动本身的实现方式</a>完全一致）。想知道都有哪些命令名？它们定义在 Appium base driver 的
-<a href="https://github.com/appium/appium-base-driver/blob/master/lib/protocol/routes.js">routes.js</a> 文件中，当然你还可以按下一节介绍的方式添加更多命令。</p>
+<p>这是 Appium 插件最常见的用法——修改或替换本应由当前驱动处理的一个或多个命令的执行。要覆盖默认的命令处理逻辑，你需要在类中实现与所要处理的 Appium 命令同名的 <code>async</code> 方法（和<a href="../build-drivers/#implement-webdriver-classic-commands">驱动本身的实现方式</a>完全一致）。想知道都有哪些命令名？ They are defined in the Appium base driver's
+<a href="https://github.com/appium/appium/blob/master/packages/base-driver/lib/protocol/routes/index.ts#L21-L35">routes/index.ts</a> file,
+and of course you can add more as defined in the next section.</p>
 <p>每个命令方法都会收到以下参数：</p>
 <ol>
 <li><code>next</code>：指向一个 <code>async</code> 函数的引用，该函数封装了一系列行为链——如果当前插件未处理该命令，这些行为便会随之发生。你可以在逻辑中的任意位置选择调用链中的下一个行为（只需确保在某处包含 <code>await next()</code> 即可），也可以选择不调用。如果不调用，就意味着默认行为（或注册在该插件之后的其他插件）不会被执行。</li>
@@ -4486,8 +4488,8 @@ belong to a session, such as <code>getStatus</code>, are handled by another inst
 <li>如&#x679C;<em>&#x6709;</em>&#x63D2;件要处理该命令，那么代理行为此时会被跳过，并被包装成传给插件的 <code>next</code> 函数。所以，如果你的插件里有该命令的处理器，又希望确保驱动的默认代理行&#x4E3A;<em>&#x786E;&#x5B9E;</em>&#x53D1;生，只需在你插件处理器所做的事情之外（或之中）<code>await next()</code> 即可。</li>
 </ol>
 <h3 id="webdriver">抛出 WebDriver 专用错误<a class="headerlink" href="#webdriver" title="Permanent link">&para;</a></h3>
-<p>WebDriver 规范定义了一组错误代码，以便在发生错误时随命令响应一并返回。 Appium 为每个错误码都创建了对应的错误类，因此你可以在命令内部抛出相应的错误，Appium 会按照协议规范把它正确地响应给用户。要获得这些错误类，从 <code>appium/driver</code> 导入即可：</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">errors</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/driver'</span><span class="p">;</span>
+<p>WebDriver 规范定义了一组错误代码，以便在发生错误时随命令响应一并返回。 Appium 为每个错误码都创建了对应的错误类，因此你可以在命令内部抛出相应的错误，Appium 会按照协议规范把它正确地响应给用户。 To get access to these error classes, import them from <code>appium/driver.js</code>:</p>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">errors</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/driver.js'</span><span class="p">;</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
 </span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="k">throw</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">errors</span><span class="p">.</span><span class="nx">NoSuchElementError</span><span class="p">();</span>
 </span></code></pre></div>
@@ -4495,8 +4497,8 @@ belong to a session, such as <code>getStatus</code>, are handled by another inst
 <p>You can always use <code>console.log</code>, of course, but Appium provides a nice logger for you as
 <code>this.log</code> (it has <code>.info</code>, <code>.debug</code>, <code>.warn</code>, <code>.error</code> methods on it for differing log
 levels). 如果你想在插件上下文之外（比如脚本或辅助文件中）创建 Appium 日志器，也可以自行构造：</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">logging</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/support'</span><span class="p">;</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="kd">const</span><span class="w"> </span><span class="nx">log</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">logging</span><span class="p">.</span><span class="nx">getLogger</span><span class="p">(</span><span class="s1">'MyPlugin'</span><span class="p">);</span>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">logger</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/support.js'</span><span class="p">;</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="kd">const</span><span class="w"> </span><span class="nx">log</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">logger</span><span class="p">.</span><span class="nx">getLogger</span><span class="p">(</span><span class="s1">'MyPlugin'</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="appium_3">Appium 插件的进阶能力<a class="headerlink" href="#appium_3" title="Permanent link">&para;</a></h2>
 <p>这些是你的插&#x4EF6;<em>&#x53EF;&#x4EE5;</em>&#x5B9E;现的功能，旨在利用插件的额外特性，或让插件能更便捷地完成其任务。</p>
@@ -4663,7 +4665,7 @@ in a variety of ways). 但你可以为服务器添加新的路由来支撑你的
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月7日 10:05:03 UTC"><span class="timeago" datetime="2026-12-07T10:05:03+00:00" locale="zh"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月7日 10:05:03 UTC">2026-12-07</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月27日 12:36:15 UTC"><span class="timeago" datetime="2026-12-27T12:36:15+00:00" locale="zh"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月27日 12:36:15 UTC">2026-12-27</span>
   </span>
 
     

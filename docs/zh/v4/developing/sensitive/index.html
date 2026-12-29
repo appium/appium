@@ -3804,12 +3804,12 @@ Appium server 已经提供了一种通过 <a href="../../guides/log-filters/">�
 </li>
 </ul>
 <p>变为</p>
-<div class="language-text highlight"><pre><span></span><code>```js
-import {logger} from '@appium/support';
-
-this.log.info('Value: %s', logger.markSensitive(value))；
-```
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>```js
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>import {logger} from '@appium/support';
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>this.log.info('Value: %s', logger.markSensitive(value))；
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>```
+</span></code></pre></div>
 <p>格式化过程会通过标准的 Node.js <a href="https://nodejs.org/api/util.html#utilformatformat-args">util.format</a> API 完成。</p>
 <ul>
 <li>While sending the appropriate server request, where this log line is used and should be masked,

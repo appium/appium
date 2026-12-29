@@ -4757,15 +4757,16 @@
 <li><code>driverName</code>：你的驱动的简短名称。</li>
 <li><code>automationName</code>：用户在 <code>appium:automationName</code> 能力中填写的字符串，用于让 Appium 使&#x7528;<em>&#x4F60;&#x7684;</em>&#x9A71;动。</li>
 <li><code>platformNames</code>：一个数组，包含你的驱动认为合法的一个或多个平台名称。当用户发起会话并传入  <code>platformName</code> 能力时，该值必须在此列表中，你的驱动才会处理该会话。这些名称通常应包含你的驱动所面向的操作系统——例如，面向 iOS 的驱动应包含 <code>iOS</code>，而面向 Windows 上 Chrome 浏览器的驱动应包含 <code>Windows</code>。</li>
-<li><code>mainClass</code>：从 <code>main</code> 字段具名导出（CommonJS 风格）的类。它必须是继承自 Appium 的 <code>BaseDriver</code> 的类（见下文）。</li>
+<li><code>mainClass</code>: the name of the driver class exported as a named export from the module
+  specified by <code>main</code>. This class must extend Appium's <code>BaseDriver</code> (see below).</li>
 </ul>
 <h3 id="appium-basedriver">继承 Appium 的 <code>BaseDriver</code> 类<a class="headerlink" href="#appium-basedriver" title="Permanent link">&para;</a></h3>
-<p>归根结底，你的驱动之所以好写，是因为实现 WebDriver 协议以及处理某些通用逻辑的繁重工作已经由 Appium 代劳了。这一切都封装在一个 Appium 导出的类中，名为 <code>BaseDriver</code>。它从 <code>appium/driver</code> 导出，你可以用下面任一方式导入它，并创建继承它&#x7684;<em>&#x4F60;自己&#x7684;</em>&#x7C7B;：</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">BaseDriver</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/driver'</span><span class="p">;</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="c1">// or: const {BaseDriver} = require('appium/driver');</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="k">export</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nx">MyDriver</span><span class="w"> </span><span class="k">extends</span><span class="w"> </span><span class="nx">BaseDriver</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="p">}</span>
+<p><code>BaseDriver</code> implements much of the WebDriver protocol. Import it from
+<code>appium/driver.js</code> using ESM syntax and export your own subclass:</p>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">BaseDriver</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/driver.js'</span><span class="p">;</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="k">export</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nx">MyDriver</span><span class="w"> </span><span class="k">extends</span><span class="w"> </span><span class="nx">BaseDriver</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="p">}</span>
 </span></code></pre></div>
 <h3 id="_3">让你的驱动可用<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
 <p>基本就是这样！一个导出驱动类的 Node.js 包，再加上正确的 Appium 扩展元数据，你就拥有了一个Appium 驱动！虽然它还什么都&#x4E0D;<em>&#x505A;</em>，但你已经可以在 Appium 中加载它、用它启动和停止会话了……</p>
@@ -4889,8 +4890,8 @@
 <li>单个 W3C 元素（即上面描述的对象）</li>
 <li>W3C 元素数组</li>
 </ul>
-<p>注意，你可以从 <code>appium/support</code> 导入 W3C web 元素标识符：</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">util</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/support'</span><span class="p">;</span>
+<p>Note that you can import that W3C web element identifier from <code>appium/support.js</code>:</p>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">util</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/support.js'</span><span class="p">;</span>
 </span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="kd">const</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">W3C_WEB_ELEMENT_IDENTIFIER</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">util</span><span class="p">;</span>
 </span></code></pre></div>
 <p>拿到元素之后怎么用完全由你决定！通常你会维护一个从 ID 到真实元素"对象"（或你平台上等价事物）的映射。</p>
@@ -4902,15 +4903,15 @@
 <p>默认情况下，合法策略列表为空。所以如果你的驱动不是简单地代理到另一个 WebDriver 端点，你就需要
 定义一些策略。协议标准的定位策略定义在<a href="https://www.w3.org/TR/webdriver/#locator-strategies">这里</a>。</p>
 <h3 id="webdriver">抛出 WebDriver 错误<a class="headerlink" href="#webdriver" title="Permanent link">&para;</a></h3>
-<p>WebDriver 规范定义了一组<a href="https://github.com/jlipps/simple-wd-spec#error-codes">错误码</a>，用于在命令发生错误时伴随响应返回。 Appium 为每个错误码都创建了对应的错误类，因此你可以在命令内部抛出相应的错误，Appium 会按照协议规范把它正确地响应给用户。要获得这些错误类，从 <code>appium/driver</code> 导入即可：</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>import {errors} from 'appium/driver';
+<p>WebDriver 规范定义了一组<a href="https://github.com/jlipps/simple-wd-spec#error-codes">错误码</a>，用于在命令发生错误时伴随响应返回。 Appium 为每个错误码都创建了对应的错误类，因此你可以在命令内部抛出相应的错误，Appium 会按照协议规范把它正确地响应给用户。 To get access to these error classes, import them from <code>appium/driver.js</code>:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a>import {errors} from 'appium/driver.js';
 </span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
 </span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a>throw new errors.NoSuchElementError();
 </span></code></pre></div>
 <h3 id="appium_1">向 Appium 日志写消息<a class="headerlink" href="#appium_1" title="Permanent link">&para;</a></h3>
 <p>你当然可以随时用 <code>console.log</code>，但 Appium 为你提供了一个更贴心的日志器 <code>this.log</code>（它有 <code>.info</code>、<code>.debug</code>、<code>.log</code>、<code>.warn</code>、<code>.error</code> 等不同日志级别的方法）。如果你想在驱动上下文之外（比如脚本或辅助文件中）创建 Appium 日志器，也可以自行构造：</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">logging</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/support'</span><span class="p">;</span>
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="kd">const</span><span class="w"> </span><span class="nx">log</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">logging</span><span class="p">.</span><span class="nx">getLogger</span><span class="p">(</span><span class="s1">'MyDriver'</span><span class="p">);</span>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">logger</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/support.js'</span><span class="p">;</span>
+</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="kd">const</span><span class="w"> </span><span class="nx">log</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">logger</span><span class="p">.</span><span class="nx">getLogger</span><span class="p">(</span><span class="s1">'MyDriver'</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="appium_2">Appium 驱动的进阶能力<a class="headerlink" href="#appium_2" title="Permanent link">&para;</a></h2>
 <p>以下是你的驱&#x52A8;<em>&#x53EF;&#x4EE5;</em>&#x505A;的事情，以利用更多驱动特性或更便捷地完成工作。</p>
@@ -4920,7 +4921,9 @@
 <p>schema 的规则如下：</p>
 <ul>
 <li>Schema 必须符合 <a href="https://ajv.js.org/json-schema.html#draft-07">JSON Schema Draft-07</a>。</li>
-<li>如果 <code>schema</code> 属性是 schema 文件的路径，该文件必须是 JSON 或 JS（CommonJS）格式。</li>
+<li>If <code>schema</code> is a file path, use JSON (<code>.json</code>), an ES module (<code>.js</code>), or a CommonJS module
+  (<code>.js</code> or <code>.cjs</code>). In an ES module, export the schema with <code>export default</code>. In a CommonJS
+  module, assign it to <code>module.exports</code>.</li>
 <li>不支持自定义 <code>$id</code> 值。要使用 <code>$ref</code>，请提供相对于 schema 根的值，例如 <code>/properties/foo</code>。</li>
 <li><code>format</code> 关键字的已知取值一般是受支持的，但其他一些关键字可能不受支持。如果你需要用到的某个关键字不受支持，请<a href="https://github.com/appium/appium/issues/new">提出支持请求</a>或提交 PR！</li>
 <li>Schema 的类型必须是 <code>object</code>（<code>{"type": "object"}</code>），参数放在 <code>properties</code> 关键字中。不支持嵌套属性。</li>
@@ -5006,7 +5009,7 @@ dependencies in their own folder and use their own <code>allowScripts</code>.</p
 </span></code></pre></div>
 <p>禁止代理列表应是一个二维数组，每个内层数组的第一个成员是 HTTP 方法，第二个是正则表达式。如果正则表达式匹配某条路由，该路由就不会被代理，而是交由你的驱动处理。这个例子中，我们禁止代理所有带 <code>appium</code> 前缀的 <code>POST</code> 路由。</p>
 <p>然后要设置代理本身。做法是使用 Appium 提供的特殊类 <code>WebDriverProxy</code>。你需要用连接远程服务器所需的详细信息创建 <code>WebDriverProxy</code> 对象：</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="c1">// import {WebDriverProxy} from 'appium/driver';</span>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="c1">// import {WebDriverProxy} from 'appium/driver.js';</span>
 </span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a>
 </span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="kd">const</span><span class="w"> </span><span class="nx">proxy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">WebDriverProxy</span><span class="p">({</span>
 </span><span id="__span-23-4"><a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="w">    </span><span class="nx">server</span><span class="o">:</span><span class="w"> </span><span class="s1">'remote.server'</span><span class="p">,</span>
@@ -5031,8 +5034,7 @@ on your driver. This should return a Websocket URL which is the address of the u
 want BiDi commands to be proxied to.</p>
 <p>The intended pattern here is for you to start a session on the upstream implementation, check
 whether it has an active BiDi socket in the returned capabilities (e.g., the <code>webSocketUrl</code>
-capability), and then to set an internal field to that value, so that it can be returned by <code>get
-bidiProxyUrl</code>. Once all this is in place, Appium will proxy BiDi commands from the client straight
+capability), and then to set an internal field to that value, so that it can be returned by <code>get bidiProxyUrl</code>. Once all this is in place, Appium will proxy BiDi commands from the client straight
 to the upstream connection.</p>
 <p>The only exceptions are the <code>session.subscribe</code> and <code>session.unsubscribe</code> commands for the BiDi
 events that your driver emits itself (e.g., <code>appium:mediaStream.started</code>). The downstream server does
@@ -5203,8 +5205,7 @@ example:</p>
    mode!</li>
 <li>The <code>executeMethod</code> helper will reject with an error if a script name doesn't match one of the
    script names defined as a command in <code>executeMethodMap</code>, or if there are missing parameters.</li>
-<li>If your driver is written in TypeScript, declare the map <code>as const satisfies
-      ExecuteMethodMap&lt;MyDriver&gt;</code> (with <code>ExecuteMethodMap</code> imported from <code>@appium/types</code>). The
+<li>If your driver is written in TypeScript, declare the map <code>as const satisfies ExecuteMethodMap&lt;MyDriver&gt;</code> (with <code>ExecuteMethodMap</code> imported from <code>@appium/types</code>). The
    compiler then checks that each <code>command</code> names a method of your driver, and that the
    <code>required</code>/<code>optional</code> params are consistent with that method's signature: the method must not
    require a parameter which is listed as <code>optional</code> (or not listed at all), and must accept all
@@ -5223,7 +5224,7 @@ cannot change during the course of a test, and sometimes users want to adjust pa
 Appium has a <a href="../../guides/settings/">Settings</a> API for this purpose.</p>
 <p>To support settings in your own driver, first of all define <code>this.settings</code> to be an instance of
 the appropriate class, in your constructor:</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="c1">// import {DeviceSettings} from 'appium/driver';</span>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-30-1"><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="c1">// import {DeviceSettings} from 'appium/driver.js';</span>
 </span><span id="__span-30-2"><a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a>
 </span><span id="__span-30-3"><a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="k">this</span><span class="p">.</span><span class="nx">settings</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">DeviceSettings</span><span class="p">();</span>
 </span></code></pre></div>
@@ -5472,7 +5473,7 @@ extensions, which showcase several ways of using IPC messages.</p>
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月17日 10:29:50 UTC"><span class="timeago" datetime="2026-12-17T10:29:50+00:00" locale="zh"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月17日 10:29:50 UTC">2026-12-17</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月27日 12:36:15 UTC"><span class="timeago" datetime="2026-12-27T12:36:15+00:00" locale="zh"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月27日 12:36:15 UTC">2026-12-27</span>
   </span>
 
     

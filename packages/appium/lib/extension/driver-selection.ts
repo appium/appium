@@ -24,7 +24,7 @@ export type DriverSelection = {
    */
   hookNames: string[];
   /** Sessions can match any installed driver unless an embedded entry limits them to the active selection. */
-  matcher: Pick<DriverConfig, 'findMatchingDriver' | 'getAutomationNames'>;
+  matcher: Pick<DriverConfig, 'findMatchingDriver' | 'automationNames'>;
   print(): void;
 };
 
@@ -80,7 +80,7 @@ class SelectionBuilder {
     const classes: DriverNameMap = new Map();
     const active = new Map<string, EmbeddedDriver>();
     const descriptions: string[] = [];
-    const scopes = new Map(Object.entries(this.config.getAutomationNames()));
+    const scopes = new Map(Object.entries(this.config.automationNames));
     for (const entry of ordered) {
       const name = typeof entry === 'string' ? entry : entry.driverName;
       const driver = typeof entry === 'string' ? imported.get(name) : entry.driver;
@@ -122,7 +122,9 @@ class SelectionBuilder {
       classes,
       hookNames: [...classes.values()],
       matcher: {
-        getAutomationNames: () => Object.fromEntries(scopes),
+        get automationNames() {
+          return Object.fromEntries(scopes);
+        },
         findMatchingDriver: (caps) => config.findMatchingDriver(caps, active),
       },
       print() {

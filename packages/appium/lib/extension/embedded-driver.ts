@@ -1,3 +1,4 @@
+import {util} from '@appium/support';
 import type {DriverClass, DriverType} from '@appium/types';
 import type {ExtPackageJson} from 'appium/types/index.js';
 import {satisfies} from 'semver';
@@ -18,11 +19,11 @@ export type EmbeddedDriver = {
 /** Validates the driver's own package metadata and resolves its declared export. */
 export function describeEmbeddedDriver(value: object): EmbeddedDriver {
   const {driver, packageJson} = (value ?? {}) as {driver?: unknown; packageJson?: ExtPackageJson<DriverType>};
-  if (!packageJson || typeof packageJson !== 'object') {
+  if (!util.isPlainObject(packageJson)) {
     throw new TypeError('An embedded driver requires {driver, packageJson}. An ESM driver must expose ./package.json.');
   }
   const {appium, name: pkgName, version} = packageJson;
-  if (typeof appium?.driverName !== 'string' || !appium.driverName.trim()) {
+  if (!util.isPlainObject(appium) || typeof appium.driverName !== 'string' || !appium.driverName.trim()) {
     throw new TypeError('An embedded driver requires a non-empty packageJson.appium.driverName');
   }
   const {driverName, automationName, platformNames, mainClass} = appium;

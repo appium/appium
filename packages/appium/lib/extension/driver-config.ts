@@ -42,7 +42,7 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
   }
 
   /** Maps installed driver names to automation names for security scopes. */
-  getAutomationNames(): Record<string, string> {
+  get automationNames(): Record<string, string> {
     return Object.fromEntries(
       Object.entries(this.installedExtensions).map(([name, data]) => [name, data.automationName]),
     );

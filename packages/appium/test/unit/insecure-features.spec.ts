@@ -21,7 +21,7 @@ describe('insecure features', function () {
     return {
       args,
       log: {info: sandbox.spy(), warn: sandbox.spy()},
-      driverMatcher: {getAutomationNames: () => automationNames ?? {}},
+      driverMatcher: {automationNames: automationNames ?? {}},
       relaxedSecurityEnabled: false,
       allowInsecure: [],
       denyInsecure: [],

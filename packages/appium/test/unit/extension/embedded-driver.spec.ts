@@ -57,12 +57,12 @@ describe('embedded driver selection', function () {
       platformNames: ['Android'],
     });
     const {classes: drivers, matcher} = await loadActiveDrivers(driverConfig, 1, [android]);
-    assert.deepEqual(driverConfig.getAutomationNames(), {});
+    assert.deepEqual(driverConfig.automationNames, {});
     const empty = await loadActiveDrivers(driverConfig, 1, []);
     assert.deepEqual(empty.hookNames, []);
     await assert.rejects(empty.matcher.findMatchingDriver({automationName: 'UiAutomator2', platformName: 'Android'}));
     assert.deepEqual([...drivers], [[AndroidUiautomator2Driver, 'android-uia2']]);
-    assert.deepEqual(matcher.getAutomationNames(), {'android-uia2': 'UiAutomator2'});
+    assert.deepEqual(matcher.automationNames, {'android-uia2': 'UiAutomator2'});
     assert.deepEqual(await matcher.findMatchingDriver({automationName: 'uiautomator2', platformName: 'ANDROID'}), {
       driver: AndroidUiautomator2Driver,
       version: '1.2.3',
@@ -128,7 +128,20 @@ describe('embedded driver selection', function () {
     ] as const) {
       assert.throws(() => describeEmbeddedDriver(entry(TestDriver, metadata)), {name: 'TypeError', message});
     }
-    assert.deepEqual(driverConfig.getAutomationNames(), {});
+    assert.deepEqual(driverConfig.automationNames, {});
+  });
+
+  it('should require plain objects for both package metadata and its appium section', function () {
+    const {driver, packageJson} = entry(TestDriver);
+    class Metadata {}
+    for (const target of [[], new Metadata()]) {
+      const metadata = Object.assign(target, packageJson);
+      assert.throws(() => describeEmbeddedDriver({driver, packageJson: metadata}), TypeError);
+    }
+    const invalid = {...packageJson, appium: Object.assign([], packageJson.appium)};
+    assert.throws(() => describeEmbeddedDriver({driver, packageJson: invalid}), TypeError);
+    const plain = Object.assign(Object.create(null), packageJson);
+    assert.equal(describeEmbeddedDriver({driver, packageJson: plain}).driver, driver);
   });
 
   it('should report invalid embedded metadata with its value and no installed manifest reference', function () {
@@ -207,12 +220,12 @@ describe('embedded driver selection', function () {
       name: 'TypeError',
       message: /both use the name 'example' for different automation names/,
     });
-    assert.deepEqual(driverConfig.getAutomationNames(), {example: 'Other'});
+    assert.deepEqual(driverConfig.automationNames, {example: 'Other'});
   });
 
   it('should preserve a manifest name that is also an object property', async function () {
     const {matcher} = await loadActiveDrivers(driverConfig, 1, [entry(TestDriver, {driverName: '__proto__'})]);
-    assert.deepEqual(matcher.getAutomationNames(), {['__proto__']: 'Example'});
+    assert.deepEqual(matcher.automationNames, {['__proto__']: 'Example'});
   });
 
   it('should activate an equivalent repeated entry only once', async function () {

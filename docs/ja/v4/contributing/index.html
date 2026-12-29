@@ -3667,6 +3667,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#optional-codegraph-for-local-code-navigation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Optional: CodeGraph for local code navigation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#architecture-check" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3943,6 +3954,16 @@ it first):</p>
 <div class="language-sh highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nb">export</span><span class="w"> </span><span class="nv">APPIUM_WORKSPACE</span><span class="o">=</span>@appium/base-driver
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>npm<span class="w"> </span>run<span class="w"> </span>test:unit<span class="w"> </span>-w<span class="w"> </span><span class="nv">$APPIUM_WORKSPACE</span>
 </span></code></pre></div>
+<h3 id="optional-codegraph-for-local-code-navigation">Optional: CodeGraph for local code navigation<a class="headerlink" href="#optional-codegraph-for-local-code-navigation" title="Permanent link">&para;</a></h3>
+<p>If you want a local semantic index for this repository, you can install <a href="https://github.com/colbymchenry/codegraph">CodeGraph</a> locally and initialize it in the repo:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>curl<span class="w"> </span>-fsSL<span class="w"> </span>https://raw.githubusercontent.com/colbymchenry/codegraph/1dd70eb2f9987e2110f8962557f467f6107a94ae/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span><span class="nv">CODEGRAPH_VERSION</span><span class="o">=</span>v1.6.7<span class="w"> </span>sh
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">PATH</span><span class="o">=</span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.local/bin:</span><span class="nv">$PATH</span><span class="s2">"</span><span class="w"> </span><span class="c1"># add this to your shell profile too</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nb">cd</span><span class="w"> </span><span class="s2">"&lt;project folder&gt;"</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>codegraph<span class="w"> </span>init
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>codegraph<span class="w"> </span>--version<span class="w"> </span><span class="c1"># expected: 1.6.7</span>
+</span></code></pre></div>
+<p>CodeGraph builds a local knowledge graph of symbols and call paths so AI coding agents can answer questions and navigate the codebase faster with fewer file reads and reduced token consumption.</p>
+<p>The repository already ships the agent configuration, so <code>codegraph install</code> is not needed. If your agent does not pick it up, run <code>codegraph install --print-config &lt;agent-id&gt;</code> and add the printed snippet to your user config. This writes no files, and an unknown ID lists the supported ones.</p>
 <h3 id="architecture-check">Architecture Check<a class="headerlink" href="#architecture-check" title="Permanent link">&para;</a></h3>
 <p>The <code>lib</code> source of every package that has an <code>architecture/</code> folder (for example
 <a href="https://github.com/appium/appium/tree/master/packages/appium/architecture"><code>packages/appium/architecture</code></a>)
@@ -3958,8 +3979,8 @@ on:</p>
 <li>a dependency in the model that nothing uses, or a relative import that cannot be resolved</li>
 </ul>
 <p>Run the check, and browse the diagrams, with:</p>
-<div class="language-sh highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>npm<span class="w"> </span>run<span class="w"> </span>arch:check
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>npm<span class="w"> </span>run<span class="w"> </span>arch:preview
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>npm<span class="w"> </span>run<span class="w"> </span>arch:check
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>npm<span class="w"> </span>run<span class="w"> </span>arch:preview
 </span></code></pre></div>
 <p><code>arch:preview</code> opens the diagrams of <code>packages/appium</code>. To browse another package, point LikeC4 at its
 model, for example <code>npx likec4 start packages/support/architecture</code>.</p>
@@ -3988,10 +4009,10 @@ It is contained in Markdown files, which are built by our documentation system i
 <code>@appium/docutils</code> module. This module is based on <a href="https://www.mkdocs.org/">MkDocs</a> and therefore
 requires <a href="https://www.python.org/">Python</a> to be installed on your system.</p>
 <p>Install Python dependencies:</p>
-<div class="language-sh highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>npm<span class="w"> </span>run<span class="w"> </span>install-docs-deps
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>npm<span class="w"> </span>run<span class="w"> </span>install-docs-deps
 </span></code></pre></div>
 <p>After making your changes, you can run the documentation server in dev mode:</p>
-<div class="language-sh highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>npm<span class="w"> </span>run<span class="w"> </span>dev:docs
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>npm<span class="w"> </span>run<span class="w"> </span>dev:docs
 </span></code></pre></div>
 <p>You can then view the documentation at <code>http://127.0.0.1:8000/docs/en</code>.</p>
 <h2 id="translating-appium-documentation">Translating Appium Documentation<a class="headerlink" href="#translating-appium-documentation" title="Permanent link">&para;</a></h2>
@@ -4033,7 +4054,7 @@ corresponding translated resources included.</p>
     <span class="md-icon" title="最終更新日">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月3日 10:10:54 UTC"><span class="timeago" datetime="2026-12-03T10:10:54+00:00" locale="ja"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月3日 10:10:54 UTC">2026-12-03</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="2026年12月29日 09:03:22 UTC"><span class="timeago" datetime="2026-12-29T09:03:22+00:00" locale="ja"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="2026年12月29日 09:03:22 UTC">2026-12-29</span>
   </span>
 
     

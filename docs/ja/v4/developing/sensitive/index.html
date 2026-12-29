@@ -3812,12 +3812,12 @@ In order to get some value in logs replaced by a generic mask it is necessary:</
 </li>
 </ul>
 <p>becomes</p>
-<div class="language-text highlight"><pre><span></span><code>```js
-import {logger} from '@appium/support';
-
-this.log.info('Value: %s', logger.markSensitive(value));
-```
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>```js
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>import {logger} from '@appium/support';
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>this.log.info('Value: %s', logger.markSensitive(value));
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>```
+</span></code></pre></div>
 <p>The formatting happens via the standard Node.js's
   <a href="https://nodejs.org/api/util.html#utilformatformat-args">util.format</a> API.</p>
 <ul>

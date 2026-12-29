@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [11.1.0](https://github.com/appium/appium/compare/@appium/base-driver@11.0.3...@appium/base-driver@11.1.0) (2026-12-29)
+
+### Features
+
+* **appium:** expose initial settings to drivers before session creation ([#23336](https://github.com/appium/appium/issues/23336)) ([4c52232](https://github.com/appium/appium/commit/4c5223284c1fc6f0be4c722366545c95131ea7e5))
+
+### Bug Fixes
+
+* **base-driver:** cap the newCommandTimeout timer delay ([#23382](https://github.com/appium/appium/issues/23382)) ([31d8c93](https://github.com/appium/appium/commit/31d8c93faf6d077a8d55f462f6e029a0b9881aab))
+* **base-driver:** preserve large integer command timeouts ([#23412](https://github.com/appium/appium/issues/23412)) ([57482ed](https://github.com/appium/appium/commit/57482edc30dd32bcec60e9240a831ebf80d99cdb))
+* **base-driver:** respond with the downstream error of a ProxyRequestError ([#23379](https://github.com/appium/appium/issues/23379)) ([9a0997d](https://github.com/appium/appium/commit/9a0997db6d03fbb6e0e1544cd03db677ba68033e))
+* **execute-driver-plugin:** use https when the server listens over TLS ([#23246](https://github.com/appium/appium/issues/23246)) ([5c95032](https://github.com/appium/appium/commit/5c950328bcd1abb31b25799d1ccaa0c5b5325d51))
+
+
 ## [11.0.3](https://github.com/appium/appium/compare/@appium/base-driver@11.0.2...@appium/base-driver@11.0.3) (2026-12-09)
 
 **Note:** Version bump only for package @appium/base-driver

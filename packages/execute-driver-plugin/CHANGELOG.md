@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [9.0.3](https://github.com/appium/appium/compare/@appium/execute-driver-plugin@9.0.2...@appium/execute-driver-plugin@9.0.3) (2026-12-29)
+
+### Bug Fixes
+
+* **execute-driver-plugin:** handle trailing comments and thrown non-errors ([#23383](https://github.com/appium/appium/issues/23383)) ([8aa11ab](https://github.com/appium/appium/commit/8aa11abb2a73ce261b08dc334a17350aa4d37fad))
+* **execute-driver-plugin:** support logged values which JSON cannot represent ([#23416](https://github.com/appium/appium/issues/23416)) ([9b1b780](https://github.com/appium/appium/commit/9b1b780e00c3b2805cf721f4604ac564ca8b8ac4))
+* **execute-driver-plugin:** use https when the server listens over TLS ([#23246](https://github.com/appium/appium/issues/23246)) ([5c95032](https://github.com/appium/appium/commit/5c950328bcd1abb31b25799d1ccaa0c5b5325d51))
+
+
 ## [9.0.2](https://github.com/appium/appium/compare/@appium/execute-driver-plugin@9.0.1...@appium/execute-driver-plugin@9.0.2) (2026-12-09)
 
 **Note:** Version bump only for package @appium/execute-driver-plugin

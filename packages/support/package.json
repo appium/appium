@@ -1,6 +1,6 @@
 {
   "name": "@appium/support",
-  "version": "8.0.3",
+  "version": "8.1.0",
   "description": "Support libs used across Appium packages",
   "keywords": [
     "android",
@@ -51,8 +51,8 @@
     "test:unit": "node --test --experimental-test-module-mocks --test-concurrency=1 --enable-source-maps \"./build/test/unit/**/*.spec.js\""
   },
   "dependencies": {
-    "@appium/logger": "~3.0.0",
-    "@appium/types": "~3.1.0",
+    "@appium/logger": "^3.0.1",
+    "@appium/types": "^3.2.0",
     "asyncbox": "^7.0.0",
     "axios": "^1.20.0",
     "lockfile": "^1.0.4",
@@ -69,7 +69,7 @@
     "yazl": "^3.3.1"
   },
   "devDependencies": {
-    "@appium/tsconfig": "~2.0.0",
+    "@appium/tsconfig": "^2.0.1",
     "@types/yauzl": "^3.0.0",
     "@types/yazl": "^3.3.1"
   },

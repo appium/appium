@@ -1,6 +1,6 @@
 {
   "name": "@appium/opencv",
-  "version": "6.0.2",
+  "version": "6.0.3",
   "description": "OpenCV-related helper library",
   "keywords": [
     "android",
@@ -55,7 +55,7 @@
     "sharp": "^0.35.5"
   },
   "devDependencies": {
-    "@appium/types": "~3.1.0"
+    "@appium/types": "^3.2.0"
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",

@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.4](https://github.com/appium/appium/compare/@appium/docutils@4.0.3...@appium/docutils@4.0.4) (2026-12-29)
+
+### Bug Fixes
+
+* **docutils:** find MkDocs that is only available through Python ([#23386](https://github.com/appium/appium/issues/23386)) ([947d170](https://github.com/appium/appium/commit/947d17036ee2cadc937c1c583aed9b128d8ff8dd))
+* **docutils:** keep the environment when installing Python dependencies ([#23357](https://github.com/appium/appium/issues/23357)) ([f768578](https://github.com/appium/appium/commit/f7685786fc7ae3535a0d124a2a3a2ea7356f5a07))
+* **docutils:** pass the right options to mike serve ([#23429](https://github.com/appium/appium/issues/23429)) ([249d145](https://github.com/appium/appium/commit/249d145ad86a3558b58a526249abbb64d88d95be))
+* **docutils:** pass the right options to mkdocs serve and add site builder unit tests ([#23359](https://github.com/appium/appium/issues/23359)) ([00f3f5c](https://github.com/appium/appium/commit/00f3f5cf190f0c87c5278c31d311b9b3fbbcdf25))
+* **docutils:** report the site dir MkDocs builds into ([#23368](https://github.com/appium/appium/issues/23368)) ([4788b35](https://github.com/appium/appium/commit/4788b3532ca12874e7c16203d36908220940254c))
+* **docutils:** use the active virtual environment's Python for MkDocs ([#23366](https://github.com/appium/appium/issues/23366)) ([aca20e3](https://github.com/appium/appium/commit/aca20e30111437820ee819af10b43a8cd7095aa0))
+* **docutils:** write scaffolded files with the serializer of the task ([#23340](https://github.com/appium/appium/issues/23340)) ([a0f86c1](https://github.com/appium/appium/commit/a0f86c14388ea5bc2067ab0e45f848d5ed6c9a73))
+
+
 ## [4.0.3](https://github.com/appium/appium/compare/@appium/docutils@4.0.2...@appium/docutils@4.0.3) (2026-12-09)
 
 **Note:** Version bump only for package @appium/docutils

@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [5.0.1](https://github.com/appium/appium/compare/@appium/universal-xml-plugin@5.0.0...@appium/universal-xml-plugin@5.0.1) (2026-12-29)
+
+### Bug Fixes
+
+* **universal-xml-plugin:** locate nodes by position when the source skips hidden siblings ([#23365](https://github.com/appium/appium/issues/23365)) ([d0d2f43](https://github.com/appium/appium/commit/d0d2f43371af6f6d404ed9cbd7c916867a7656b7))
+* **universal-xml-plugin:** skip non-element nodes in transformQuery ([#23391](https://github.com/appium/appium/issues/23391)) ([b423311](https://github.com/appium/appium/commit/b4233111071d255b5747e436ad3d854aa2e3ac35))
+
+
 ## [5.0.0](https://github.com/appium/appium/compare/@appium/universal-xml-plugin@4.0.2...@appium/universal-xml-plugin@5.0.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES

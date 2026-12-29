@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.0.4](https://github.com/appium/appium/compare/@appium/storage-plugin@3.0.3...@appium/storage-plugin@3.0.4) (2026-12-29)
+
+### Bug Fixes
+
+* **storage-plugin:** do not drop uploads which take more than five minutes ([#23401](https://github.com/appium/appium/issues/23401)) ([a8331dc](https://github.com/appium/appium/commit/a8331dc4ac8b6b31c01b2ca4f331cc2dfadd9446))
+* **storage-plugin:** do not lose the first upload to a new server ([#23381](https://github.com/appium/appium/issues/23381)) ([001534c](https://github.com/appium/appium/commit/001534cde3af60fb0828518d5ee7a3b7482b833c))
+* **storage-plugin:** validate delete names and clean up failed uploads ([#23426](https://github.com/appium/appium/issues/23426)) ([c2cb778](https://github.com/appium/appium/commit/c2cb7782120f9b9d41ebed514779669a4b23e45a))
+
+
 ## [3.0.3](https://github.com/appium/appium/compare/@appium/storage-plugin@3.0.2...@appium/storage-plugin@3.0.3) (2026-12-09)
 
 **Note:** Version bump only for package @appium/storage-plugin

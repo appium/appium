@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [6.2.0](https://github.com/appium/appium/compare/@appium/images-plugin@6.1.0...@appium/images-plugin@6.2.0) (2026-12-29)
+
+### Features
+
+* **images-plugin:** add the elementsCacheOverflowPolicy setting ([#23380](https://github.com/appium/appium/issues/23380)) ([f7c4091](https://github.com/appium/appium/commit/f7c40911127f03647bc1041d2b105461751672cf))
+
+### Bug Fixes
+
+* **images-plugin:** do not scale the template again before a click ([#23423](https://github.com/appium/appium/issues/23423)) ([cc86733](https://github.com/appium/appium/commit/cc86733d5ca69d550e5692c47bbae5b0350ac0d7))
+* **images-plugin:** return only the image elements that fit into the cache ([#23374](https://github.com/appium/appium/issues/23374)) ([857714c](https://github.com/appium/appium/commit/857714ca0515353aed167b00f4a67ac1841237aa))
+
+
 ## [6.1.0](https://github.com/appium/appium/compare/@appium/images-plugin@6.0.2...@appium/images-plugin@6.1.0) (2026-12-09)
 
 ### Features

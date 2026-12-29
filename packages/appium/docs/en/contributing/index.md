@@ -89,6 +89,7 @@ Run various tests:
 ```sh
 npm run lint
 npm run test:unit
+npm run test:coverage # unit with a coverage summary
 npm run test:types
 npm run test:smoke
 npm run test:e2e

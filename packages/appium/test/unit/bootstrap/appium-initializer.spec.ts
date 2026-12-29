@@ -253,6 +253,17 @@ describe('bootstrap/appium-initializer', function () {
     });
   });
 
+  describe('config file', function () {
+    it('should name the config file if a section in it has no data', async function () {
+      const configFile = path.join(cliHome, 'no-data.yaml');
+      await writeFile(configFile, 'server:\n  # port: 31337\n');
+      await assert.rejects(init({appiumHome: cliHome, showConfig: true, configFile}), (err: Error) => {
+        assert.ok(err.message.startsWith(`Errors in config file ${configFile}:`));
+        return true;
+      });
+    });
+  });
+
   describe('coercion warnings from the command line', function () {
     function assertWarningWasRedacted(warnings: string[]): void {
       assert.strictEqual(warnings.length, 1);

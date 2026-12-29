@@ -37,9 +37,12 @@ will call into `lib/bootstrap/config-file.js` to load and/or search for a config
 
     It is not an error if configuration isn't found!
 
-The [`lilconfig`](https://npm.im/lilconfig) package provides the search & load functionality; refer
-to its documentation for more information about the search paths. Additionally, Appium provides
-support for config files written in YAML via the package [`yaml`](https://npm.im/yaml).
+The [`lilconfig`](https://npm.im/lilconfig) package provides the search & load functionality.
+Appium goes up the directory tree itself, and asks it for each of the filenames in
+`CONFIG_SEARCH_PLACES` in `lib/bootstrap/config-file.ts`. The
+[Config Guide](../guides/config.md#supported-config-file-locations) describes the order in which
+they are tried. Additionally, Appium provides support for config files written in YAML via the
+package [`yaml`](https://npm.im/yaml).
 
 If a config file is found and successfully [validated](#validation), the result will be merged with
 a set of defaults and any additional CLI arguments. CLI arguments have precedence over config

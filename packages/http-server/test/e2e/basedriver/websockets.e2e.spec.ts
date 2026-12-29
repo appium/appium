@@ -74,6 +74,7 @@ describe('Websockets (e2e)', function () {
       const client = connect(t, url);
       await expectGreeting(client, t.signal);
       const closed = once(client, 'close', {signal: t.signal});
+      closed.catch(() => {});
       assert.strictEqual(await baseServer.removeWebSocketHandler(endpoint), true);
       await closed;
       assert.strictEqual(Object.keys(await baseServer.getWebSocketHandlers()).length, 0);

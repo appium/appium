@@ -84,8 +84,14 @@ describe('BaseDriver', function () {
       driver.deleteSession = async () => {
         throw error;
       };
+      let teardown: Promise<void> | undefined;
+      driver.onUnexpectedShutdown((_err, promise) => {
+        teardown = promise;
+      });
       await assert.rejects(driver.startUnexpectedShutdown(), (actual) => actual === error);
       assert.equal(driver.shutdownUnexpectedly, false);
+      assert.ok(teardown);
+      await teardown;
     });
   });
 

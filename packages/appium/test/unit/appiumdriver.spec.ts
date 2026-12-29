@@ -1499,6 +1499,28 @@ describe('AppiumDriver', function () {
         await new Promise((resolve) => setImmediate(resolve));
         assert.ok(!Object.keys(appium.sessions).includes(sessionId));
       });
+      it('should wait for a timed out session when the server shuts down', async function () {
+        const driver = new FakeDriver();
+        const teardown = Promise.withResolvers<void>();
+        const deleteSession = sandbox.stub(driver, 'deleteSession').returns(teardown.promise);
+        driver.sessionId = SESSION_ID;
+        appium.sessions[SESSION_ID] = driver;
+        appium.attachUnexpectedShutdownHandler(driver, SESSION_ID);
+        const unexpectedShutdown = driver.startUnexpectedShutdown(new Error('New Command Timeout expired'));
+        assert.strictEqual(appium.sessions[SESSION_ID], undefined);
+        let isShutDown = false;
+        const shutdown = appium.shutdown().then(() => {
+          isShutDown = true;
+        });
+        try {
+          await new Promise((resolve) => setImmediate(resolve));
+          assert.strictEqual(isShutDown, false);
+        } finally {
+          teardown.resolve();
+        }
+        await Promise.all([shutdown, unexpectedShutdown]);
+        assert.strictEqual(deleteSession.callCount, 1);
+      });
       it('should close bidi sockets if the inner driver unexpectedly exits', async function () {
         const [sessionId] = (await appium.createSession(structuredClone(W3C_CAPS))).value!;
         const closed: number[] = [];

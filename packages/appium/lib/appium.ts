@@ -142,8 +142,8 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   // Sessions may start after another server has been initialized in the same process.
   private readonly getExtensionDefaults = captureExtensionDefaults();
 
-  /** Inner driver deleteSession calls that are still running, by session id */
-  private readonly pendingTeardowns = new Map<string, Promise<unknown>>();
+  /** Inner driver teardowns that are still running */
+  private readonly pendingTeardowns = new Set<Promise<unknown>>();
 
   /**
    * @param opts - CLI/server options (address, port, security, default capabilities, etc.)
@@ -438,7 +438,10 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
    * notify plugins.
    */
   attachUnexpectedShutdownHandler(driver: ExternalDriver, innerSessionId: string): void {
-    const onShutdown = async (cause: Error = new Error('Unknown error')) => {
+    const onShutdown = async (cause: Error = new Error('Unknown error'), teardown?: Promise<void>) => {
+      if (teardown) {
+        void this.trackTeardown(teardown);
+      }
       this.log.warn(`Ending session, cause was '${cause.message}'`);
 
       if (this.sessionPlugins[innerSessionId]) {
@@ -488,12 +491,9 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       // second deleteSession call meanwhile
       delete this.sessions[sessionId];
       this.cleanupBidiSockets(sessionId);
-      const teardown = dstSession.deleteSession(sessionId);
-      this.pendingTeardowns.set(sessionId, teardown);
-
       return markResponseEnvelope({
         protocol: PROTOCOLS.W3C,
-        value: await teardown,
+        value: await this.trackTeardown(dstSession.deleteSession(sessionId)),
       });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -507,7 +507,6 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       // make the session unavailable, because who knows what state it might
       // be in otherwise
       if (dstSession) {
-        this.pendingTeardowns.delete(sessionId);
         this.log.info(`Removing session ${sessionId} from our master session list`);
         this.deleteLinkedSessionObjects(sessionId);
       }
@@ -521,7 +520,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   async deleteAllSessions(opts: {force?: boolean; reason?: string} = {}): Promise<void> {
     const sessionsCount = Object.keys(this.sessions).length;
     // A second deleteSession or startUnexpectedShutdown call would run the driver teardown twice
-    const teardowns = [...this.pendingTeardowns.values()];
+    const teardowns = [...this.pendingTeardowns];
     if (0 === sessionsCount && 0 === teardowns.length) {
       this.log.debug('There are no active sessions for cleanup');
       return;
@@ -878,6 +877,16 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
     delete this.sessions[sessionId];
     delete this.sessionPlugins[sessionId];
     delete this.sessionIpcs[sessionId];
+  }
+
+  /** Lets `deleteAllSessions` wait for the given inner driver teardown */
+  private async trackTeardown<T>(teardown: Promise<T>): Promise<T> {
+    this.pendingTeardowns.add(teardown);
+    try {
+      return await teardown;
+    } finally {
+      this.pendingTeardowns.delete(teardown);
+    }
   }
 
   private createSessionTracker() {

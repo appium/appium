@@ -971,7 +971,7 @@ this.onUnexpectedShutdown(handler)
 ```
 
 `handler` should be a function which receives an error object (representing the reason for the
-unexpected shutdown).
+unexpected shutdown) and a promise that resolves when the session cleanup is over.
 
 ### Send messages to plugins running on the same session
 

@@ -227,14 +227,16 @@ export class BaseDriver<
   async startUnexpectedShutdown(
     err: Error = new errors.NoSuchDriverError('The driver was unexpectedly shut down!'),
   ): Promise<void> {
-    this.eventEmitter.emit(ON_UNEXPECTED_SHUTDOWN_EVENT, err); // allow others to listen for this
-    this.shutdownUnexpectedly = true;
+    const teardown = Promise.withResolvers<void>();
     try {
+      this.eventEmitter.emit(ON_UNEXPECTED_SHUTDOWN_EVENT, err, teardown.promise); // allow others to listen for this
+      this.shutdownUnexpectedly = true;
       if (this.sessionId !== null) {
         await this.deleteSession(this.sessionId);
       }
     } finally {
       this.shutdownUnexpectedly = false;
+      teardown.resolve();
     }
   }
 

@@ -188,7 +188,7 @@ async function prepareWebSockets(
       log.info(`The ${eventsPathname} web socket connection has notified about an error: ${e.message}`);
     });
     const onStatus = (value: unknown) => {
-      if (wsUpstream.readyState === undefined || wsUpstream.readyState === wsUpstream.OPEN) {
+      if (wsUpstream.readyState === wsUpstream.OPEN) {
         wsUpstream.send(JSON.stringify(value));
       }
     };

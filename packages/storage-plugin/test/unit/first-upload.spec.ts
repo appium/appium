@@ -42,7 +42,10 @@ describe('first upload to a new server', function () {
     const {value} = await callAdd();
 
     const status = Promise.withResolvers<string>();
-    webSockets[value.ws.events].emit('connection', Object.assign(new EventEmitter(), {send: status.resolve}));
+    webSockets[value.ws.events].emit(
+      'connection',
+      Object.assign(new EventEmitter(), {OPEN: 1, readyState: 1, send: status.resolve}),
+    );
     const stream = Object.assign(new EventEmitter(), {close: () => {}});
     webSockets[value.ws.stream].emit('connection', stream);
     setImmediate(() => {

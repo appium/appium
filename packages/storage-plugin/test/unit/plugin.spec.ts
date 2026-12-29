@@ -356,7 +356,7 @@ describe('StoragePlugin routes', function () {
       ttlMs = body.value.ttlMs;
       const events = new EventEmitter();
       status = new Promise((resolve) => {
-        Object.assign(events, {send: resolve});
+        Object.assign(events, {OPEN: 1, readyState: 1, send: resolve});
       });
       server.webSocketsMapping[body.value.ws.events].emit('connection', events);
       stream = Object.assign(new EventEmitter(), {close: () => {}});

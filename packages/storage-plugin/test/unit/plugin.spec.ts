@@ -73,6 +73,46 @@ describe('StoragePlugin routes', function () {
     }
   });
 
+  it('should stop sending status updates to closed events connections', async function () {
+    const server = makeServer();
+    const reset = await routeCaller('/appium/storage/reset', '', server);
+    try {
+      await reset({});
+      const content = Buffer.from('hello');
+      const sha1 = createHash('sha1').update(content).digest('hex');
+      const callRoute = await routeCaller('/appium/storage/add', '', server);
+      const {body} = await callRoute({name: 'closed-events.apk', sha1});
+      const eventsServer = server.webSocketsMapping[body.value.ws.events];
+      const streamServer = server.webSocketsMapping[body.value.ws.stream];
+
+      const closedSend = sinon.stub();
+      const closedEvents = Object.assign(new EventEmitter(), {
+        OPEN: 1,
+        readyState: 1,
+        send: closedSend,
+      });
+      eventsServer.emit('connection', closedEvents);
+      closedEvents.readyState = 3;
+      closedEvents.emit('close');
+
+      const activeEvents = new EventEmitter();
+      const activeStatus = new Promise<string>((resolve) => {
+        Object.assign(activeEvents, {OPEN: 1, readyState: 1, send: resolve});
+      });
+      eventsServer.emit('connection', activeEvents);
+
+      const stream = Object.assign(new EventEmitter(), {close: () => {}});
+      streamServer.emit('connection', stream);
+      await setImmediate();
+      stream.emit('message', content);
+      assert.deepEqual(JSON.parse(await activeStatus), {value: {success: true, name: 'closed-events.apk', sha1}});
+      assert.strictEqual(closedSend.callCount, 0);
+    } finally {
+      await reset({});
+      await closeSockets(server);
+    }
+  });
+
   for (const sha1 of ['['.repeat(40), '/'.repeat(40), 'g'.repeat(40), Array(40).fill('a')]) {
     it(`should reject invalid SHA1 input ${JSON.stringify(sha1)} before mounting sockets`, async function () {
       const server = makeServer();
@@ -316,7 +356,7 @@ describe('StoragePlugin routes', function () {
       ttlMs = body.value.ttlMs;
       const events = new EventEmitter();
       status = new Promise((resolve) => {
-        Object.assign(events, {send: resolve});
+        Object.assign(events, {OPEN: 1, readyState: 1, send: resolve});
       });
       server.webSocketsMapping[body.value.ws.events].emit('connection', events);
       stream = Object.assign(new EventEmitter(), {close: () => {}});

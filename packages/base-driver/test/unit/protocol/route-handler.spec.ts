@@ -287,6 +287,59 @@ describe('protocol/route-handler', function () {
       assert.equal(calls.length, 1);
     });
 
+    it('should call getDeviceTime without a format for a GET request', async function () {
+      const {driver, calls} = createMockDriver();
+      const {app, routes} = createMockApp();
+      routeConfiguringFunction(driver)(app);
+      const route = '/session/:sessionId/appium/device/system_time';
+
+      // The body is undefined if the request has none
+      for (const body of [undefined, {format: 'YYYY'}]) {
+        const resState = createMockRes();
+        routes.get(`GET ${route}`)!(
+          createMockReq({method: 'GET', path: route, params: {sessionId: 'sid-1'}, body}),
+          resState.res,
+        );
+        await resState.done;
+        assert.equal(resState.statusCode, 200);
+      }
+
+      assert.deepEqual(calls, [
+        {cmd: 'getDeviceTime', args: [undefined, 'sid-1']},
+        {cmd: 'getDeviceTime', args: [undefined, 'sid-1']},
+      ]);
+    });
+
+    it('should treat a missing request body as an empty object', async function () {
+      const {driver, calls} = createMockDriver();
+      const {app, routes} = createMockApp();
+      const extraMethodMap = {
+        '/session/:sessionId/optional': {
+          GET: {command: 'optionalCmd', payloadParams: {optional: ['flag']}},
+        },
+        '/session/:sessionId/required': {
+          DELETE: {command: 'requiredCmd', payloadParams: {required: ['name']}},
+        },
+      } as unknown as MethodMap<any>;
+      routeConfiguringFunction(driver)(app, {extraMethodMap});
+      const send = async (method: string, route: string) => {
+        const resState = createMockRes();
+        routes.get(`${method} ${route}`)!(
+          createMockReq({method, path: route, params: {sessionId: 'sid-1'}, body: undefined}),
+          resState.res,
+        );
+        await resState.done;
+        return resState;
+      };
+
+      assert.equal((await send('GET', '/session/:sessionId/optional')).statusCode, 200);
+      const missingRequired = await send('DELETE', '/session/:sessionId/required');
+      assert.equal(missingRequired.statusCode, 400);
+      assert.equal((missingRequired.body as any).value.error, 'invalid argument');
+
+      assert.deepEqual(calls, [{cmd: 'optionalCmd', args: [undefined, 'sid-1']}]);
+    });
+
     it('should return 405 NotImplementedError for routes with no command defined', async function () {
       const {driver} = createMockDriver();
       const {app, routes} = createMockApp();

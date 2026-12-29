@@ -164,13 +164,21 @@ export const findMike = async () => {
 };
 
 /**
- * Finds the `python3` or `python` executable in the user's `PATH`.
- *
- * `python3` is preferred over `python`, since the latter could be Python 2.
+ * Prefer the active virtual environment's `python` on PATH. Windows virtual
+ * environments may not provide `python3`, so that name can resolve outside the environment.
+ * Otherwise prefer `python3`, since `python` could be Python 2.
  */
-export const findPython = util.memoize(
-  async (): Promise<string | null> => (await whichPython3()) ?? (await whichPython()),
-);
+export const findPython = util.memoize(async (): Promise<string | null> => {
+  const venv = process.env.VIRTUAL_ENV;
+  if (venv) {
+    const python = await whichPython();
+    const binDir = path.join(venv, process.platform === 'win32' ? 'Scripts' : 'bin');
+    if (python && path.relative(binDir, path.dirname(python)) === '') {
+      return python;
+    }
+  }
+  return (await whichPython3()) ?? (await whichPython());
+});
 
 /**
  * Check if a path to Python exists, otherwise raise DocutilsError

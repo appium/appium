@@ -53,7 +53,7 @@
   "dependencies": {
     "@appium/support": "8.0.3",
     "asyncbox": "7.1.0",
-    "lru-cache": "11.6.6",
+    "lru-cache": "11.6.8",
     "ws": "8.23.4"
   },
   "devDependencies": {

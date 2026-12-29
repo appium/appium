@@ -115,6 +115,17 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   /** Set during server init before listen; tests may assign a mock after construction. */
   driverConfig!: DriverConfig;
 
+  private selectedMatcher?: Pick<DriverConfig, 'findMatchingDriver' | 'getAutomationNames'>;
+
+  /** Session matching and feature scopes must use the same per-server selection. */
+  get driverMatcher() {
+    return this.selectedMatcher ?? this.driverConfig;
+  }
+
+  set driverMatcher(matcher: Pick<DriverConfig, 'findMatchingDriver' | 'getAutomationNames'>) {
+    this.selectedMatcher = matcher;
+  }
+
   /** Set when the HTTP server is created in server bootstrap. */
   server!: AppiumServer;
 
@@ -330,7 +341,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         driver: InnerDriver,
         version: driverVersion,
         driverName,
-      } = await this.driverConfig.findMatchingDriver(desiredCaps);
+      } = await this.driverMatcher.findMatchingDriver(desiredCaps);
       this.printNewSessionAnnouncement(InnerDriver.name, driverVersion, InnerDriver.baseVersion);
 
       if (this.args.sessionOverride) {

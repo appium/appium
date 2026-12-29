@@ -1,18 +1,12 @@
 import type {ServerOpts} from '@appium/http-server';
 import {util} from '@appium/support';
 import type {AppiumServer} from '@appium/types';
-import type {
-  Args,
-  CliCommand,
-  CliCommandServer,
-  CliCommandSetupSubcommand,
-  CliExtensionSubcommand,
-} from 'appium/types/index.js';
+import type {CliCommand, CliCommandServer} from 'appium/types/index.js';
 
-import {getActiveDrivers, getActivePlugins} from '../extension/index.js';
+import {getActivePlugins, loadActiveDrivers} from '../extension/index.js';
 import {log as logger} from '../logger.js';
 import type {InitResult, ServerInitData} from './init-types.js';
-import {buildServerOpts, createAppiumServer, determineAppiumHomeSource, logStartupInfo} from './main-helpers.js';
+import {buildServerOpts, createAppiumServer, logStartupInfo} from './main-helpers.js';
 
 const MAX_SERVER_PROCESS_LISTENERS = 100;
 
@@ -25,21 +19,16 @@ export class AppiumMainRunner {
    * For non-server commands, `initResult` is empty and this resolves to `undefined`.
    *
    * @param initResult - Output of {@link AppiumInitializer.init}
-   * @param args - Original args (used to describe `appiumHome` source in logs)
    */
-  async run<
-    Cmd extends CliCommand = CliCommandServer,
-    SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
-  >(
+  async run<Cmd extends CliCommand = CliCommandServer>(
     initResult: InitResult<Cmd>,
-    args?: Args<Cmd, SubCmd>,
   ): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
     if (util.isEmpty(initResult)) {
       return undefined as Cmd extends CliCommandServer ? AppiumServer : void;
     }
 
-    const {appiumDriver, pluginConfig, driverConfig, parsedArgs, appiumHome} = initResult as ServerInitData;
-
+    const {appiumDriver, driverConfig, pluginConfig, parsedArgs, appiumHome, appiumHomeSourceName, driverEntries} =
+      initResult as ServerInitData;
     const pluginClasses = await getActivePlugins(
       pluginConfig,
       parsedArgs.pluginsImportChunkSize,
@@ -55,15 +44,17 @@ export class AppiumMainRunner {
     // the rules are enforced by the shared app download helper of every driver
     appiumDriver.helpers.setAppUrlRules(parsedArgs.appUrlRules);
 
-    const appiumHomeSourceName = determineAppiumHomeSource(args?.appiumHome);
     logger.debug(`The ${appiumHomeSourceName}: ${appiumHome}`);
 
-    const driverClasses = await getActiveDrivers(
-      driverConfig,
-      parsedArgs.driversImportChunkSize,
-      parsedArgs.useDrivers,
+    const drivers = await loadActiveDrivers(driverConfig, parsedArgs.driversImportChunkSize, driverEntries);
+    appiumDriver.driverMatcher = drivers.matcher;
+    const {serverOpts, normalizedBasePath} = buildServerOpts(
+      appiumDriver,
+      parsedArgs,
+      drivers.classes,
+      pluginClasses,
+      drivers.hookNames,
     );
-    const {serverOpts, normalizedBasePath} = buildServerOpts(appiumDriver, parsedArgs, driverClasses, pluginClasses);
 
     const server = await this.startHttpServer(serverOpts, appiumDriver, normalizedBasePath);
     if (!server) {
@@ -75,7 +66,7 @@ export class AppiumMainRunner {
 
     this.attachSignalHandlers(appiumDriver, server);
 
-    driverConfig.print();
+    drivers.print();
     pluginConfig.print([...pluginClasses.values()]);
 
     return server as Cmd extends CliCommandServer ? AppiumServer : void;

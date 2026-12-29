@@ -4,6 +4,7 @@ import type {
   CliCommandServer,
   CliCommandSetupSubcommand,
   CliExtensionSubcommand,
+  MainArgs,
   ParsedArgs,
 } from 'appium/types/index.js';
 
@@ -18,6 +19,9 @@ export type ServerInitData = ExtensionConfigs & {
   appiumDriver: AppiumDriver;
   parsedArgs: ParsedArgs<CliCommandServer>;
   appiumHome: string;
+  appiumHomeSourceName: string;
+  /** Final driver list after applying programmatic, CLI and config-file precedence. */
+  driverEntries: NonNullable<MainArgs['useDrivers']>;
 };
 
 /** Discriminated by CLI command: server subcommand yields {@link ServerInitData}; otherwise {@link ExtCommandInitResult}. */

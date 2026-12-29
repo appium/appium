@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
+import {BaseDriver} from '@appium/base-driver';
 import {console as supportConsole} from '@appium/support';
+import type {DriverClass} from '@appium/types';
+import type {ParsedArgs} from 'appium/types/index.js';
 import type {SinonSandbox, SinonSpy} from 'sinon';
 import {createSandbox} from 'sinon';
 
-import {inspect, showBuildInfo} from '../../../lib/bootstrap/main-helpers.js';
+import {AppiumDriver} from '../../../lib/appium.js';
+import {buildServerOpts, inspect, showBuildInfo} from '../../../lib/bootstrap/main-helpers.js';
 import {getBuildInfo} from '../../../lib/helpers/build.js';
 import {log as logger} from '../../../lib/logger.js';
+import {finalizeSchema, getDefaultsForSchema} from '../../../lib/schema/schema.js';
 
 describe('bootstrap/main-helpers', function () {
   let sandbox: SinonSandbox;
@@ -41,5 +46,29 @@ describe('bootstrap/main-helpers', function () {
       inspect({foo: 'bar'});
       assert.match(supportConsole.stripColors(infoLog.firstCall.firstArg), /\{\s*\n*foo:\s'bar'\s*\n*\}/);
     });
+  });
+
+  describe('buildServerOpts()', function () {
+    for (const {useDrivers, hasProgrammaticDrivers} of [
+      {useDrivers: [], hasProgrammaticDrivers: false},
+      {useDrivers: ['installed'], hasProgrammaticDrivers: false},
+      {useDrivers: [], hasProgrammaticDrivers: true},
+    ]) {
+      it(`should ${hasProgrammaticDrivers ? 'normalize' : 'preserve'} hook arguments for ${JSON.stringify(useDrivers)}`, async function () {
+        await finalizeSchema();
+        const parsedArgs = {...getDefaultsForSchema(false), useDrivers} as ParsedArgs;
+        const appium = new AppiumDriver(parsedArgs as unknown as ConstructorParameters<typeof AppiumDriver>[0]);
+        const classes = new Map([[BaseDriver as unknown as DriverClass, 'active']]);
+        const {serverOpts} = buildServerOpts(
+          appium,
+          parsedArgs,
+          classes,
+          new Map(),
+          hasProgrammaticDrivers ? [...classes.values()] : useDrivers,
+        );
+        assert.deepEqual(serverOpts.cliArgs?.useDrivers, hasProgrammaticDrivers ? ['active'] : useDrivers);
+        assert.deepEqual(parsedArgs.useDrivers, useDrivers);
+      });
+    }
   });
 });

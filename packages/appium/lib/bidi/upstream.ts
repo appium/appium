@@ -243,12 +243,7 @@ type CommandResponse =
 
 function parseCommandResponse(data: unknown): CommandResponse | undefined {
   try {
-    const payload = Array.isArray(data)
-      ? Buffer.concat(data)
-      : Buffer.isBuffer(data)
-        ? data
-        : Buffer.from(data as ArrayBuffer);
-    const response = JSON.parse(payload.toString());
+    const response = JSON.parse(toBuffer(data).toString());
     if (typeof response.id === 'number' && ['success', 'error'].includes(response.type)) {
       return response;
     }
@@ -256,4 +251,11 @@ function parseCommandResponse(data: unknown): CommandResponse | undefined {
     // opaque upstream frames are forwarded as they are
   }
   return undefined;
+}
+
+function toBuffer(data: unknown): Buffer {
+  if (Array.isArray(data)) {
+    return Buffer.concat(data);
+  }
+  return Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
 }

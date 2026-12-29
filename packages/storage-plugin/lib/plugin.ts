@@ -161,6 +161,9 @@ async function prepareWebSockets(
     return [streamPathname, eventsPathname];
   }
 
+  // The storage must exist before a client connects: anything it sends while the connection handler
+  // waits for the storage is lost, because nothing listens for the messages yet
+  const storage = await getStorageSingleton();
   const streamServer = new WebSocketServer({
     noServer: true,
   });
@@ -184,15 +187,24 @@ async function prepareWebSockets(
     wsUpstream.on('error', (e) => {
       log.info(`The ${eventsPathname} web socket connection has notified about an error: ${e.message}`);
     });
-    signaler.on('status', (value) => wsUpstream.send(JSON.stringify(value)));
+    const onStatus = (value: unknown) => {
+      if (wsUpstream.readyState === wsUpstream.OPEN) {
+        wsUpstream.send(JSON.stringify(value));
+      }
+    };
+    signaler.on('status', onStatus);
+    wsUpstream.once('close', () => {
+      signaler.off('status', onStatus);
+    });
   });
   eventsServer.on('error', (e) => {
     log.info(`The ${eventsPathname} web socket server has notified about an error: ${e.message}`);
   });
   streamServer.on('connection', async (wsUpstream: WebSocket) => {
     log.info(`Starting a new server storage upload of '${itemOptions.name}' at ${streamPathname}`);
-    const storage = await getStorageSingleton();
     try {
+      // an upload may take longer than the TTL, so only expire it if the client stops sending data
+      wsUpstream.on('message', () => cache.get(commonPathname, {updateAgeOnGet: true}));
       await storage.add(itemOptions, wsUpstream);
       const successEvent = {
         value: {

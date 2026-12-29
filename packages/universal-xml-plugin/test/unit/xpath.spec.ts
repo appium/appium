@@ -115,6 +115,19 @@ describe('xpath functions', function () {
       });
       assert.equal(transformQuery('//blah', xml, false), null);
     });
+    it('should skip non-element nodes returned by xpath queries', async function () {
+      const source =
+        '<hierarchy index="0" class="hierarchy">' +
+        '<android.widget.Button index="0" class="android.widget.Button" text="OK">OK</android.widget.Button>' +
+        '</hierarchy>';
+      const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+      assert.equal(transformQuery('//Button/@text', xml, false), null);
+      assert.equal(transformQuery('//Button/@text', xml, true), null);
+      assert.equal(transformQuery('//Button/text()', xml, false), null);
+      assert.equal(transformQuery('/', xml, false), null);
+      assert.equal(transformQuery('//Button/@text | //Button', xml, true), '/*[1]/*[1]');
+      assert.equal(transformQuery('//node()', xml, true), '/*[1] | /*[1]/*[1]');
+    });
   });
   describe('getNodeAttrVal', function () {
     it('should get the attribute for a node', async function () {

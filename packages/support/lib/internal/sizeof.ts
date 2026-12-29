@@ -4,82 +4,67 @@ const ECMA_SIZES = Object.freeze({
   NUMBER: 8,
 });
 
-type SizeCalculator = (obj: unknown) => number;
-
-/** Calculates the in-depth size in memory of the given value in bytes (borrowed from https://github.com/miktam/sizeof). */
-export function sizeOf(obj: unknown): number {
-  return getCalculator(new WeakSet())(obj);
+/** Estimates the size in bytes of a value, counting each object once (adapted from https://github.com/miktam/sizeof). */
+export function sizeOf(value: unknown): number {
+  return measure(value, new WeakSet());
 }
 
-function extractAllProperties(obj: object): (string | symbol)[] {
-  const stringProperties: (string | symbol)[] = [];
-  for (const prop in obj) {
-    stringProperties.push(prop);
+function measure(value: unknown, seen: WeakSet<object>): number {
+  switch (typeof value) {
+    case 'string':
+      return value.length * ECMA_SIZES.STRING;
+    case 'boolean':
+      return ECMA_SIZES.BOOLEAN;
+    case 'number':
+      return ECMA_SIZES.NUMBER;
+    case 'symbol':
+      return (value.description?.length ?? 0) * ECMA_SIZES.STRING;
+    case 'object':
+      return measureObject(value, seen);
+    default:
+      return 0;
   }
-  if (typeof Object.getOwnPropertySymbols === 'function') {
-    stringProperties.push(...Object.getOwnPropertySymbols(obj));
-  }
-  return stringProperties;
 }
 
-function _getSizeOfObject(seen: WeakSet<object>, object: object): number {
-  if (object == null) {
+function measureObject(value: object | null, seen: WeakSet<object>): number {
+  if (value === null || seen.has(value)) {
     return 0;
+  }
+  seen.add(value);
+
+  if (Buffer.isBuffer(value)) {
+    return value.length;
+  }
+  if (Array.isArray(value)) {
+    let bytes = 0;
+    for (let i = 0, length = value.length; i < length; i++) {
+      if (i in value) {
+        bytes += measure(value[i], seen);
+      }
+    }
+    return bytes;
   }
 
   let bytes = 0;
-  const properties = extractAllProperties(object);
-  const calc = getCalculator(seen);
-  for (const key of properties) {
-    const val = (object as Record<string | symbol, unknown>)[key];
-    if (typeof val === 'object' && val != null && !Array.isArray(val)) {
-      if (seen.has(val as object)) {
-        continue;
-      }
-      seen.add(val as object);
-    }
-
-    bytes += calc(key);
+  for (const key of getPropertyKeys(value)) {
+    const property = (value as Record<string | symbol, unknown>)[key];
+    bytes += measure(key, seen);
     try {
-      bytes += calc(val);
+      bytes += measure(property, seen);
     } catch (ex) {
       if (ex instanceof RangeError) {
         bytes = 0;
       }
     }
   }
-
   return bytes;
 }
 
-function getCalculator(seen: WeakSet<object>): SizeCalculator {
-  return function calculator(obj: unknown): number {
-    if (Buffer.isBuffer(obj)) {
-      return (obj as Buffer).length;
-    }
-
-    switch (typeof obj) {
-      case 'string':
-        return obj.length * ECMA_SIZES.STRING;
-      case 'boolean':
-        return ECMA_SIZES.BOOLEAN;
-      case 'number':
-        return ECMA_SIZES.NUMBER;
-      case 'symbol':
-        return typeof Symbol.keyFor === 'function' && Symbol.keyFor(obj)
-          ? (Symbol.keyFor(obj) as string).length * ECMA_SIZES.STRING
-          : (obj.toString().length - 8) * ECMA_SIZES.STRING;
-      case 'object':
-        if (Array.isArray(obj)) {
-          if (seen.has(obj)) {
-            return 0;
-          }
-          seen.add(obj);
-          return obj.map(getCalculator(seen)).reduce((acc, curr) => acc + curr, 0);
-        }
-        return _getSizeOfObject(seen, obj as object);
-      default:
-        return 0;
-    }
-  };
+function getPropertyKeys(obj: object): (string | symbol)[] {
+  const keys: (string | symbol)[] = [];
+  for (const key in obj) {
+    keys.push(key);
+  }
+  keys.push(...Object.getOwnPropertySymbols(obj));
+  return keys;
 }

@@ -100,8 +100,12 @@ describe('utils/npm', function () {
     describe('declared install script policy', function () {
       // Mocks the lookups (`pack` resolves the version, `view` reads its policy) and records the
       // package.json of the Appium home as `npm install` sees it
-      const mockLookup = (command: string, {version, allowScripts}: Lookup) =>
-        command === 'pack' ? {json: [{name: 'pkg', version}]} : command === 'view' ? {json: {allowScripts}} : {};
+      const mockLookup = (command: string, {version, allowScripts}: Lookup) => {
+        if (command === 'pack') {
+          return {json: [{name: 'pkg', version}]};
+        }
+        return command === 'view' ? {json: {allowScripts}} : {};
+      };
       const stubExec = (npm: NPM, t: TestContext, cwd: string, lookup: Lookup) => {
         const seen: {atInstall?: any} = {};
         const exec = t.mock.method(npm, 'exec', async (command: string) => {

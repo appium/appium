@@ -186,11 +186,14 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
   }
 
   /**
-   * Renders the config's pending manifest-validation summary (from the `loadExtensions()` call at
-   * CLI startup) through this command's own JSON-mode-aware console, so it's suppressed under
-   * `--json` just like any other non-JSON output.
+   * Renders the pending load warnings of the manifest and the config's pending manifest-validation
+   * summary (from the `loadExtensions()` call at CLI startup) through this command's own
+   * JSON-mode-aware console, so they're suppressed under `--json` just like any other non-JSON output.
    */
   printPendingValidationSummary(): void {
+    for (const warning of this.config.manifest.loadWarnings) {
+      this.log.warn(warning);
+    }
     this.config.printValidationSummary(this.log);
   }
 
@@ -1410,7 +1413,12 @@ function receiptToManifest<ExtType extends ExtensionType>(receipt: ExtInstallRec
  */
 async function getRemoteExtensionLatestStableMajors(pkgName: string, cwd?: string): Promise<string[]> {
   const info = (await npm.getPackageInfo(pkgName, ['versions'], cwd)) as unknown;
-  const versions = Array.isArray(info) ? (info as string[]) : typeof info === 'string' ? [info] : [];
+  let versions: string[] = [];
+  if (Array.isArray(info)) {
+    versions = info;
+  } else if (typeof info === 'string') {
+    versions = [info];
+  }
   const stableVersionsDesc = versions.filter((v) => semver.valid(v) && !semver.prerelease(v)).sort(semver.rcompare);
   const latestPerMajor = new Map<number, string>();
   for (const v of stableVersionsDesc) {

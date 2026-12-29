@@ -218,12 +218,11 @@ describe('ExtensionCommand', function () {
 
           for (const input of ['unknown', pkgName.slice(0, -1), `${pkgName}@1.0.0`, `${scopedPkgName}@1.0.0`]) {
             it(`should reject ${input} without changing the installed-extension error`, async function () {
-              const message =
-                command === 'uninstall'
-                  ? `Can't uninstall ${type} '${input}'; it is not installed`
-                  : command === 'update'
-                    ? `The ${type} "${input}" was not installed, so can't be updated`
-                    : `The ${type} "${input}" is not installed`;
+              const messages: Record<string, string> = {
+                uninstall: `Can't uninstall ${type} '${input}'; it is not installed`,
+                update: `The ${type} "${input}" was not installed, so can't be updated`,
+              };
+              const message = messages[command] ?? `The ${type} "${input}" is not installed`;
               await assert.rejects(invoke(command, input), {message});
               sinon.assert.notCalled(uninstallStub);
               sinon.assert.notCalled(removeStub);

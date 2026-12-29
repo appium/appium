@@ -1,7 +1,6 @@
 {
   "name": "appium",
   "version": "4.1.0",
-  "gitHead": "f7b20335eab4022e5cbbb627ec86866a994444f8",
   "description": "Automation for Apps.",
   "keywords": [
     "android",
@@ -78,12 +77,12 @@
     "ajv-formats": "3.0.1",
     "argparse": "3.0.5",
     "asyncbox": "7.1.0",
-    "axios": "1.22.0",
+    "axios": "1.23.0",
     "lilconfig": "3.1.5",
-    "lru-cache": "11.6.3",
+    "lru-cache": "11.6.8",
     "normalize-package-data": "9.0.0",
     "semver": "7.8.6",
-    "teen_process": "5.0.2",
+    "teen_process": "5.1.0",
     "winston": "3.19.0",
     "ws": "8.23.4",
     "yaml": "2.9.1",

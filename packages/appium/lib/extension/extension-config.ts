@@ -11,12 +11,14 @@ import {APPIUM_VER} from '../helpers/build.js';
 import {log} from '../logger.js';
 import type {SchemaObject} from '../schema/ajv.js';
 import {ALLOWED_SCHEMA_EXTENSIONS, isAllowedSchemaFileExtension, registerSchema} from '../schema/schema.js';
-import {capitalize, resolveFrom} from '../utils/index.js';
+import {capitalize, readPackage, resolveFrom} from '../utils/index.js';
 import type {ExtensionList, ExtensionListData, InstalledExtensionListData} from './list-types.js';
 import {INSTALL_TYPES, manifestValidator} from './manifest/index.js';
-import type {ExtManifestProblem, Manifest} from './manifest/index.js';
+import type {ExtManifestProblem, Manifest, ReplacedExtension} from './manifest/index.js';
 
 const DEFAULT_ENTRY_POINT = 'index.js';
+// A schema is parsed as JSON or loaded with `import()`, which can also load what is exported for `require()`.
+const SCHEMA_EXPORT_CONDITIONS: ReadonlySet<string> = new Set(['node', 'import', 'require', 'module-sync']);
 // Counter for `APPIUM_RELOAD_EXTENSIONS` cache-busting; `Date.now()` alone can collide when two
 // reloads happen within the same millisecond, which would serve the stale cached module.
 let reloadCounter = 0;
@@ -44,6 +46,8 @@ interface ExtensionValidationSummary {
   checkedCount: number;
   errorSummaries: string[];
   warningSummaries: string[];
+  /** One message per extension that replaces others. */
+  replacementSummaries: string[];
 }
 
 /** Minimal logger shape needed to render a {@linkcode ExtensionValidationSummary}. */
@@ -56,6 +60,7 @@ const EMPTY_VALIDATION_SUMMARY: ExtensionValidationSummary = {
   checkedCount: 0,
   errorSummaries: [],
   warningSummaries: [],
+  replacementSummaries: [],
 };
 
 /**
@@ -108,7 +113,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
   }
 
   private static async _readExtensionSchema<E extends ExtensionType>(
-    appiumHome: string,
+    manifest: Manifest,
     extType: E,
     extName: string,
     extManifest: ExtManifestWithSchema<E>,
@@ -121,7 +126,9 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
     }
     let moduleObject: any;
     if (typeof argSchemaPath === 'string') {
-      const schemaPath = await resolveFrom(appiumHome, path.join(pkgName, argSchemaPath));
+      const schemaPath = manifest.isFromExtSearchRoot(extType, extName)
+        ? await resolveSchemaFile(extManifest.installPath as string, pkgName, argSchemaPath)
+        : await resolveFrom(manifest.appiumHome, path.join(pkgName, argSchemaPath));
       if (path.extname(schemaPath) === '.json') {
         // `import()` of JSON needs an import attribute Node versions disagree on the
         // syntax for; parsing directly avoids that entirely.
@@ -352,7 +359,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
     extName: string,
     extManifest: ExtManifestWithSchema<ExtType>,
   ): Promise<SchemaObject | undefined> {
-    return await ExtensionConfig._readExtensionSchema(this.appiumHome, this.extensionType, extName, extManifest);
+    return await ExtensionConfig._readExtensionSchema(this.manifest, this.extensionType, extName, extManifest);
   }
 
   /**
@@ -381,6 +388,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
   protected async _validate(exts: ExtRecord<ExtType>): Promise<ExtRecord<ExtType>> {
     const errorMap = new Map<string, ExtManifestProblem[]>();
     const warningMap = new Map<string, string[]>();
+    const replacementSummaries = this.getReplacementSummaries(exts);
 
     for (const [extName, extManifest] of Object.entries(exts)) {
       const [errors, warnings] = await Promise.all([
@@ -395,21 +403,28 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
     }
 
     const {errorSummaries, warningSummaries} = this.getValidationResultSummaries(errorMap, warningMap);
-    this.validationSummary = {checkedCount: errorMap.size, errorSummaries, warningSummaries};
+    this.validationSummary = {checkedCount: errorMap.size, errorSummaries, warningSummaries, replacementSummaries};
     return exts;
   }
 
   /**
    * Renders the summary from the most recent {@linkcode ExtensionConfig.validate} call via `sink`,
    * then clears it so a later call doesn't re-print the same summary. Errors take precedence:
-   * warnings are only shown when there were no errors. No-op if there's nothing to report.
+   * warnings are only shown when there were no errors. Replaced extensions are always shown.
+   * No-op if there's nothing to report.
    *
    * @param sink - Where to write the summary; e.g. a JSON-mode-aware CLI console for extension
    * subcommands, or the server's own (by then Winston-backed) logger once it has taken over.
    */
   printValidationSummary(sink: ValidationSummarySink): void {
-    const {checkedCount, errorSummaries, warningSummaries} = this.validationSummary;
+    const {checkedCount, errorSummaries, warningSummaries, replacementSummaries} = this.validationSummary;
     this.validationSummary = EMPTY_VALIDATION_SUMMARY;
+    const {extSearchRoot} = this.manifest;
+    const source = `manifest ${this.manifestPath}${extSearchRoot ? ` and dependencies of ${extSearchRoot}` : ''}`;
+
+    for (const summary of replacementSummaries) {
+      sink.warn(summary);
+    }
 
     if (!util.isEmpty(errorSummaries)) {
       sink.error(
@@ -417,7 +432,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
           'error',
           checkedCount,
           true,
-        )} while validating ${this.extensionType}s found in manifest ${this.manifestPath}`,
+        )} while validating ${this.extensionType}s found in ${source}`,
       );
       for (const summary of errorSummaries) {
         sink.error(summary);
@@ -429,7 +444,7 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
           'warning',
           checkedCount,
           true,
-        )} while validating ${this.extensionType}s found in manifest ${this.manifestPath}`,
+        )} while validating ${this.extensionType}s found in ${source}`,
       );
       for (const summary of warningSummaries) {
         sink.warn(summary);
@@ -588,6 +603,21 @@ export abstract class ExtensionConfig<ExtType extends ExtensionType> {
     return [];
   }
 
+  private getReplacementSummaries(exts: ExtRecord<ExtType>): string[] {
+    const describe = ([extName, {pkgName, version, installPath}]: ReplacedExtension): string =>
+      `"${extName}" (\`${pkgName}\` v${version} from ${installPath ?? this.appiumHome})`;
+
+    return Object.entries(exts).flatMap(([extName, extManifest]) => {
+      const replaced = this.manifest.getReplacedExtensions(this.extensionType, extName);
+      return replaced.length
+        ? [
+            `${capitalize(this.extensionType)} ${describe([extName, extManifest])} ` +
+              `takes precedence over ${replaced.map(describe).join(' and ')}`,
+          ]
+        : [];
+    });
+  }
+
   private async _resolveExtension(extName: ExtName<ExtType>): Promise<[string, string]> {
     const {mainClass} = this.installedExtensions[extName];
     const moduleRoot = this.getInstallPath(extName);
@@ -657,4 +687,12 @@ export function resolveEsmEntryPoint(exportsValue: unknown): string | undefined 
       }
     }
   }
+}
+
+/** Resolves a schema file of the package installed at `installPath`, respecting its `exports`. */
+async function resolveSchemaFile(installPath: string, pkgName: string, filePath: string): Promise<string> {
+  const {exports} = await readPackage({cwd: installPath, normalize: false});
+  return exports == null
+    ? path.resolve(installPath, filePath)
+    : await resolveFrom(installPath, path.posix.join(pkgName, filePath), SCHEMA_EXPORT_CONDITIONS);
 }

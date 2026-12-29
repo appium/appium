@@ -7,8 +7,8 @@ export interface DriverScriptMessageEvent {
 }
 
 export interface ScriptResultError {
-  message: any;
-  stack: any;
+  message: string;
+  stack?: string;
 }
 
 export interface ScriptResult {

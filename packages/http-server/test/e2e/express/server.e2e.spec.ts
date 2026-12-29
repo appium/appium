@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import {X509Certificate} from 'node:crypto';
+import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
+import http from 'node:http';
 import https from 'node:https';
+import net from 'node:net';
+import {text} from 'node:stream/consumers';
 import {after, afterEach, before, beforeEach, describe, it} from 'node:test';
 
 import {getTestPort, TEST_HOST} from '@appium/driver-test-support';
@@ -79,6 +83,16 @@ describe('server', function () {
   it('should start up with our middleware', async function () {
     const {data} = await axios.get(`http://${TEST_HOST}:${port}/`);
     assert.strictEqual(data, 'Hello World!');
+  });
+  it('should keep the connection of a client open between its requests', async function () {
+    const httpAgent = new http.Agent({keepAlive: true});
+    try {
+      await axios.get(`http://${TEST_HOST}:${port}/`, {httpAgent});
+      const {request} = await axios.get(`http://${TEST_HOST}:${port}/`, {httpAgent});
+      assert.strictEqual(request.reusedSocket, true);
+    } finally {
+      httpAgent.destroy();
+    }
   });
   it('should catch errors in the catchall', async function () {
     await assert.rejects(axios.get(`http://${TEST_HOST}:${port}/error`));
@@ -308,6 +322,47 @@ describe('server close', function () {
       wss.close();
       // a second close() resolves, so this also stops the server when the test failed before closing it
       await wsServer.close();
+    }
+  });
+
+  it('should close each kept-alive connection after its last response, but not before', async function () {
+    const exit = sandbox.stub(process, 'exit');
+    const port = await getTestPort();
+    const responses = [0, 1, 2].map(() => Promise.withResolvers<Response>());
+    const closingServer = await server({
+      routeConfiguringFunction: (app: Application) => {
+        responses.forEach(({resolve}, i) => app.get(`/${i}`, (_req: Request, res: Response) => resolve(res)));
+      },
+      port,
+      cliArgs: {shutdownTimeout: 3000} as unknown as ServerArgs,
+    });
+    const clients = [net.connect(port, TEST_HOST), net.connect(port, TEST_HOST)];
+    try {
+      const received = Promise.all(clients.map((client) => text(client)));
+      const get = (path: string) => `GET ${path} HTTP/1.1\r\nHost: ${TEST_HOST}\r\n\r\n`;
+      clients[0].write(get('/0') + get('/1'));
+      clients[1].write(get('/2'));
+      const [first, second, other] = await Promise.all(responses.map(({promise}) => promise));
+      const closed = closingServer.close();
+      // keeps the response in the write buffer of the socket, end() would call uncork()
+      other.socket!.cork();
+      const uncork = sandbox.stub(other.socket!, 'uncork');
+      other.send('other');
+      for (const res of [first, second]) {
+        const responseClosed = once(res, 'close');
+        res.send('pipelined');
+        await responseClosed;
+      }
+      uncork.restore();
+      other.socket!.uncork();
+      const [pipelined, single] = await received;
+      assert.match(pipelined, /pipelined[^]+pipelined/);
+      assert.match(single, /other/);
+      await closed;
+      assert.ok(exit.notCalled);
+    } finally {
+      clients.forEach((client) => client.destroy());
+      await closingServer.close();
     }
   });
 });

@@ -227,6 +227,13 @@ describe('timeout', function () {
       });
     });
     describe('new command timeout', function () {
+      for (const command of [1e21, Number.MAX_VALUE]) {
+        it(`should preserve a numeric command timeout of ${command} ms`, async function () {
+          await driver.timeouts(undefined, undefined, undefined, undefined, undefined, command);
+          assert.equal((await driver.getTimeouts()).command, command);
+        });
+      }
+
       it('should call setNewCommandTimeout when using the W3C format', async function () {
         await driver.timeouts(undefined, undefined, undefined, undefined, undefined, 42);
         assert.strictEqual(newCommandTimeoutSpy.calledOnce, true);

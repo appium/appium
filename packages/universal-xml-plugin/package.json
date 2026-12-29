@@ -1,7 +1,6 @@
 {
   "name": "@appium/universal-xml-plugin",
   "version": "5.0.0",
-  "gitHead": "f7b20335eab4022e5cbbb627ec86866a994444f8",
   "description": "Appium plugin for making XML source and XPath queries the same across iOS and Android",
   "keywords": [
     "android",
@@ -50,7 +49,7 @@
   "dependencies": {
     "@appium/support": "8.0.3",
     "@xmldom/xmldom": "0.9.12",
-    "fast-xml-parser": "5.12.1",
+    "fast-xml-parser": "5.12.2",
     "xpath": "0.1.0"
   },
   "devDependencies": {

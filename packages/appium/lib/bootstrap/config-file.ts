@@ -1,7 +1,10 @@
+import os from 'node:os';
+import path from 'node:path';
+
 import {util} from '@appium/support';
 import type {AppiumConfig, ExtensionType, NormalizedAppiumConfig} from '@appium/types';
 import type {IOutputError} from '@sidvind/better-ajv-errors';
-import {lilconfig, type LilconfigResult, type LoaderSync} from 'lilconfig';
+import {lilconfig, type LilconfigResult, type LoaderSync, type Options} from 'lilconfig';
 import * as yaml from 'yaml';
 
 import {DRIVER_TYPE, PLUGIN_TYPE} from '../constants.js';
@@ -17,6 +20,40 @@ import {camelCase, getPath, mapKeys, mapValues} from '../utils/index.js';
  * Note that config files needn't be JSON, but it helps if they are.
  */
 const rawConfig = new Map<string, string>();
+
+/**
+ * Filenames looked up in each directory while searching for a config file.
+ * `lilconfig` does not look for YAML files or for a bare `.appiumrc` on its own,
+ * so its default names are kept in their order and the remaining documented ones follow.
+ */
+const CONFIG_SEARCH_PLACES = Object.freeze([
+  'package.json',
+  '.appiumrc.json',
+  '.appiumrc.js',
+  '.appiumrc.cjs',
+  '.appiumrc.mjs',
+  '.config/appiumrc',
+  '.config/appiumrc.json',
+  '.config/appiumrc.js',
+  '.config/appiumrc.cjs',
+  '.config/appiumrc.mjs',
+  'appium.config.js',
+  'appium.config.cjs',
+  'appium.config.mjs',
+  '.appiumrc.yaml',
+  '.appiumrc.yml',
+  '.appiumrc',
+]);
+
+const LILCONFIG_OPTIONS: Options = {
+  loaders: {
+    '.yaml': yamlLoader as LoaderSync,
+    '.yml': yamlLoader as LoaderSync,
+    '.json': jsonLoader as LoaderSync,
+    noExt: jsonLoader as LoaderSync,
+  },
+  packageProp: 'appiumConfig',
+};
 
 /**
  * Result of calling {@link readConfigFile}.
@@ -37,11 +74,6 @@ export interface ReadConfigFileOptions {
 }
 
 /**
- * This is an `AsyncSearcher` which is inexplicably _not_ exported by the `lilconfig` type definition.
- */
-type LilconfigAsyncSearcher = ReturnType<typeof lilconfig>;
-
-/**
  * Given an optional path, read a config file. Validates the config file.
  *
  * Call {@link validate} if you already have a config object.
@@ -54,17 +86,7 @@ export async function readConfigFile(
   filepath?: string,
   opts: ReadConfigFileOptions = {},
 ): Promise<ReadConfigFileResult> {
-  const lc = lilconfig('appium', {
-    loaders: {
-      '.yaml': yamlLoader as LoaderSync,
-      '.yml': yamlLoader as LoaderSync,
-      '.json': jsonLoader as LoaderSync,
-      noExt: jsonLoader as LoaderSync,
-    },
-    packageProp: 'appiumConfig',
-  });
-
-  const result = filepath ? await loadConfigFile(lc, filepath) : await searchConfigFile(lc);
+  const result = filepath ? await loadConfigFile(filepath) : await searchConfigFile();
 
   if (result?.filepath && !result?.isEmpty) {
     const {pretty = true} = opts;
@@ -120,11 +142,22 @@ export function normalizeConfig(config: AppiumConfig): NormalizedAppiumConfig {
       if (section === SERVER_PROP_NAME && (property === DRIVER_TYPE || property === PLUGIN_TYPE)) {
         return normalizeExtensionArgs(property, value);
       }
-      return isSchemaTypeObject((schema as any).properties?.[property]) ? normalize(rootConfig, nextSection) : value;
+      // a section of a wrong type is left as it is, because `validate` reports it
+      return isNonArrayObject(value) && isSchemaTypeObject((schema as any).properties?.[property])
+        ? normalize(rootConfig, nextSection)
+        : value;
     });
   };
 
   return normalize(config) as NormalizedAppiumConfig;
+}
+
+/**
+ * Matches what the schema accepts as an object.
+ * This includes class instances and objects with a custom prototype, which a JS config may export.
+ */
+function isNonArrayObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -173,11 +206,13 @@ function jsonLoader(filepath: string, content: string): unknown {
 
 /**
  * Loads a config file from an explicit path
+ *
+ * @throws If the file cannot be loaded, or if it has content but no config in it
  */
-async function loadConfigFile(lc: LilconfigAsyncSearcher, filepath: string): Promise<LilconfigResult> {
+async function loadConfigFile(filepath: string): Promise<LilconfigResult> {
+  let result: LilconfigResult;
   try {
-    // removing "await" will cause any rejection to _not_ be caught in this block!
-    return await lc.load(filepath);
+    result = await lilconfig('appium', LILCONFIG_OPTIONS).load(filepath);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       (err as NodeJS.ErrnoException).message = `Config file not found at user-provided path: ${filepath}`;
@@ -189,11 +224,36 @@ async function loadConfigFile(lc: LilconfigAsyncSearcher, filepath: string): Pro
     }
     throw err;
   }
+  if (result && !result.isEmpty && result.config == null) {
+    rawConfig.delete(result.filepath);
+    throw new Error(`Config file at user-provided path ${filepath} does not contain any Appium configuration`);
+  }
+  return result;
 }
 
 /**
- * Searches for a config file
+ * Searches for a config file from the current directory up to the home directory or the filesystem root.
+ *
+ * `lilconfig` skips a blank file but stops at one that parses to no data, such as YAML with only comments.
+ * It is asked for one file at a time so that the search can go on past both.
  */
-async function searchConfigFile(lc: LilconfigAsyncSearcher): Promise<LilconfigResult> {
-  return await lc.search();
+async function searchConfigFile(): Promise<LilconfigResult> {
+  const homeDir = path.resolve(os.homedir());
+  let dir = process.cwd();
+  while (true) {
+    for (const searchPlace of CONFIG_SEARCH_PLACES) {
+      const lc = lilconfig('appium', {...LILCONFIG_OPTIONS, searchPlaces: [searchPlace], stopDir: dir});
+      const result = await lc.search(dir);
+      if (result && result.config != null) {
+        return result;
+      }
+      // also covers a package.json without Appium config, for which the search returns no result
+      rawConfig.delete(path.join(dir, searchPlace));
+    }
+    const parentDir = path.dirname(dir);
+    if (dir === homeDir || dir === parentDir) {
+      return null;
+    }
+    dir = parentDir;
+  }
 }

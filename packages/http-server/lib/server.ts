@@ -3,6 +3,7 @@ import http from 'node:http';
 import type {Server as HttpServer} from 'node:http';
 import https from 'node:https';
 import type {Socket} from 'node:net';
+import os from 'node:os';
 
 import {DEFAULT_BASE_PATH, METHOD_MAP} from '@appium/base-driver';
 import type {RouteConfiguringFunction} from '@appium/base-driver';
@@ -33,10 +34,13 @@ import {
   handleUpgrade,
   parseJsonBody,
   rejectBrowserOrigin,
+  rejectForeignHosts,
   rejectInvalidJsonOnExtensionRoutes,
+  createHostValidator,
   tryHandleWebSocketUpgrade,
+  type HostPredicate,
 } from './middleware/index.js';
-import {logServerAddress, V4_BROADCAST_IP} from './network.js';
+import {isBroadcastIp, logServerAddress, V4_BROADCAST_IP} from './network.js';
 import {
   addWebSocketHandler,
   getWebSocketHandlers,
@@ -69,6 +73,8 @@ export interface ConfigureServerOpts {
   extraMethodMap?: MethodMap<ExternalDriver>;
   webSocketsMapping?: StringRecord;
   useLegacyUpgradeHandler?: boolean;
+  /** Predicate that decides whether a request's Host header is allowed; `undefined` disables the check. */
+  isAllowedHost?: HostPredicate;
   /** Router mounted before any route is registered; see {@linkcode AppiumServer.frontRouter}. */
   frontRouter: Router;
 }
@@ -82,6 +88,8 @@ export interface ConfigureHttpOpts {
   allowCors?: boolean;
   keepAliveTimeout: number;
   gracefulShutdownTimeout?: number;
+  /** Predicate that decides whether a request's Host header is allowed; `undefined` disables the check. */
+  isAllowedHost?: HostPredicate;
 }
 
 /** Options for {@linkcode startServer} */
@@ -121,6 +129,10 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
     // configureHttp can still reject via the listener registered below.
     void (async () => {
       try {
+        const isAllowedHost =
+          cliArgs.denyForeignHosts === true
+            ? createHostValidator(resolveAllowedHostnames(hostname, cliArgs))
+            : undefined;
         const appiumServer = configureHttp({
           httpServer,
           basePath: normalizedBasePath,
@@ -128,12 +140,14 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
           allowCors,
           keepAliveTimeout,
           gracefulShutdownTimeout: cliArgs.shutdownTimeout,
+          isAllowedHost,
         });
         const useLegacyUpgradeHandler = !hasShouldUpgradeCallback(httpServer);
         configureServer({
           app,
           addRoutes: routeConfiguringFunction,
           allowCors,
+          isAllowedHost,
           basePath: normalizedBasePath,
           extraMethodMap,
           webSocketsMapping: appiumServer.webSocketsMapping,
@@ -167,7 +181,7 @@ export async function server(opts: ServerOpts): Promise<AppiumServer> {
         });
 
         const protocol = appiumServer.isSecure() ? 'https' : 'http';
-        const displayAddress = hostname ?? V4_BROADCAST_IP;
+        const displayAddress = hostname || V4_BROADCAST_IP;
         const bracketedAddress = net.formatHostnameForUrl(displayAddress);
         logServerAddress(`${protocol}://${bracketedAddress}:${port}${normalizedBasePath}`);
 
@@ -189,6 +203,7 @@ export function configureServer(opts: ConfigureServerOpts): void {
     app,
     addRoutes,
     allowCors = false,
+    isAllowedHost,
     basePath: rawBasePath = DEFAULT_BASE_PATH,
     extraMethodMap = {},
     webSocketsMapping = {},
@@ -204,6 +219,9 @@ export function configureServer(opts: ConfigureServerOpts): void {
     res.setHeader('Cache-Control', 'no-cache');
     next();
   });
+  if (isAllowedHost) {
+    app.use(rejectForeignHosts(isAllowedHost));
+  }
 
   // Only use legacy Express middleware for WebSocket upgrades if shouldUpgradeCallback is not available.
   // When shouldUpgradeCallback is available, upgrades are handled directly on the HTTP server
@@ -244,7 +262,7 @@ export function normalizeBasePath(basePath: string): string {
   }
 
   // ensure the path prefix does not end in '/', since our method map starts all paths with '/'
-  basePath = basePath.replace(/\/$/, '');
+  basePath = basePath.replace(/\/+$/, '');
 
   // likewise, ensure the path prefix does always START with /, unless the path
   // is empty meaning no base path at all
@@ -291,13 +309,14 @@ async function createServer(app: Express, cliArgs?: Partial<ServerArgs>): Promis
  * @param opts - Configuration options
  * @returns The same server instance typed as AppiumServer
  */
-function configureHttp({
+export function configureHttp({
   httpServer,
   basePath,
   reject,
   allowCors,
   keepAliveTimeout,
   gracefulShutdownTimeout,
+  isAllowedHost,
 }: ConfigureHttpOpts): AppiumServer {
   const appiumServer = Object.assign(httpServer, {
     webSocketsMapping: {},
@@ -318,6 +337,8 @@ function configureHttp({
     (
       appiumServer as unknown as {shouldUpgradeCallback?: (req: http.IncomingMessage) => boolean}
     ).shouldUpgradeCallback = (req) => String(req.headers?.upgrade ?? '').toLowerCase() === 'websocket';
+    // the native upgrade path bypasses the Express middleware entirely, so the
+    // Host check must be applied here too, before any WebSocket handler runs
     appiumServer.on('upgrade', (req, socket, head) => {
       if (
         !tryHandleWebSocketUpgrade({
@@ -326,6 +347,7 @@ function configureHttp({
           head,
           webSocketsMapping: appiumServer.webSocketsMapping,
           allowCors,
+          isAllowedHost,
         })
       ) {
         socket.destroy();
@@ -361,7 +383,34 @@ function configureHttp({
  * @param appiumServer - The server whose `close()` is replaced
  * @param gracefulShutdownTimeout - How long to wait for the active connections, in milliseconds
  */
-function installGracefulClose(appiumServer: AppiumServer, gracefulShutdownTimeout?: number): void {
+function installGracefulClose(appiumServer: AppiumServer, gracefulShutdownTimeout = 0): void {
+  let isClosing = false;
+  const openSockets = trackOpenSockets(appiumServer);
+  closeSocketsAfterLastResponse(appiumServer, () => isClosing);
+
+  const originalClose = appiumServer.close.bind(appiumServer);
+  appiumServer.close = async () => {
+    log.info('Closing Appium HTTP server');
+    isClosing = true;
+    const timer = new timing.Timer().start();
+    const exitTimeout = gracefulShutdownTimeout > 0 ? scheduleExit(gracefulShutdownTimeout) : undefined;
+    try {
+      const closed = closeAndWait(appiumServer, originalClose);
+      if (exitTimeout === undefined) {
+        for (const socket of openSockets) {
+          socket.destroy();
+        }
+      }
+      await closed;
+    } finally {
+      clearTimeout(exitTimeout);
+    }
+    const durationMs = timer.getDuration().asMilliSeconds.toFixed(0);
+    log.info(`Appium HTTP server has been successfully closed after ${durationMs}ms`);
+  };
+}
+
+function trackOpenSockets(appiumServer: AppiumServer): Set<Socket> {
   // the sockets the server accepted and that are still open, the upgraded WebSocket ones included,
   // which http.Server.closeAllConnections() leaves open
   const openSockets = new Set<Socket>();
@@ -369,48 +418,50 @@ function installGracefulClose(appiumServer: AppiumServer, gracefulShutdownTimeou
     openSockets.add(socket);
     socket.once('close', () => openSockets.delete(socket));
   });
+  return openSockets;
+}
 
-  // http.Server.close() only stops new connections, but we need to wait until
-  // all connections are closed and the `close` event is emitted
-  const originalClose = appiumServer.close.bind(appiumServer) as (callback?: (err?: Error | null) => void) => void;
-  appiumServer.close = async () =>
-    await new Promise<void>((_resolve, _reject) => {
-      log.info('Closing Appium HTTP server');
-      const timer = new timing.Timer().start();
-      // Without a shutdown timeout, open connections are destroyed below instead of waited for.
-      const onTimeout =
-        (gracefulShutdownTimeout ?? 0) > 0
-          ? setTimeout(() => {
-              log.info(
-                `Not all active connections have been closed within ${gracefulShutdownTimeout}ms. ` +
-                  `This timeout might be customized by the --shutdown-timeout command line ` +
-                  `argument. Closing the server anyway.`,
-              );
-              process.exit(process.exitCode ?? 0);
-            }, gracefulShutdownTimeout)
-          : undefined;
-      const onClose = () => {
-        log.info(
-          `Appium HTTP server has been successfully closed after ` +
-            `${timer.getDuration().asMilliSeconds.toFixed(0)}ms`,
-        );
-        clearTimeout(onTimeout);
-        _resolve();
-      };
-      appiumServer.once('close', onClose);
-      originalClose((err?: Error | null) => {
-        if (err) {
-          clearTimeout(onTimeout);
-          appiumServer.removeListener('close', onClose);
-          _reject(err);
-        }
-      });
-      if (onTimeout === undefined) {
-        for (const socket of openSockets) {
-          socket.destroy();
-        }
+function closeSocketsAfterLastResponse(appiumServer: AppiumServer, isClosing: () => boolean): void {
+  const lastResponses = new WeakMap<Socket, http.ServerResponse>();
+  // http.Server.close() closes only the connections that are idle when it is called. A client that
+  // gets its response later may keep the connection alive, and nothing is left to wait for then.
+  // closeIdleConnections() may cut the other responses: https://github.com/nodejs/node/issues/67910
+  appiumServer.on('request', ({socket}: http.IncomingMessage, res: http.ServerResponse) => {
+    lastResponses.set(socket, res);
+    res.once('close', () => {
+      if (isClosing() && lastResponses.get(socket) === res) {
+        socket.destroySoon();
       }
     });
+  });
+}
+
+function scheduleExit(timeoutMs: number): NodeJS.Timeout {
+  return setTimeout(() => {
+    log.info(
+      `Not all active connections have been closed within ${timeoutMs}ms. ` +
+        `This timeout might be customized by the --shutdown-timeout command line ` +
+        `argument. Closing the server anyway.`,
+    );
+    process.exit(process.exitCode ?? 0);
+  }, timeoutMs);
+}
+
+async function closeAndWait(
+  appiumServer: AppiumServer,
+  originalClose: (callback: (err?: Error | null) => void) => void,
+): Promise<void> {
+  // http.Server.close() only stops new connections, but we need to wait until
+  // all connections are closed and the `close` event is emitted
+  await new Promise<void>((resolve, reject) => {
+    appiumServer.once('close', resolve);
+    originalClose((err) => {
+      if (err) {
+        appiumServer.removeListener('close', resolve);
+        reject(err);
+      }
+    });
+  });
 }
 
 async function startServer({
@@ -457,4 +508,27 @@ function hasShouldUpgradeCallback(server: HttpServer): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Hostnames the server can be addressed by, in addition to IP literals and loopback names.
+ *
+ * Both `hostname` and `cliArgs.address` are allowlisted. `hostname` only determines the
+ * broadcast check: when the bind address is `0.0.0.0`, `::`, or `''` (all interfaces), BiDi
+ * advertises the machine hostname, so keep that name reachable instead of making the URL the
+ * server hands out unusable.
+ *
+ * @param hostname - Address the server binds to, if provided
+ * @param cliArgs - Server CLI arguments
+ * @returns Hostnames to add to the DNS-rebinding allowlist
+ */
+function resolveAllowedHostnames(hostname: string | undefined, cliArgs: Partial<ServerArgs>): string[] {
+  const allowedHostnames = [hostname, cliArgs.address].filter(
+    (h): h is string => typeof h === 'string' && h.length > 0 && !isBroadcastIp(h),
+  );
+  const bindAddress = hostname ?? cliArgs.address ?? V4_BROADCAST_IP;
+  if (bindAddress === '' || isBroadcastIp(bindAddress)) {
+    allowedHostnames.push(os.hostname());
+  }
+  return allowedHostnames;
 }

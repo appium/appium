@@ -129,11 +129,13 @@ export default function semanticReleaseConfig(opts = {}) {
   const gitAssets = [...baseGitAssets, ...extraGitAssets].filter((asset) => !removeGitAssets.includes(asset));
   const gitPlugin = ['@semantic-release/git', {assets: gitAssets, message: GIT_COMMIT_MESSAGE}];
 
-  const githubPlugin = isApp
-    ? ['@semantic-release/github', {assets: githubAssets ?? [], successComment: false, failComment: false}]
-    : githubAssets
-      ? ['@semantic-release/github', {assets: githubAssets}]
-      : '@semantic-release/github';
+  let githubPlugin = githubAssets ? ['@semantic-release/github', {assets: githubAssets}] : '@semantic-release/github';
+  if (isApp) {
+    githubPlugin = [
+      '@semantic-release/github',
+      {assets: githubAssets ?? [], successComment: false, failComment: false},
+    ];
+  }
 
   const config = {
     plugins: [commitAnalyzerPlugin, releaseNotesGeneratorPlugin, changelogPlugin, npmPlugin, gitPlugin, githubPlugin],

@@ -308,6 +308,19 @@ When something first imports the `lib/schema/schema.js` module, an instance of a
 created. This is a singleton, and its methods are exported from the module (all of which are bound
 to the instance).
 
+Each call to `init()` or `main()` gives this singleton a separate set of extension schemas,
+argument specs and validators for that startup. This lets two Appium homes provide different
+versions of the same driver. When a session starts, the server still uses the defaults from
+its own initialization.
+
+The public helpers exported by `appium` (`finalizeSchema()`, `getSchema()`, `validate()` and
+`readConfigFile()`) use the first finalized schema. This also applies when extensions call
+them during import or from an HTTP request callback on another server. Appium finalizes
+the schema before validating the configuration file, so you can still use these helpers
+to diagnose a configuration error if the first `init()` fails at that step.
+To inspect a particular server's merged arguments, use the `parsedArgs` returned by its
+`init()` call.
+
 The constructor does very little; it instantiates an `Ajv` instance and configures it with Appium's
 [custom keywords](#custom-keyword-reference) and adds support for the `format` keyword via the
 [ajv-formats](https://npm.im/ajv-formats) module.
@@ -345,8 +358,9 @@ Now, by providing a schema for its options, a driver or plugin can register CLI 
 config file schemas with Appium.
 
 To register a schema, an extension must provide the `appium.schema` property in its `package.json`.
-The value may be a schema or a path to a schema. If the latter, the schema should be JSON or
-a CommonJS module (ESM not supported at this time, nor is YAML).
+The value can be a schema or a path to a schema file. Appium supports JSON (`.json`),
+ES modules (`.js`), and CommonJS modules (`.js` or `.cjs`). In an ES module, export the schema
+with `export default`. In a CommonJS module, assign it to `module.exports`.
 
 For any property in this schema, the property will appear as a CLI argument of the form
 `--<extension-type>-<extension-name>-<property-name>`. For example, if the `fake` driver provides

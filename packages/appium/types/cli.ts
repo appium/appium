@@ -58,6 +58,12 @@ export interface MoreArgs {
   configFile?: string;
 
   /**
+   * Path to a Node.js project whose dependencies are searched for more drivers and plugins.
+   * Only supported by the `server` and `list` commands.
+   */
+  extSearchRoot?: string;
+
+  /**
    * If true, show the config and exit
    */
   showConfig?: boolean;

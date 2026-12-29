@@ -1,7 +1,7 @@
 import {inspect} from 'node:util';
 
 import {util} from '@appium/support';
-import type {Timeouts, TimeoutValue} from '@appium/types';
+import type {AppiumLogger, Timeouts, TimeoutValue} from '@appium/types';
 
 import {errors} from '../../protocol/errors.js';
 
@@ -37,6 +37,20 @@ export function validateTimeoutValue(value: unknown, name: keyof Timeouts): asse
   if (value !== null && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)) {
     throw new errors.InvalidArgumentError(
       `Invalid ${name} timeout value ${inspect(value)}: expected null or a non-negative safe integer`,
+    );
+  }
+}
+
+/** The longest delay Node timers support. A timer with a longer delay runs after 1ms. */
+export const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
+
+/** Called when the timeout is set, because the timer itself is started after every command. */
+export function warnIfCommandTimeoutIsCapped(log: AppiumLogger, ms: number): void {
+  if (ms > MAX_TIMER_DELAY_MS) {
+    const maxDays = (MAX_TIMER_DELAY_MS / (24 * 60 * 60 * 1000)).toFixed(2);
+    log.warn(
+      `The requested new command timeout of ${ms / 1000} seconds is too long. ` +
+        `The session will be stopped after ${MAX_TIMER_DELAY_MS / 1000} seconds (about ${maxDays} days) without a command`,
     );
   }
 }

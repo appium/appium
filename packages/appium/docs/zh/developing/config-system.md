@@ -220,6 +220,19 @@ schema 规范说，schema 作者可以提供显式的 `$id` 关键字来覆盖�
 
 当某个地方首次 import `lib/schema/schema.js` 模块时，会创建一个 `AppiumSchema` 实例。它是一个单例，模块导出的是它的各个方法（全部绑定到该实例上）。
 
+Each call to `init()` or `main()` gives this singleton a separate set of extension schemas,
+argument specs and validators for that startup. This lets two Appium homes provide different
+versions of the same driver. When a session starts, the server still uses the defaults from
+its own initialization.
+
+The public helpers exported by `appium` (`finalizeSchema()`, `getSchema()`, `validate()` and
+`readConfigFile()`) use the first finalized schema. This also applies when extensions call
+them during import or from an HTTP request callback on another server. Appium finalizes
+the schema before validating the configuration file, so you can still use these helpers
+to diagnose a configuration error if the first `init()` fails at that step.
+To inspect a particular server's merged arguments, use the `parsedArgs` returned by its
+`init()` call.
+
 构造函数做很少的事：它实例化一个 `Ajv`，用 Appium 的[自定义关键字](#自定义关键字参考)进行配置，并通过 [ajv-formats](https://npm.im/ajv-formats) 模块加入对 `format` 关键字的支持。
 
 除此之外，在 `AppiumSchema` 实例的 `finalize()` 方法（以 `finalizeSchema()` 之名导出）被调用之前，
@@ -245,7 +258,10 @@ _扩展应能够向 Appium 注册自定义 CLI 参数，而用户应能像使用
 
 如今，只要为其选项提供 schema，驱动或插件就能向 Appium 注册 CLI 参数和配置文件 schema。
 
-要注册一个 schema，扩展必须在其 `package.json` 中提供 `appium.schema` 属性。其值可以是 schema 本身，也可以是指向 schema 的路径。若是后者，schema 应为 JSON 或一个 CommonJS 模块（暂不支持 ESM，也不支持 YAML）。
+要注册一个 schema，扩展必须在其 `package.json` 中提供 `appium.schema` 属性。
+The value can be a schema or a path to a schema file. Appium supports JSON (`.json`),
+ES modules (`.js`), and CommonJS modules (`.js` or `.cjs`). In an ES module, export the schema
+with `export default`. In a CommonJS module, assign it to `module.exports`.
 
 对于该 schema 中的每个属性，它都会以 `--<extension-type>-<extension-name>-<property-name>` 形式的 CLI 参数出现。例如，若 `fake` 驱动提供了一个 `foo` 属性，那么参数就是 `--driver-fake-foo`，并且会像其他任何 CLI 参数一样出现在
 `appium server --help` 中。

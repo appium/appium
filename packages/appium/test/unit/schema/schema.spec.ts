@@ -16,6 +16,7 @@ describe('schema', function () {
   let SchemaUnknownSchemaError: typeof SchemaModule.SchemaUnknownSchemaError;
   let SchemaUnsupportedSchemaError: typeof SchemaModule.SchemaUnsupportedSchemaError;
   let resetSchema: typeof SchemaModule.resetSchema;
+  let withNewSchema: typeof SchemaModule.withNewSchema;
   let registerSchema: typeof SchemaModule.registerSchema;
   let getSchema: typeof SchemaModule.getSchema;
   let finalizeSchema: typeof SchemaModule.finalizeSchema;
@@ -37,6 +38,7 @@ describe('schema', function () {
       SchemaUnsupportedSchemaError,
       RoachHotelMap,
       resetSchema,
+      withNewSchema,
       registerSchema,
       getSchema,
       isFinalized,
@@ -46,6 +48,17 @@ describe('schema', function () {
       validate,
     } = mod);
     resetSchema();
+  });
+
+  it('keeps an active startup isolated when a nested startup finishes first', async function () {
+    await withNewSchema(async () => {
+      await registerSchema(DRIVER_TYPE, 'outer', {type: 'object', properties: {}});
+      await withNewSchema(finalizeSchema);
+      assert.strictEqual(isFinalized(), false);
+      const schemas = await finalizeSchema();
+      assert.ok(schemas['driver-outer.json']);
+    });
+    assert.ok(!('driver-outer.json' in (await finalizeSchema())));
   });
 
   describe('registerSchema()', function () {

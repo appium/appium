@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
 import path from 'node:path';
 import {Readable} from 'node:stream';
-import {after, afterEach, before, beforeEach, describe, it} from 'node:test';
+import {after, afterEach, before, beforeEach, describe, it, mock} from 'node:test';
 
 import {fs, logger, tempDir} from '@appium/support';
 import {errors, getResponseForW3CError} from 'appium/driver.js';
+import type {WebSocket} from 'ws';
 
 import {Storage, StorageArgumentError, validateStorageItemName} from '../../lib/storage.js';
 
@@ -121,6 +123,75 @@ describe('storage', function () {
       assert.deepEqual(await fs.readdir(storageRoot!), []);
     });
   }
+
+  it('should reject invalid or path-traversing names in delete() without deleting outside root', async function () {
+    const outsideFile = path.join(path.dirname(storageRoot!), `outside-${Date.now()}.txt`);
+    await fs.writeFile(outsideFile, 'keep');
+    storage = new Storage(storageRoot!, true, false, log);
+    try {
+      await assert.rejects(storage.delete(`../${path.basename(outsideFile)}`), StorageArgumentError);
+      await assert.rejects(storage.delete('.'), StorageArgumentError);
+      assert.strictEqual(await fs.exists(outsideFile), true);
+      assert.strictEqual(await fs.exists(storageRoot!), true);
+    } finally {
+      await fs.rimraf(outsideFile);
+    }
+  });
+
+  it('should close destination stream and clean up .filepart when source stream errors', async function () {
+    storage = new Storage(storageRoot!, true, false, log);
+    const createdStreams: ReturnType<typeof fs.createWriteStream>[] = [];
+    const origCreateWriteStream = fs.createWriteStream.bind(fs);
+    const spy = mock.method(fs, 'createWriteStream', (...args: Parameters<typeof fs.createWriteStream>) => {
+      const ws = origCreateWriteStream(...args);
+      createdStreams.push(ws);
+      return ws;
+    });
+    const streamError = new Error('upload interrupted');
+    const failingSource = new Readable({
+      read() {
+        this.push(Buffer.from('partial'));
+        process.nextTick(() => this.destroy(streamError));
+      },
+    });
+    try {
+      await assert.rejects(
+        storage.add({name: 'broken.apk', sha1: 'a'.repeat(40)}, failingSource),
+        (err: unknown) => err === streamError,
+      );
+      assert.strictEqual(createdStreams.length, 1);
+      assert.strictEqual(createdStreams[0].closed, true);
+      assert.deepEqual(await fs.readdir(storageRoot!), []);
+    } finally {
+      spy.mock.restore();
+    }
+  });
+
+  it('should close destination stream and clean up .filepart when WebSocket upload errors', async function () {
+    storage = new Storage(storageRoot!, true, false, log);
+    const createdStreams: ReturnType<typeof fs.createWriteStream>[] = [];
+    const origCreateWriteStream = fs.createWriteStream.bind(fs);
+    const spy = mock.method(fs, 'createWriteStream', (...args: Parameters<typeof fs.createWriteStream>) => {
+      const ws = origCreateWriteStream(...args);
+      createdStreams.push(ws);
+      return ws;
+    });
+    const wsError = new Error('websocket interrupted');
+    const fakeWs = Object.assign(new EventEmitter(), {close: () => {}}) as unknown as WebSocket;
+    try {
+      const addPromise = storage.add({name: 'broken-ws.apk', sha1: 'a'.repeat(40)}, fakeWs);
+      setImmediate(() => {
+        fakeWs.emit('message', Buffer.from('partial'));
+        fakeWs.emit('error', wsError);
+      });
+      await assert.rejects(addPromise, (err: unknown) => err === wsError);
+      assert.strictEqual(createdStreams.length, 1);
+      assert.strictEqual(createdStreams[0].closed, true);
+      assert.deepEqual(await fs.readdir(storageRoot!), []);
+    } finally {
+      spy.mock.restore();
+    }
+  });
 
   describe('validateStorageItemName', function () {
     it('should allow the reserved suffix inside a name', function () {

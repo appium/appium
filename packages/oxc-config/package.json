@@ -36,8 +36,8 @@
     "test:smoke": "node scripts/test-smoke.mjs"
   },
   "dependencies": {
-    "oxfmt": "^0.83.0",
-    "oxlint": "~1.98.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "~1.99.0",
     "oxlint-tsgolint": "^7.0.2001"
   },
   "engines": {

@@ -6,6 +6,7 @@ import type {
   CliCommandServer,
   CliCommandSetupSubcommand,
   CliExtensionSubcommand,
+  MainArgs,
   ParsedArgs,
 } from 'appium/types/index.js';
 
@@ -49,7 +50,7 @@ export class AppiumInitializer {
   async init<
     Cmd extends CliCommand = CliCommandServer,
     SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
-  >(args?: Args<Cmd, SubCmd>): Promise<InitResult<Cmd>> {
+  >(args?: Args<Cmd, SubCmd> | MainArgs<Cmd, SubCmd>): Promise<InitResult<Cmd>> {
     this.throwInsteadOfExit = false;
 
     const appiumHome = args?.appiumHome ?? (await resolveAppiumHome());
@@ -60,7 +61,8 @@ export class AppiumInitializer {
 
     const {driverConfig, pluginConfig} = await loadExtensions(appiumHome, listExtensionData);
 
-    const {preConfigArgs, throwInsteadOfExit} = await this.parsePreConfigArgs(args);
+    const {initArgs, embeddedSelection} = splitUseDrivers<Cmd, SubCmd>(args);
+    const {preConfigArgs, throwInsteadOfExit} = await this.parsePreConfigArgs(initArgs);
     this.throwInsteadOfExit = throwInsteadOfExit;
 
     const configResult = await readConfigFile(preConfigArgs.configFile);
@@ -74,6 +76,7 @@ export class AppiumInitializer {
         pluginConfig,
         appiumHome,
         appiumHomeSourceName,
+        embeddedSelection,
       );
     }
 
@@ -133,6 +136,7 @@ export class AppiumInitializer {
     pluginConfig: ExtensionConfigs['pluginConfig'],
     appiumHome: string,
     appiumHomeSourceName: string,
+    embeddedSelection?: MainArgs['useDrivers'],
   ): Promise<InitResult<Cmd>> {
     const defaults = getDefaultsForSchema(false);
     const serverArgs = defaultsDeep(
@@ -174,6 +178,9 @@ export class AppiumInitializer {
     return {
       appiumDriver,
       parsedArgs: serverArgs,
+      appiumHomeSourceName,
+      // Programmatic lists replace config-file lists as a whole, including an explicit [].
+      driverEntries: embeddedSelection ?? serverArgs.useDrivers,
       driverConfig,
       pluginConfig,
       appiumHome,
@@ -230,4 +237,27 @@ export class AppiumInitializer {
       }
     }
   }
+}
+
+/** Keep imported classes out of schema validation and the serializable CLI arguments. */
+function splitUseDrivers<
+  Cmd extends CliCommand,
+  SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void,
+>(
+  args?: Args<Cmd, SubCmd> | MainArgs<Cmd, SubCmd>,
+): {initArgs?: Args<Cmd, SubCmd>; embeddedSelection?: MainArgs['useDrivers']} {
+  const initArgs = args as Args<Cmd, SubCmd> | undefined;
+  if (!args || (args.subcommand && args.subcommand !== 'server')) {
+    return {initArgs};
+  }
+
+  const {useDrivers} = args as MainArgs;
+  if (useDrivers?.some((entry) => typeof entry !== 'string')) {
+    const installedDriverNames = useDrivers.filter((entry) => typeof entry === 'string');
+    return {
+      initArgs: {...args, useDrivers: installedDriverNames} as Args<Cmd, SubCmd>,
+      embeddedSelection: useDrivers,
+    };
+  }
+  return {initArgs};
 }

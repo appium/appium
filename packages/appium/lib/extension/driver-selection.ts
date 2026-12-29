@@ -1,13 +1,22 @@
-import {errors} from '@appium/base-driver';
-import type {DriverClass, StringRecord} from '@appium/types';
+import type {DriverClass} from '@appium/types';
 
 import {log} from '../logger.js';
-import type {DriverConfig, DriverNameMap, MatchedDriver} from './driver-config.js';
+import type {DriverConfig, DriverNameMap} from './driver-config.js';
 import {describeEmbeddedDriver, type EmbeddedDriver} from './embedded-driver.js';
 
 type LoadDrivers = (names: string[]) => Promise<Array<[DriverClass, string]>>;
+
+type Activation = {
+  classes: DriverNameMap;
+  active: Map<string, EmbeddedDriver>;
+  scopes: Map<string, string>;
+  descriptions: string[];
+};
+
+/** Drivers, hooks and session matcher resolved for one server. */
 export type DriverSelection = {
   classes: DriverNameMap;
+  /** Empty for the installed default, requested names for installed lists, active names for mixed lists. */
   hookNames: string[];
   matcher: Pick<DriverConfig, 'findMatchingDriver' | 'getAutomationNames'>;
   print(): void;
@@ -30,6 +39,18 @@ class SelectionBuilder {
   /** Load installed classes only after resolving all collisions with imported drivers. */
   async resolve(entries: readonly (string | object)[], load: LoadDrivers): Promise<DriverSelection> {
     const names = entries.filter((entry) => typeof entry === 'string');
+    this.assertInstalled(names);
+    if (entries.length === names.length) {
+      return this.resolveInstalledOnly(names, load);
+    }
+
+    const ordered = entries.map((entry) => (typeof entry === 'string' ? entry : this.addEmbeddedDriver(entry)));
+    const pairs = await load(this.getPreferredDriverNames(names));
+    const imported = new Map(pairs.map(([driver, name]) => [name, driver]));
+    return this.buildSelection(this.activate(ordered, imported));
+  }
+
+  private assertInstalled(names: string[]): void {
     const installed = this.config.installedExtensions;
     for (const name of names) {
       if (!Object.hasOwn(installed, name)) {
@@ -40,15 +61,16 @@ class SelectionBuilder {
         throw new Error(`Could not load the driver '${name}' because it is not installed. ${suffix}`);
       }
     }
-    if (entries.length === names.length) {
-      const classes = new Map(await load(names.length ? names : Object.keys(installed)));
-      return {classes, hookNames: names, matcher: this.config, print: () => this.config.print()};
-    }
+  }
 
-    const ordered = entries.map((entry): string | EmbeddedDriver =>
-      typeof entry === 'string' ? entry : this.addEmbeddedDriver(entry),
-    );
-    const imported = new Map((await load(this.getPreferredDriverNames(names))).map(([driver, name]) => [name, driver]));
+  private async resolveInstalledOnly(names: string[], load: LoadDrivers): Promise<DriverSelection> {
+    const classes = new Map(await load(names.length ? names : Object.keys(this.config.installedExtensions)));
+    // Preserve installed-only behavior: useDrivers filters hooks and routes, not session matching.
+    return {classes, hookNames: names, matcher: this.config, print: () => this.config.print()};
+  }
+
+  private activate(ordered: (string | EmbeddedDriver)[], imported: ReadonlyMap<string, DriverClass>): Activation {
+    const installed = this.config.installedExtensions;
     const classes: DriverNameMap = new Map();
     const active = new Map<string, EmbeddedDriver>();
     const descriptions: string[] = [];
@@ -85,12 +107,17 @@ class SelectionBuilder {
           : `${name} (embedded, automationName '${automationName}')`,
       );
     }
+    return {classes, active, scopes, descriptions};
+  }
+
+  private buildSelection({classes, active, scopes, descriptions}: Activation): DriverSelection {
+    const {config} = this;
     return {
       classes,
       hookNames: [...classes.values()],
       matcher: {
         getAutomationNames: () => Object.fromEntries(scopes),
-        findMatchingDriver: async (caps) => matchSelectedDriver(active, caps),
+        findMatchingDriver: (caps) => config.findMatchingDriver(caps, active),
       },
       print() {
         log.info('Active drivers:');
@@ -162,30 +189,4 @@ class SelectionBuilder {
       return preferredName === driverName;
     });
   }
-}
-
-function matchSelectedDriver(
-  active: ReadonlyMap<string, EmbeddedDriver>,
-  {automationName, platformName}: StringRecord,
-): MatchedDriver {
-  if (typeof platformName !== 'string') {
-    throw new Error('You must include a platformName capability');
-  }
-  if (typeof automationName !== 'string') {
-    throw new Error('You must include an automationName capability');
-  }
-  const selected = active.get(automationName.toLowerCase());
-  if (!selected) {
-    throw new errors.SessionNotCreatedError(
-      `Could not find a driver for automationName '${automationName}' and platformName '${platformName}' among this server's active drivers`,
-    );
-  }
-  const {driver, driverName, platformNames, version} = selected;
-  if (!platformNames.some((name) => name.toLowerCase() === platformName.toLowerCase())) {
-    throw new errors.SessionNotCreatedError(
-      `Driver '${driverName}' supports automationName '${automationName}', ` +
-        `but not platformName '${platformName}'. Supported platformNames are: ${JSON.stringify(platformNames)}`,
-    );
-  }
-  return {driver, driverName, version};
 }

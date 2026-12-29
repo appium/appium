@@ -31,7 +31,7 @@ export async function init<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 >(args?: Args<Cmd, SubCmd>): Promise<InitResult<Cmd>> {
-  return initializer.init(args);
+  return initializer.init<Cmd, SubCmd>(args);
 }
 
 /**
@@ -39,14 +39,16 @@ export async function init<
  * server instance if so; otherwise resolves with `undefined`.
  * `useDrivers` accepts installed names or `{driver, packageJson}` entries
  * pairing an imported class or module namespace with its driver manifest.
+ * A list of names selects hooks and routes while sessions can still match any
+ * installed driver. Including an imported driver limits sessions to this list.
+ * An explicit list (including an empty one) takes precedence over the config file.
  */
 export async function main<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 >(args?: MainArgs<Cmd, SubCmd>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
-  const {initArgs, embeddedSelection} = splitUseDrivers<Cmd, SubCmd>(args);
-  const initResult = await init(initArgs);
-  return mainRunner.run(initResult, initArgs, embeddedSelection);
+  const initResult = await initializer.init<Cmd, SubCmd>(args);
+  return mainRunner.run<Cmd>(initResult);
 }
 
 // NOTE: backwards compat for scripts referencing `build/lib/main.js` directly.
@@ -63,23 +65,3 @@ export {finalizeSchema, getSchema, validate} from './schema/schema.js';
 export const resolveAppiumHome = resolveAppiumHomeUtil;
 
 export type {ExtCommandInitResult, InitResult, ServerInitData};
-
-function splitUseDrivers<
-  Cmd extends CliCommand,
-  SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void,
->(args?: MainArgs<Cmd, SubCmd>): {initArgs?: Args<Cmd, SubCmd>; embeddedSelection?: MainArgs['useDrivers']} {
-  const initArgs = args as Args<Cmd, SubCmd> | undefined;
-  if (!args || (args.subcommand && args.subcommand !== 'server')) {
-    return {initArgs};
-  }
-
-  const {useDrivers} = args as MainArgs;
-  if (useDrivers?.some((entry) => typeof entry !== 'string')) {
-    const installedDriverNames = useDrivers.filter((entry) => typeof entry === 'string');
-    return {
-      initArgs: {...args, useDrivers: installedDriverNames} as Args<Cmd, SubCmd>,
-      embeddedSelection: useDrivers,
-    };
-  }
-  return {initArgs};
-}

@@ -17,7 +17,9 @@ import type {MainArgs} from '../../types/index.js';
 async function setupServerTest(t: TestContext) {
   const appiumHome = await tempDir.openDir();
   const servers: AppiumServer[] = [];
-  const signalListeners = new Map(['SIGINT', 'SIGTERM'].map((signal) => [signal, new Set(process.listeners(signal))]));
+  const signalListeners = new Map(
+    (['SIGINT', 'SIGTERM'] as const).map((signal) => [signal, new Set(process.listeners(signal))]),
+  );
   t.after(async function () {
     try {
       await Promise.all(servers.map((server) => server.close()));
@@ -132,6 +134,8 @@ it('should keep embedded drivers out of init() for the shared Appium home', asyn
   const initialized = await init({appiumHome, address: '127.0.0.1', loglevel: 'error', throwInsteadOfExit: true});
   const parsedNames: string[] = initialized.parsedArgs.useDrivers;
   assert.deepEqual(parsedNames, []);
+  assert.deepEqual(initialized.driverEntries, []);
+  assert.equal(initialized.appiumDriver.driverMatcher, initialized.driverConfig);
   assert.ok(initialized.driverConfig.installedExtensions.fake);
   await assert.rejects(initialized.driverConfig.findMatchingDriver({automationName: 'First', platformName: 'TestOS'}));
 });
@@ -199,6 +203,44 @@ it('should keep the explicit empty driver selection instead of taking it from th
   assert.ok(emptyServer);
   servers.push(emptyServer);
   assert.deepEqual(received, [['fake'], []]);
+});
+
+it('should use the programmatic embedded list instead of drivers from the config file', async function (t) {
+  const {appiumHome, servers} = await setupServerTest(t);
+  await installFakeDriver(appiumHome);
+  const configFile = path.join(appiumHome, 'appium.json');
+  await fs.writeFile(configFile, JSON.stringify({server: {'use-drivers': ['fake']}}));
+  const hook = t.mock.method(fakeDriver.FakeDriver, 'updateServer', async () => {});
+  class ImportedDriver extends (BaseDriver as unknown as DriverClass) {}
+  const server = await main({
+    appiumHome,
+    configFile,
+    address: '127.0.0.1',
+    port: 0,
+    loglevel: 'error',
+    throwInsteadOfExit: true,
+    useDrivers: [
+      {
+        driver: ImportedDriver,
+        packageJson: {
+          name: 'imported-driver',
+          version: '1.0.0',
+          appium: {
+            driverName: 'imported',
+            automationName: 'Imported',
+            mainClass: 'ImportedDriver',
+            platformNames: ['TestOS'],
+          },
+        },
+      },
+    ],
+  });
+  servers.push(server);
+  assert.equal(hook.mock.callCount(), 0);
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const inactive = await createSession(url, 'Fake', 'Fake');
+  assert.equal(inactive.status, 500);
+  assert.equal(((await inactive.json()) as {value: {error: string}}).value.error, 'session not created');
 });
 
 it('should accept a named-only driver namespace in separately annotated MainArgs', async function (t) {

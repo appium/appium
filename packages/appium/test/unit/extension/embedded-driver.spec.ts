@@ -131,6 +131,49 @@ describe('embedded driver selection', function () {
     assert.deepEqual(driverConfig.getAutomationNames(), {});
   });
 
+  it('should report invalid embedded metadata with its value and no installed manifest reference', function () {
+    for (const [metadata, field] of [
+      [{mainClass: 42}, /appium\.mainClass.*42/],
+      [{platformNames: ['iOS', 42]}, /platformName.*42/],
+    ] as const) {
+      assert.throws(
+        () => describeEmbeddedDriver(entry(TestDriver, metadata)),
+        (err) => {
+          assert.ok(err instanceof TypeError);
+          assert.match(err.message, field);
+          assert.doesNotMatch(err.message, /extensions\.yaml/);
+          return true;
+        },
+      );
+    }
+  });
+
+  it('should preserve installed-only session matching and restrict embedded selections to active drivers', async function (t) {
+    class A extends TestDriver {}
+    class B extends TestDriver {}
+    const installed = {
+      a: {automationName: 'A', platformNames: ['iOS'], version: '1.0.0', installPath: '/unused'},
+      b: {automationName: 'B', platformNames: ['iOS'], version: '1.0.0', installPath: '/unused'},
+    } as unknown as typeof driverConfig.installedExtensions;
+    t.mock.getter(driverConfig, 'installedExtensions', () => installed);
+    t.mock.method(driverConfig, 'requireAsync', async (name: string) => (name === 'a' ? A : B));
+    const caps = {automationName: 'B', platformName: 'iOS'};
+    const named = await loadActiveDrivers(driverConfig, 1, ['a']);
+    assert.deepEqual(named.hookNames, ['a']);
+    assert.equal((await named.matcher.findMatchingDriver(caps)).driver, B);
+    const mixed = await loadActiveDrivers(driverConfig, 1, ['a', entry(TestDriver)]);
+    assert.deepEqual(mixed.hookNames, ['a', 'example']);
+    await assert.rejects(mixed.matcher.findMatchingDriver(caps), /active drivers/);
+    for (const {matcher} of [named, mixed]) {
+      await assert.rejects(matcher.findMatchingDriver({platformName: 'iOS'}), /include an automationName/);
+      await assert.rejects(matcher.findMatchingDriver({automationName: 'A'}), /include a platformName/);
+      await assert.rejects(
+        matcher.findMatchingDriver({automationName: 'A', platformName: 'Android'}),
+        /Supported platformNames are: \["iOS"\]/,
+      );
+    }
+  });
+
   it('should reject two drivers claiming the same automation name or driver name', async function () {
     class OtherDriver extends TestDriver {}
     const first = entry(TestDriver);

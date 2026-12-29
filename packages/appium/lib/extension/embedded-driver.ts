@@ -6,6 +6,7 @@ import {APPIUM_VER} from '../helpers/build.js';
 import {log} from '../logger.js';
 import {manifestValidator} from './manifest/index.js';
 
+/** A loaded driver and the package metadata used to match sessions on this server. */
 export type EmbeddedDriver = {
   driver: DriverClass;
   driverName: string;
@@ -25,12 +26,15 @@ export function describeEmbeddedDriver(value: object): EmbeddedDriver {
     throw new TypeError('An embedded driver requires a non-empty packageJson.appium.driverName');
   }
   const {driverName, automationName, platformNames, mainClass} = appium;
-  const problems = [
-    ...manifestValidator.getCommonManifestProblems({pkgName, version, mainClass}),
-    ...manifestValidator.getDriverManifestProblems(appium),
-  ];
+  for (const [field, fieldValue] of Object.entries({name: pkgName, version, 'appium.mainClass': mainClass})) {
+    if (typeof fieldValue !== 'string') {
+      throw new TypeError(`Invalid embedded driver packageJson.${field}: expected a string, got ${String(fieldValue)}`);
+    }
+  }
+  const problems = manifestValidator.getDriverManifestProblems(appium);
   if (problems.length) {
-    throw new TypeError(`Invalid embedded driver packageJson: ${problems.map(({err}) => err).join(' ')}`);
+    const details = problems.map(({err, val}) => `${err} Received ${String(val)}.`).join(' ');
+    throw new TypeError(`Invalid embedded driver packageJson.appium: ${details}`);
   }
   if (!mainClass.trim() || !automationName.trim() || platformNames.some((name) => !name.trim())) {
     throw new TypeError('Embedded driver mainClass, automationName and platformNames must not be blank');

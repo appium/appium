@@ -33,7 +33,7 @@ export function describeEmbeddedDriver(value: object): EmbeddedDriver {
   }
   const problems = manifestValidator.getDriverManifestProblems(appium);
   if (problems.length) {
-    const details = problems.map(({err, val}) => `${err} Received ${String(val)}.`).join(' ');
+    const details = problems.map(({err, val}) => `${err} (received: ${String(val)})`).join('; ');
     throw new TypeError(`Invalid embedded driver packageJson.appium: ${details}`);
   }
   if (!mainClass.trim() || !automationName.trim() || platformNames.some((name) => !name.trim())) {

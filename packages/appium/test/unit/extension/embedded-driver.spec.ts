@@ -134,6 +134,7 @@ describe('embedded driver selection', function () {
   it('should report invalid embedded metadata with its value and no installed manifest reference', function () {
     for (const [metadata, field] of [
       [{mainClass: 42}, /appium\.mainClass.*42/],
+      [{automationName: undefined}, /automationName \(received: undefined\)/],
       [{platformNames: ['iOS', 42]}, /platformName.*42/],
     ] as const) {
       assert.throws(

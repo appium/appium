@@ -16,8 +16,14 @@ type Activation = {
 /** Drivers, hooks and session matcher resolved for one server. */
 export type DriverSelection = {
   classes: DriverNameMap;
-  /** Empty for the installed default, requested names for installed lists, active names for mixed lists. */
+  /**
+   * Names passed to server hooks as `useDrivers`. With installed drivers only,
+   * `[]` selects all installed drivers and an explicit list keeps the requested names.
+   * If the list includes an embedded driver, hooks receive the active names after
+   * resolving duplicate classes and giving embedded drivers precedence.
+   */
   hookNames: string[];
+  /** Sessions can match any installed driver unless an embedded entry limits them to the active selection. */
   matcher: Pick<DriverConfig, 'findMatchingDriver' | 'getAutomationNames'>;
   print(): void;
 };

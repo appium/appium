@@ -39,6 +39,12 @@ to Windows paths. If the directories differ or `VIRTUAL_ENV` is unset, Docutils
 tries `python3` first, then `python`. This fallback also applies to Conda
 environments that set only `CONDA_PREFIX`.
 
+On Windows, Docutils runs Python without a shell, so it cannot launch `.bat`
+or `.cmd` wrappers such as pyenv-win's `python3.bat`. For `init` and `validate`,
+pass the full path to `python.exe` with `--python-path`. For `build` and the
+end-to-end tests, activate a virtual environment so Docutils finds its
+`Scripts\python.exe` on `PATH`.
+
 ## License
 
 Apache-2.0

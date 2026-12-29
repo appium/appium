@@ -4392,35 +4392,31 @@ work with certain versions of Appium). For Appium 2, for example, this would loo
 <code>^2.0.0</code>, declaring that your plugin works with any version of Appium that starts with 2.x.</p>
 <p>Your <code>package.json</code> must contain an <code>appium</code> field, like this (we call this the 'Appium extension
 metadata'):</p>
-<div class="language-text highlight"><pre><span></span><code>```json
-{
-  ...,
-  "appium": {
-    "pluginName": "fake",
-    "mainClass": "FakePlugin"
-  },
-  ...
-}
-```
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a>```json
+</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a>{
+</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a>  ...,
+</span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a>  "appium": {
+</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>    "pluginName": "fake",
+</span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>    "mainClass": "FakePlugin"
+</span><span id="__span-19-7"><a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>  },
+</span><span id="__span-19-8"><a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a>  ...
+</span><span id="__span-19-9"><a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a>}
+</span><span id="__span-19-10"><a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a>```
+</span></code></pre></div>
 <p>The required subfields are:</p>
 <ul>
 <li><code>pluginName</code>: this should be a short name for your plugin.</li>
-<li><code>mainClass</code>: this is a named export (in CommonJS style) from your <code>main</code> field. It must be a
-  class which extends Appium's <code>BasePlugin</code> (see below).</li>
+<li><code>mainClass</code>: the name of the plugin class exported as a named export from the module
+  specified by <code>main</code>. This class must extend Appium's <code>BasePlugin</code> (see below).</li>
 </ul>
 <h3 id="extend-appiums-baseplugin-class">Extend Appium's <code>BasePlugin</code> class<a class="headerlink" href="#extend-appiums-baseplugin-class" title="Permanent link">&para;</a></h3>
-<p>Ultimately, your plugin is much easier to write because most of the hard work of defining patterns
-for overriding commands is done for you. This is
-all encoded up as a class which Appium exports for you to use, called <code>BasePlugin</code>. It is exported
-from <code>appium/plugin</code>, so you can use one of these styles to import it and create your <em>own</em> class
-that extends it:</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">BasePlugin</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/plugin'</span><span class="p">;</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="c1">// or: const {BasePlugin} = require('appium/plugin');</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="k">export</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nx">MyPlugin</span><span class="w"> </span><span class="k">extends</span><span class="w"> </span><span class="nx">BasePlugin</span><span class="w"> </span><span class="p">{</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="c1">// class methods here</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="p">}</span>
+<p><code>BasePlugin</code> provides methods for overriding Appium commands. Import it from
+<code>appium/plugin.js</code> using ESM syntax and export your own subclass:</p>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">BasePlugin</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/plugin.js'</span><span class="p">;</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="k">export</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nx">MyPlugin</span><span class="w"> </span><span class="k">extends</span><span class="w"> </span><span class="nx">BasePlugin</span><span class="w"> </span><span class="p">{</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span><span class="c1">// class methods here</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="p">}</span>
 </span></code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -4491,7 +4487,7 @@ handling, you need to implement <code>async</code> methods in your class with th
 commands to be handled (just exactly how <a href="../build-drivers/#implement-webdriver-classic-commands">drivers themselves are
 implemented</a>). Curious what command names there
 are? They are defined in the Appium base driver's
-<a href="https://github.com/appium/appium-base-driver/blob/master/lib/protocol/routes.js">routes.js</a> file,
+<a href="https://github.com/appium/appium/blob/master/packages/base-driver/lib/protocol/routes/index.ts#L21-L35">routes/index.ts</a> file,
 and of course you can add more as defined in the next section.</p>
 <p>Each command method is sent the following arguments:</p>
 <ol>
@@ -4555,8 +4551,8 @@ handle that command! The way Appium handles this is as follows:</p>
 codes</a> to accompany command responses if an
 error occurred. Appium has created error classes for each of these codes, so you can throw the
 appropriate error from inside a command, and it will do the right thing in terms of the protocol
-response to the user. To get access to these error classes, import them from <code>appium/driver</code>:</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">errors</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/driver'</span><span class="p">;</span>
+response to the user. To get access to these error classes, import them from <code>appium/driver.js</code>:</p>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">errors</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/driver.js'</span><span class="p">;</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
 </span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="k">throw</span><span class="w"> </span><span class="ow">new</span><span class="w"> </span><span class="nx">errors</span><span class="p">.</span><span class="nx">NoSuchElementError</span><span class="p">();</span>
 </span></code></pre></div>
@@ -4565,8 +4561,8 @@ response to the user. To get access to these error classes, import them from <co
 <code>this.log</code> (it has <code>.info</code>, <code>.debug</code>, <code>.warn</code>, <code>.error</code> methods on it for differing log
 levels). If you want to create an Appium logger outside of a plugin context (say in a script or
 helper file), you can always construct your own too:</p>
-<div class="language-js highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">logging</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/support'</span><span class="p">;</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="kd">const</span><span class="w"> </span><span class="nx">log</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">logging</span><span class="p">.</span><span class="nx">getLogger</span><span class="p">(</span><span class="s1">'MyPlugin'</span><span class="p">);</span>
+<div class="language-js highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="nx">logger</span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'appium/support.js'</span><span class="p">;</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="kd">const</span><span class="w"> </span><span class="nx">log</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">logger</span><span class="p">.</span><span class="nx">getLogger</span><span class="p">(</span><span class="s1">'MyPlugin'</span><span class="p">);</span>
 </span></code></pre></div>
 <h2 id="further-possibilities-for-appium-plugins">Further possibilities for Appium plugins<a class="headerlink" href="#further-possibilities-for-appium-plugins" title="Permanent link">&para;</a></h2>
 <p>These are things your plugin <em>can</em> do to take advantage of extra plugin features or do its job more
@@ -4605,8 +4601,7 @@ in your project, named <code>plugin-prebuild.js</code>. Then you could add a <co
 </span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">    </span><span class="p">}</span>
 </span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="p">}</span>
 </span></code></pre></div>
-<p>Now, assuming your plugin is named <code>myplugin</code>, users of your plugin can run <code>appium plugin run
-myplugin prebuild</code>, and your script will execute.</p>
+<p>Now, assuming your plugin is named <code>myplugin</code>, users of your plugin can run <code>appium plugin run myplugin prebuild</code>, and your script will execute.</p>
 <h3 id="add-new-appium-commands">Add new Appium commands<a class="headerlink" href="#add-new-appium-commands" title="Permanent link">&para;</a></h3>
 <p>If you want to offer functionality that doesn't map to any of the existing commands supported by
 drivers, you can create new commands in one of two ways, just as is possible for drivers:</p>
@@ -4814,7 +4809,7 @@ development guide.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 6, 2026 17:34:45 UTC"><span class="timeago" datetime="2026-12-06T17:34:45+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 6, 2026 17:34:45 UTC">2026-12-06</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 26, 2026 10:51:52 UTC"><span class="timeago" datetime="2026-12-26T10:51:52+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 26, 2026 10:51:52 UTC">2026-12-26</span>
   </span>
 
     

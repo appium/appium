@@ -4002,8 +4002,7 @@ forwards browser-only removals to the downstream server, which decides whether t
   The events of Appium mostly come with an empty context. The exception is the device log, which
   comes with <code>NATIVE_APP</code>.</li>
 </ul>
-<p>So <code>contexts</code> is useful for browser events only. <code>appium:mediaStream.started</code> with <code>contexts:
-["NATIVE_APP"]</code> is accepted, but never delivers anything. <code>log.entryAdded</code> with <code>["NATIVE_APP"]</code> is
+<p>So <code>contexts</code> is useful for browser events only. <code>appium:mediaStream.started</code> with <code>contexts: ["NATIVE_APP"]</code> is accepted, but never delivers anything. <code>log.entryAdded</code> with <code>["NATIVE_APP"]</code> is
 rejected by the downstream server, and with the ID of a browsing context it only delivers the browser
 entries. Do not pass <code>contexts</code> to get both kinds of events: subscribe globally instead.</p>
 <h2 id="good-to-know">Good to know<a class="headerlink" href="#good-to-know" title="Permanent link">&para;</a></h2>

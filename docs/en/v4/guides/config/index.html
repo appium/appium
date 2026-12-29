@@ -3919,30 +3919,40 @@ argument, the CLI argument is preferred.)</p>
 <li>YAML</li>
 <li>JS (a JavaScript file exporting a JS object)</li>
 <li>CJS (the same as above; the extension is for common JS)</li>
+<li>MJS (a JavaScript file in ESM format whose default export is a JS object)</li>
 </ul>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
-<p>Note: Configuration files in ESM format are not currently supported.</p>
-</div>
 <h2 id="supported-config-file-locations">Supported Config File Locations<a class="headerlink" href="#supported-config-file-locations" title="Permanent link">&para;</a></h2>
 <p>Configuration files can be named anything, but the following filenames will be automatically
 discovered and loaded by Appium:</p>
 <ul>
 <li><code>.appiumrc.json</code> (recommended)</li>
-<li><code>.appiumrc.yaml</code></li>
-<li><code>.appiumrc.yml</code></li>
 <li><code>.appiumrc.js</code></li>
 <li><code>.appiumrc.cjs</code></li>
+<li><code>.appiumrc.mjs</code></li>
+<li><code>.config/appiumrc</code> (which is considered to be JSON)</li>
+<li><code>.config/appiumrc.json</code></li>
+<li><code>.config/appiumrc.js</code></li>
+<li><code>.config/appiumrc.cjs</code></li>
+<li><code>.config/appiumrc.mjs</code></li>
 <li><code>appium.config.js</code></li>
 <li><code>appium.config.cjs</code></li>
+<li><code>appium.config.mjs</code></li>
+<li><code>.appiumrc.yaml</code></li>
+<li><code>.appiumrc.yml</code></li>
 <li><code>.appiumrc</code> (which is considered to be JSON)</li>
 </ul>
 <p>Further, <em>if your project uses Node.js,</em> you can store the configuration inside an <code>appiumConfig</code>
 property in your <code>package.json</code> and it will be automatically discovered.</p>
+<p>Only one config file is loaded. If a directory contains more than one, the <code>appiumConfig</code> property
+in <code>package.json</code> is preferred, followed by the files in the order listed above. For example,
+<code>appium.config.js</code> is loaded in preference to <code>.appiumrc.yaml</code> in the same directory.</p>
 <h3 id="config-file-search">Config File Search<a class="headerlink" href="#config-file-search" title="Permanent link">&para;</a></h3>
 <p>Appium will search <em>up</em> the directory tree from the current working directory for one of these
-files. If it reaches the current user's home directory or filesystem root, it will stop looking.</p>
-<p>To specify a <em>custom</em> location for your config file, use <code>appium --config /path/to/config/file</code>.</p>
+files. If it reaches the current user's home directory or filesystem root, it will stop looking.
+A config file in a nearer directory is preferred to one further up the tree. A file with no data in
+it, such as a blank file or a YAML file with only comments, is skipped.</p>
+<p>To specify a <em>custom</em> location for your config file, use <code>appium --config /path/to/config/file</code>.
+Appium will not start if that file has content, but no configuration in it.</p>
 <h4 id="configuration-file-format">Configuration File Format<a class="headerlink" href="#configuration-file-format" title="Permanent link">&para;</a></h4>
 <p>First, you might want to look at some examples:</p>
 <ul>
@@ -4007,7 +4017,7 @@ For example, <code>base-path</code> is allowed, but <code>basePath</code> is not
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="October 22, 2026 06:28:55 UTC"><span class="timeago" datetime="2026-10-22T06:28:55+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="October 22, 2026 06:28:55 UTC">2026-10-22</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 29, 2026 11:51:34 UTC"><span class="timeago" datetime="2026-12-29T11:51:34+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 29, 2026 11:51:34 UTC">2026-12-29</span>
   </span>
 
     

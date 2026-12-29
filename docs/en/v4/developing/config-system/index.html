@@ -4122,8 +4122,7 @@ for Appium contributors, but will also explain the system's fundamental features
 <h2 id="reading-a-config-file">Reading a Config File<a class="headerlink" href="#reading-a-config-file" title="Permanent link">&para;</a></h2>
 <p>A config file is a JSON, JavaScript, or YAML file which can be validated against a schema. By
 default, this file will be named <code>.appiumrc.{json,js,yaml,yml}</code> and should be in the root of the
-project which depends upon <code>appium</code>. Other filenames and locations are supported via the <code>--config
-&lt;file&gt;</code> flag. For obvious reasons, the <code>config</code> argument is disallowed within config files.</p>
+project which depends upon <code>appium</code>. Other filenames and locations are supported via the <code>--config &lt;file&gt;</code> flag. For obvious reasons, the <code>config</code> argument is disallowed within config files.</p>
 <p>In lieu of a separate file, configuration can be embedded in a project's <code>package.json</code> using the
 <code>appiumConfig</code> property, e.g.,:</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="p">{</span>
@@ -4141,9 +4140,12 @@ will call into <code>lib/bootstrap/config-file.js</code> to load and/or search f
 <p class="admonition-title">Note</p>
 <p>It is not an error if configuration isn't found!</p>
 </div>
-<p>The <a href="https://npm.im/lilconfig"><code>lilconfig</code></a> package provides the search &amp; load functionality; refer
-to its documentation for more information about the search paths. Additionally, Appium provides
-support for config files written in YAML via the package <a href="https://npm.im/yaml"><code>yaml</code></a>.</p>
+<p>The <a href="https://npm.im/lilconfig"><code>lilconfig</code></a> package provides the search &amp; load functionality.
+Appium goes up the directory tree itself, and asks it for each of the filenames in
+<code>CONFIG_SEARCH_PLACES</code> in <code>lib/bootstrap/config-file.ts</code>. The
+<a href="../../guides/config/#supported-config-file-locations">Config Guide</a> describes the order in which
+they are tried. Additionally, Appium provides support for config files written in YAML via the
+package <a href="https://npm.im/yaml"><code>yaml</code></a>.</p>
 <p>If a config file is found and successfully <a href="#validation">validated</a>, the result will be merged with
 a set of defaults and any additional CLI arguments. CLI arguments have precedence over config
 files, and config files have precedence over defaults.</p>
@@ -4276,8 +4278,7 @@ necessary.</p>
 </div>
 <p>The adapter (remember the adapter?) creates a pipeline function including a special "CSV
 transformer" (transformers are defined in <code>lib/schema/cli-transformers.js</code>), and uses this function
-as the <code>type</code> property of the <code>ArgumentOption</code> passed into <code>argparse</code>. In this case, the <code>type:
-'array'</code> in the schema is ignored.</p>
+as the <code>type</code> property of the <code>ArgumentOption</code> passed into <code>argparse</code>. In this case, the <code>type: 'array'</code> in the schema is ignored.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>The config file doesn't <em>need</em> to perform any complex transformation of values, because it
@@ -4376,6 +4377,17 @@ validation.</p>
 <p>When something first imports the <code>lib/schema/schema.js</code> module, an instance of an <code>AppiumSchema</code> is
 created. This is a singleton, and its methods are exported from the module (all of which are bound
 to the instance).</p>
+<p>Each call to <code>init()</code> or <code>main()</code> gives this singleton a separate set of extension schemas,
+argument specs and validators for that startup. This lets two Appium homes provide different
+versions of the same driver. When a session starts, the server still uses the defaults from
+its own initialization.</p>
+<p>The public helpers exported by <code>appium</code> (<code>finalizeSchema()</code>, <code>getSchema()</code>, <code>validate()</code> and
+<code>readConfigFile()</code>) use the first finalized schema. This also applies when extensions call
+them during import or from an HTTP request callback on another server. Appium finalizes
+the schema before validating the configuration file, so you can still use these helpers
+to diagnose a configuration error if the first <code>init()</code> fails at that step.
+To inspect a particular server's merged arguments, use the <code>parsedArgs</code> returned by its
+<code>init()</code> call.</p>
 <p>The constructor does very little; it instantiates an <code>Ajv</code> instance and configures it with Appium's
 <a href="#custom-keyword-reference">custom keywords</a> and adds support for the <code>format</code> keyword via the
 <a href="https://npm.im/ajv-formats">ajv-formats</a> module.</p>
@@ -4405,8 +4417,9 @@ awkwardly pass a JSON string as the configuration on the command-line. Further, 
 <p>Now, by providing a schema for its options, a driver or plugin can register CLI arguments and
 config file schemas with Appium.</p>
 <p>To register a schema, an extension must provide the <code>appium.schema</code> property in its <code>package.json</code>.
-The value may be a schema or a path to a schema. If the latter, the schema should be JSON or
-a CommonJS module (ESM not supported at this time, nor is YAML).</p>
+The value can be a schema or a path to a schema file. Appium supports JSON (<code>.json</code>),
+ES modules (<code>.js</code>), and CommonJS modules (<code>.js</code> or <code>.cjs</code>). In an ES module, export the schema
+with <code>export default</code>. In a CommonJS module, assign it to <code>module.exports</code>.</p>
 <p>For any property in this schema, the property will appear as a CLI argument of the form
 <code>--&lt;extension-type&gt;-&lt;extension-name&gt;-&lt;property-name&gt;</code>. For example, if the <code>fake</code> driver provides
 a property <code>foo</code>, the argument will be <code>--driver-fake-foo</code>, and will show in <code>appium server --help</code>
@@ -4455,8 +4468,7 @@ properties (nested properties are currently unsupported). Example:</p>
 <code>AppiumSchema</code> (it is <em>not</em> registered with <code>Ajv</code> until <code>finalize()</code> is called).</p>
 <p>During finalization, each registered schema is added to the <code>Ajv</code> instance. The schema is assigned
 an <code>$id</code> based on the extension type and name (which overrides whatever the extension provides, if
-anything). Schemas are also forced to disallowed unknown arguments via the <code>additionalProperties:
-false</code> keyword.</p>
+anything). Schemas are also forced to disallowed unknown arguments via the <code>additionalProperties: false</code> keyword.</p>
 <p>Behind the scenes, the base schema has <code>driver</code> and <code>plugin</code> properties which are objects. When
 finalized, a property is added to each--corresponding to an extension name--and the value of this
 property is a reference to the <code>$id</code> of a property in the extension schema. For example, the
@@ -4528,7 +4540,7 @@ schema:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 14, 2026 09:00:21 UTC"><span class="timeago" datetime="2026-12-14T09:00:21+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 14, 2026 09:00:21 UTC">2026-12-14</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 29, 2026 11:51:34 UTC"><span class="timeago" datetime="2026-12-29T11:51:34+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 29, 2026 11:51:34 UTC">2026-12-29</span>
   </span>
 
     

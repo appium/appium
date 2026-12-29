@@ -3864,8 +3864,7 @@ very simple lines of code:</p>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="p">}</span>
 </span></code></pre></div>
 <p>This empty driver doesn't <em>do</em> anything, but you could wrap it up in a Node.js module, add a few
-Appium-related fields to the module's manifest (<code>package.json</code>), and then install it using <code>appium
-driver install</code>.</p>
+Appium-related fields to the module's manifest (<code>package.json</code>), and then install it using <code>appium driver install</code>.</p>
 <p>So, from a technical perspective, an Appium driver is just a bit of code that inherits from some
 other Appium code. That's it! Now, inheriting from <code>BaseDriver</code> actually gives us a lot, because
 <code>BaseDriver</code> is essentially an encapsulation of the entire WebDriver protocol. So all a driver

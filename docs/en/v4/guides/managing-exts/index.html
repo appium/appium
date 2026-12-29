@@ -2621,6 +2621,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Do-It-Yourself with npm">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#monorepos" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Monorepos
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -3715,6 +3732,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Do-It-Yourself with npm">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#monorepos" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Monorepos
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -3881,6 +3915,30 @@ project.</p>
 <p>This strategy is <em>only</em> recommended if you are already using <code>npm</code> for your project.
 Otherwise, it is recommended that you use Appium's Extension CLI and, if necessary, adjust
 <code>APPIUM_HOME</code> to change the location of stored extensions.</p>
+<h3 id="monorepos">Monorepos<a class="headerlink" href="#monorepos" title="Permanent link">&para;</a></h3>
+<p>In a monorepo, the package manager can install the dependencies of a package in the <code>node_modules</code>
+folder of the workspace root. Appium does not find drivers and plugins there by default. Use the
+<code>--ext-search-root</code> argument to set the package which has them as dependencies:</p>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nb">cd</span><span class="w"> </span>packages/my-app
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>npx<span class="w"> </span>appium<span class="w"> </span>--ext-search-root<span class="w"> </span>.
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>npx<span class="w"> </span>appium<span class="w"> </span>driver<span class="w"> </span>list<span class="w"> </span>--installed<span class="w"> </span>--ext-search-root<span class="w"> </span>.
+</span></code></pre></div>
+<p>Appium then also loads the drivers and plugins from the <code>dependencies</code>, <code>devDependencies</code> and
+<code>optionalDependencies</code> of that package. It looks for them in the <code>node_modules</code> folder of the
+package and of each parent folder, like Node.js does.</p>
+<ul>
+<li>Add <code>appium</code> to the dependencies of the package too, because the drivers and plugins import it. If
+  <code>APPIUM_HOME</code> is not set, the package then becomes <code>APPIUM_HOME</code> when you run Appium in its folder,
+  and Appium does not load the extensions in <code>~/.appium</code>. To keep them, set <code>APPIUM_HOME=~/.appium</code>.</li>
+<li>The dependencies must be installed in <code>node_modules</code> folders. Appium shows a warning if some of the
+  <code>dependencies</code> or <code>devDependencies</code> are missing. Yarn Plug'n'Play does not create these folders. If
+  you use it, set <code>nodeLinker: node-modules</code> in <code>.yarnrc.yml</code>.</li>
+<li>Extensions installed in <code>APPIUM_HOME</code> stay available. If an extension of the package has the same
+  name, or a driver of the package has the same <code>automationName</code>, Appium uses the one of the package
+  and shows a message.</li>
+<li>Appium does not save the argument. Set it each time you start the server or list the extensions.
+  Use your package manager to install, update or remove the extensions of the package.</li>
+</ul>
 
 
 
@@ -3901,7 +3959,7 @@ Otherwise, it is recommended that you use Appium's Extension CLI and, if necessa
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="October 20, 2026 13:40:15 UTC"><span class="timeago" datetime="2026-10-20T13:40:15+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="October 20, 2026 13:40:15 UTC">2026-10-20</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 28, 2026 10:09:25 UTC"><span class="timeago" datetime="2026-12-28T10:09:25+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 28, 2026 10:09:25 UTC">2026-12-28</span>
   </span>
 
     

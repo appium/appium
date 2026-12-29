@@ -1,10 +1,9 @@
 import {errors} from '@appium/base-driver';
-import type {DriverClass, DriverType, NormalizedAppiumConfig, StringRecord} from '@appium/types';
+import type {DriverClass, DriverType, StringRecord} from '@appium/types';
 import type {ExtManifest, ExtName, ExtRecord} from 'appium/types/index.js';
 
 import {DRIVER_TYPE} from '../constants.js';
 import {log} from '../logger.js';
-import {ArgSpec} from '../schema/arg-spec.js';
 import {appiumSchema, type AppiumSchema} from '../schema/schema.js';
 import {ExtensionConfig} from './extension-config.js';
 import {manifestValidator} from './manifest/index.js';
@@ -148,23 +147,6 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
       }
     }
     return schema;
-  }
-
-  /** Converts resolved drivers' config-file keys to the same names used by CLI flags and defaults. */
-  normalizeResolvedDriverArgs(config: NormalizedAppiumConfig | undefined, schema: AppiumSchema): void {
-    const driverArgs = config?.server?.driver;
-    for (const name of this.resolvedDrivers.keys()) {
-      const normalizedName = ArgSpec.toNormalizedExtName(name);
-      const args = driverArgs?.[normalizedName];
-      if (args && driverArgs) {
-        driverArgs[normalizedName] = Object.fromEntries(
-          Object.entries(args).map(([key, value]) => [
-            schema.getArgSpec(key, DRIVER_TYPE, normalizedName)?.rawDest ?? key,
-            value,
-          ]),
-        );
-      }
-    }
   }
 
   /**

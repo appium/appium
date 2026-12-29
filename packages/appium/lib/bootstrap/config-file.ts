@@ -11,7 +11,7 @@ import {DRIVER_TYPE, PLUGIN_TYPE} from '../constants.js';
 import type {ErrorObject, SchemaObject} from '../schema/ajv.js';
 import {SERVER_PROP_NAME} from '../schema/arg-spec.js';
 import {formatErrors} from '../schema/format-errors.js';
-import {getArgSpec, getSchema, validate, type AppiumSchema} from '../schema/schema.js';
+import {appiumSchema, validate, type AppiumSchema} from '../schema/schema.js';
 import {camelCase, getPath, mapKeys, mapValues} from '../utils/index.js';
 
 /**
@@ -116,7 +116,7 @@ export function validateConfigFile(
   const reason = util.isEmpty(errors)
     ? undefined
     : formatErrors(errors, result.config as Record<string, unknown>, {json, pretty, schema});
-  const config = normalizeConfig(result.config as AppiumConfig, schema);
+  const config = normalizeConfig(result.config as AppiumConfig, configSchema);
   return reason ? {...result, errors, reason, config} : {...result, errors, config};
 }
 
@@ -126,7 +126,8 @@ export function validateConfigFile(
  * @param config - Raw config object as parsed from file
  * @returns New object with camel-cased keys (or CLI `dest` keys).
  */
-export function normalizeConfig(config: AppiumConfig, schema = getSchema()): NormalizedAppiumConfig {
+export function normalizeConfig(config: AppiumConfig, configSchema = appiumSchema): NormalizedAppiumConfig {
+  const schema = configSchema.getSchema();
   const isSchemaTypeObject = (schemaObj: SchemaObject | Record<string, unknown> | undefined): boolean =>
     Boolean(
       (schemaObj as SchemaObject | undefined)?.properties || (schemaObj as SchemaObject | undefined)?.type === 'object',
@@ -143,7 +144,7 @@ export function normalizeConfig(config: AppiumConfig, schema = getSchema()): Nor
     return mapValues(mappedObj, (value, property) => {
       const nextSection = section ? `${section}.${property}` : property;
       if (section === SERVER_PROP_NAME && (property === DRIVER_TYPE || property === PLUGIN_TYPE)) {
-        return normalizeExtensionArgs(property, value);
+        return normalizeExtensionArgs(property, value, configSchema);
       }
       // a section of a wrong type is left as it is, because `validate` reports it
       return isNonArrayObject(value) && isSchemaTypeObject((schema as any).properties?.[property])
@@ -167,13 +168,16 @@ function isNonArrayObject(value: unknown): value is Record<string, unknown> {
  * Renames the args of each extension in `server.driver` or `server.plugin` to their CLI `dest`,
  * so that a driver or plugin receives the same key from a config file as from the command line.
  */
-function normalizeExtensionArgs(extType: ExtensionType, extensions: unknown): unknown {
+function normalizeExtensionArgs(extType: ExtensionType, extensions: unknown, configSchema: AppiumSchema): unknown {
   if (!util.isPlainObject(extensions)) {
     return extensions;
   }
   return mapValues(extensions as Record<string, unknown>, (extArgs, extName) =>
     util.isPlainObject(extArgs)
-      ? mapKeys(extArgs as Record<string, unknown>, (_v, name) => getArgSpec(name, extType, extName)?.rawDest ?? name)
+      ? mapKeys(
+          extArgs as Record<string, unknown>,
+          (_v, name) => configSchema.getArgSpec(name, extType, extName)?.rawDest ?? name,
+        )
       : extArgs,
   );
 }

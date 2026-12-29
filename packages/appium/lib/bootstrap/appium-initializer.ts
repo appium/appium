@@ -88,7 +88,6 @@ export class AppiumInitializer {
     this.assertConfigFileOk(configResult);
 
     if (isServerCommandArgs(preConfigArgs)) {
-      serverDriverConfig.normalizeResolvedDriverArgs(configResult.config, configSchema);
       return this.finishServerInit(
         preConfig,
         configResult,

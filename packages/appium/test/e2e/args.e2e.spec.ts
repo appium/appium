@@ -5,12 +5,27 @@ import {fs, tempDir} from '@appium/support';
 
 import {stripColorCodes} from '../../lib/logsink.js';
 import {
+  type AppiumRunError,
   formatAppiumArgErrorOutput,
   readAppiumArgErrorFixture,
   runAppiumRaw,
   SERVER_START_TEST_TIMEOUT_MS,
   startAppiumServer,
 } from './e2e-helpers.js';
+
+/** Fail if the CLI unexpectedly succeeds or never emits an argument diagnostic. */
+function assertArgumentError(
+  result: {stdout: string; stderr: string} | AppiumRunError,
+  argument: string,
+  value: string,
+): string {
+  assert.ok(result instanceof Error, 'invalid argument must reject');
+  assert.ok(typeof result.code === 'number' && result.code > 0, 'expected a positive exit code');
+  const diagnostic = stripColorCodes(result.stderr);
+  assert.ok(diagnostic.includes(argument), `expected diagnostic for ${argument}`);
+  assert.ok(diagnostic.includes(value), `expected diagnostic containing ${value}`);
+  return result.stderr;
+}
 
 describe('argument parsing', function () {
   let appiumHome: string;
@@ -55,7 +70,7 @@ describe('argument parsing', function () {
         const result = await runAppiumRaw(appiumHome, ['--port=sheep'], {
           env: {FORCE_COLOR: '1'},
         });
-        const actual = 'stderr' in result ? result.stderr : '';
+        const actual = assertArgumentError(result, '--port', 'sheep');
         assert.notStrictEqual(stripColorCodes(actual), actual);
       });
     });
@@ -63,7 +78,7 @@ describe('argument parsing', function () {
     describe('when color output is unsupported', function () {
       it('should output a colorless yet fancy error message', async function () {
         const result = await runAppiumRaw(appiumHome, ['--port=sheep'], {});
-        const actual = 'stderr' in result ? result.stderr : '';
+        const actual = assertArgumentError(result, '--port', 'sheep');
         assert.strictEqual(stripColorCodes(actual), actual);
       });
     });
@@ -75,7 +90,7 @@ describe('argument parsing', function () {
         runAppiumRaw(appiumHome, ['--relaxed-security=sheep'], {}),
         readAppiumArgErrorFixture('cli/cli-error-output-boolean.txt'),
       ]);
-      const actual = 'stderr' in runResult ? runResult.stderr : '';
+      const actual = assertArgumentError(runResult, '--relaxed-security', 'sheep');
       assert.strictEqual(formatAppiumArgErrorOutput(actual), expected);
     });
   });
@@ -86,7 +101,7 @@ describe('argument parsing', function () {
         runAppiumRaw(appiumHome, ['--pigs=sheep'], {}),
         readAppiumArgErrorFixture('cli/cli-error-output-unknown.txt'),
       ]);
-      const actual = 'stderr' in runResult ? runResult.stderr : '';
+      const actual = assertArgumentError(runResult, '--pigs', 'sheep');
       assert.strictEqual(formatAppiumArgErrorOutput(actual), expected);
     });
   });

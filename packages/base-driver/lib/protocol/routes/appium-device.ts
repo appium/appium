@@ -16,8 +16,9 @@ export const APPIUM_DEVICE_ROUTES = {
     },
   },
   '/session/:sessionId/appium/device/system_time': {
-    // GET accepts no parameters. Without the empty `format` the driver would get the session id as the format.
-    GET: {command: 'getDeviceTime', payloadParams: {makeArgs: () => [undefined]}},
+    // GET accepts no parameters. Some drivers declare `format` as the second argument, so the first two are empty.
+    // Otherwise the session id, which is always the last one, would become the format.
+    GET: {command: 'getDeviceTime', payloadParams: {makeArgs: () => [undefined, undefined]}},
     POST: {command: 'getDeviceTime', payloadParams: {optional: ['format']}},
   },
   '/session/:sessionId/appium/device/activate_app': {

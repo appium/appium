@@ -305,8 +305,8 @@ describe('protocol/route-handler', function () {
       }
 
       assert.deepEqual(calls, [
-        {cmd: 'getDeviceTime', args: [undefined, 'sid-1']},
-        {cmd: 'getDeviceTime', args: [undefined, 'sid-1']},
+        {cmd: 'getDeviceTime', args: [undefined, undefined, 'sid-1']},
+        {cmd: 'getDeviceTime', args: [undefined, undefined, 'sid-1']},
       ]);
     });
 

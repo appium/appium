@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import http from 'node:http';
+import type {AddressInfo} from 'node:net';
 import path from 'node:path';
-import {after, before, describe, it} from 'node:test';
+import {after, afterEach, before, beforeEach, describe, it, mock} from 'node:test';
+import {setImmediate as nextLoop} from 'node:timers/promises';
 
 import {fs, tempDir} from '@appium/support';
+import type {PostProcessOptions} from '@appium/types';
 
 import {configureApp} from '../../../lib/basedriver/helpers/index.js';
 
@@ -40,5 +44,120 @@ describe('configureApp', function () {
     await Promise.all([first, second]);
 
     assert.deepEqual(seen, {first: 'first', second: 'second'});
+  });
+
+  describe('with several sessions using the same link', function () {
+    let server: http.Server;
+    let link: string;
+    let build: string;
+    let etag: string | undefined;
+
+    beforeEach(async function (t) {
+      build = 'build 1';
+      etag = undefined;
+      server = http.createServer((req, res) => {
+        const headers = etag ? {etag} : {};
+        const isNotModified = !!etag && req.headers['if-none-match'] === etag;
+        res.writeHead(isNotModified ? 304 : 200, headers);
+        res.end(isNotModified ? undefined : build);
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      // The cache is shared between tests
+      link = `http://127.0.0.1:${(server.address() as AddressInfo).port}/${encodeURIComponent(t.name)}/app.apk`;
+    });
+
+    afterEach(function () {
+      mock.timers.reset();
+      server.closeAllConnections();
+      server.close();
+    });
+
+    const configure = async () => await configureApp(link, {supportedExtensions: ['.apk']});
+
+    it('should not delete an app that another session has received', async function () {
+      const first = await configure();
+      build = 'build 2';
+      const second = await configure();
+
+      assert.equal(await fs.readFile(first, 'utf8'), 'build 1');
+      assert.equal(await fs.readFile(second, 'utf8'), 'build 2');
+    });
+
+    it('should not delete a damaged app that another session has received', async function () {
+      etag = '"1"';
+      const first = await configure();
+      // for example, the session has signed the app
+      await fs.writeFile(first, 'signed build 1');
+      const second = await configure();
+
+      assert.equal(await fs.readFile(first, 'utf8'), 'signed build 1');
+      assert.equal(await fs.readFile(second, 'utf8'), 'build 1');
+    });
+
+    it('should not pass a damaged app to onPostProcess as a cached one', async function () {
+      etag = '"1"';
+      const seen: unknown[] = [];
+      const configureWithHook = async () =>
+        await configureApp(link, {
+          supportedExtensions: ['.apk'],
+          onPostProcess: async ({cachedAppInfo, appPath}) => {
+            seen.push(cachedAppInfo);
+            return {appPath: appPath!};
+          },
+        });
+      const first = await configureWithHook();
+      await fs.writeFile(first, 'damaged');
+      const second = await configureWithHook();
+
+      assert.deepEqual(seen, [undefined, undefined]);
+      assert.equal(await fs.readFile(second, 'utf8'), 'build 1');
+    });
+
+    it('should keep a replaced app that has been returned to the cache', async function () {
+      // unpacks each build to its own place
+      const onPostProcess = async ({appPath}: PostProcessOptions) => {
+        const unpackedPath = path.join(root, `${await fs.hash(appPath!)}.apk`);
+        await fs.mv(appPath!, unpackedPath, {clobber: true});
+        return {appPath: unpackedPath};
+      };
+      const configureUnpacked = async () => await configureApp(link, {supportedExtensions: ['.apk'], onPostProcess});
+
+      const first = await configureUnpacked();
+      mock.timers.enable({apis: ['setTimeout']});
+      build = 'build 2';
+      const second = await configureUnpacked();
+      build = 'build 1';
+      assert.equal(await configureUnpacked(), first);
+      mock.timers.tick(10 * 60 * 1000);
+      mock.timers.reset();
+
+      while (await fs.exists(second)) {
+        await nextLoop();
+      }
+      assert.equal(await fs.readFile(first, 'utf8'), 'build 1');
+    });
+
+    it('should reuse the cached app if the same file has been downloaded again', async function () {
+      const paths = await Promise.all([configure(), configure(), configure()]);
+
+      assert.equal(new Set(paths).size, 1);
+      assert.equal(await fs.readFile(paths[0], 'utf8'), 'build 1');
+    });
+
+    it('should delete a replaced app later', async function () {
+      const first = await configure();
+      mock.timers.enable({apis: ['setTimeout']});
+      build = 'build 2';
+      const second = await configure();
+      mock.timers.tick(9 * 60 * 1000);
+      assert.equal(await fs.exists(first), true);
+      mock.timers.tick(60 * 1000);
+      mock.timers.reset();
+
+      while (await fs.exists(first)) {
+        await nextLoop();
+      }
+      assert.equal(await fs.exists(second), true);
+    });
   });
 });

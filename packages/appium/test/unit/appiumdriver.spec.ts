@@ -712,6 +712,19 @@ describe('AppiumDriver', function () {
         assert.match(error!.message, /shutting down/);
         mockFakeDriver.verify();
       });
+      it('should end a session whose driver finishes creating it after the server shuts down', async function () {
+        const created = Promise.withResolvers<[string, object]>();
+        mockFakeDriver.expects('createSession').once().returns(created.promise);
+        mockFakeDriver.expects('deleteSession').once().resolves();
+        const creation = appium.createSession(W3C_CAPS);
+        await new Promise((resolve) => setImmediate(resolve));
+        await appium.shutdown();
+        created.resolve([SESSION_ID, {...BASE_CAPS}]);
+        const {error} = await creation;
+        assert.match(error!.message, /shutting down/);
+        assert.deepStrictEqual(Object.keys(appium.sessions), []);
+        mockFakeDriver.verify();
+      });
       it('should wait for a session that is being deleted before overriding it', async function () {
         appium.args.sessionOverride = true;
         const oldDriver = new FakeDriver();
@@ -1523,6 +1536,8 @@ describe('AppiumDriver', function () {
         appium.sessions[SESSION_ID] = driver;
         const pluginHook = Promise.withResolvers<void>();
         appium.sessionPlugins[SESSION_ID] = [{onUnexpectedShutdown: () => pluginHook.promise} as any];
+        const closeSocket = sandbox.stub();
+        appium.bidiSockets[SESSION_ID] = [{close: closeSocket} as unknown as WebSocket];
         appium.attachUnexpectedShutdownHandler(driver, SESSION_ID);
         const unexpectedShutdown = driver.startUnexpectedShutdown(new Error('New Command Timeout expired'));
         assert.strictEqual(appium.sessions[SESSION_ID], undefined);
@@ -1534,6 +1549,7 @@ describe('AppiumDriver', function () {
           await new Promise((resolve) => setImmediate(resolve));
           assert.strictEqual(isShutDown, false);
           assert.ok(appium.sessionPlugins[SESSION_ID]);
+          assert.strictEqual(closeSocket.callCount, 1);
         } finally {
           teardown.resolve();
           pluginHook.resolve();

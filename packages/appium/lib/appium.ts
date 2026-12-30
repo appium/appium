@@ -379,6 +379,10 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       ];
       this.sessions[innerSessionId] = driverInstance;
       registeredSessionId = innerSessionId;
+      if (this._isShuttingDown) {
+        // deleteAllSessions could not see this session while the driver was creating it
+        throw new errors.SessionNotCreatedError('The server is shutting down');
+      }
       // create an IPC channel for the driver and all plugins on this session
       this.sessionIpcs[innerSessionId] = new AppiumIpc({
         maxObjSize: this.args.maxIpcDataSize,
@@ -448,6 +452,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       }
       // Plugin handlers may take a while, and deleteAllSessions must not end this session again meanwhile
       delete this.sessions[innerSessionId];
+      this.cleanupBidiSockets(innerSessionId);
       this.log.warn(`Ending session, cause was '${cause.message}'`);
 
       if (this.sessionPlugins[innerSessionId]) {
@@ -467,7 +472,6 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       }
 
       this.log.info(`Removing session '${innerSessionId}' from our master session list`);
-      this.cleanupBidiSockets(innerSessionId);
       this.deleteLinkedSessionObjects(innerSessionId);
     };
 

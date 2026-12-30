@@ -10,7 +10,6 @@ import {after, afterEach, before, beforeEach, describe, it} from 'node:test';
 
 import {getTestPort, TEST_HOST} from '@appium/driver-test-support';
 import type {AppiumServer, ServerArgs} from '@appium/types';
-import {sleep} from 'asyncbox';
 import axios from 'axios';
 import type {Application, Request, Response} from 'express';
 import {createSandbox} from 'sinon';
@@ -38,7 +37,7 @@ describe('server', function () {
   let hwServer: Awaited<ReturnType<typeof server>>;
   let port: number;
   let sandbox: sinon.SinonSandbox;
-  let onPauseEntered: (() => void) | undefined;
+  const pauseEntered = Promise.withResolvers<void>();
 
   before(async function () {
     port = await getTestPort();
@@ -54,11 +53,9 @@ describe('server', function () {
       app.get('/error', () => {
         throw new Error('hahaha');
       });
-      app.get('/pause', async (_req: Request, res: Response) => {
-        onPauseEntered?.();
-        res.header('content-type', 'text/html');
-        await sleep(1000);
-        res.status(200).send('We have waited!');
+      app.get('/pause', () => {
+        // Leave the response unfinished until the server closes the connection.
+        pauseEntered.resolve();
       });
     }
     hwServer = await server({
@@ -106,39 +103,19 @@ describe('server', function () {
       /EADDRINUSE/,
     );
   });
-  it('should not wait for the server close connections before finishing closing', async function () {
-    // closing the server used to exit the process here, which ended the run of this file with no
-    // failure and skipped the tests after this one
+  it('should close an in-flight request without waiting for a response', async function (t) {
+    // Closing the server used to exit the process and silently skip the remaining tests.
     const exit = sandbox.stub(process, 'exit');
-    const pauseEntered = new Promise<void>((resolve) => {
-      onPauseEntered = resolve;
-    });
-    const settled = axios.get(`http://${TEST_HOST}:${port}/pause`).then(
-      (response) => ({response, error: undefined}),
-      (error: unknown) => ({response: undefined, error}),
-    );
+    const request = axios.get(`http://${TEST_HOST}:${port}/pause`, {signal: t.signal});
 
-    // close only once the server handles the request, and fail at once if the request ends first,
-    // as it does with an error status for a wrong route
-    const first = await Promise.race([
-      pauseEntered.then(() => 'request in progress'),
-      settled.then(() => 'request ended'),
-    ]);
-    assert.strictEqual(first, 'request in progress');
-
-    const before = Date.now();
+    // Surface request errors (such as a missing route) before waiting for shutdown.
+    await Promise.race([pauseEntered.promise, request]);
+    const start = performance.now();
     await hwServer.close();
-    // the route waits for 1000 ms, and closing must not wait for it
-    assert.ok(Date.now() - before <= 800);
+    const elapsed = performance.now() - start;
 
-    // the server closed the connection without an HTTP response
-    const {response, error} = await settled;
-    assert.strictEqual(response, undefined);
-    if (!axios.isAxiosError(error)) {
-      assert.fail(`expected a transport error, got ${String(error)}`);
-    }
-    assert.strictEqual(error.response, undefined);
-    assert.ok(error.code);
+    await assert.rejects(request, {code: 'ECONNRESET'});
+    assert.ok(elapsed < 3000, `Closing the server took ${elapsed}ms`);
     assert.ok(exit.notCalled);
   });
   it('should error if we try to start on a bad hostname', {timeout: 60000}, async function () {

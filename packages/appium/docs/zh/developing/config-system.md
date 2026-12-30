@@ -31,7 +31,12 @@ Appium 支持[配置文件](../guides/config.md)。配置文件的目标是与�
 没有找到配置信息并不是错误！
 ```
 
-[`lilconfig`](https://npm.im/lilconfig) 包提供了查找与加载功能；关于搜索路径的更多信息请参考它的文档。此外，Appium 通过 [`yaml`](https://npm.im/yaml) 包支持用 YAML 编写的配置文件。
+The [`lilconfig`](https://npm.im/lilconfig) package provides the search & load functionality.
+Appium goes up the directory tree itself, and asks it for each of the filenames in
+`CONFIG_SEARCH_PLACES` in `lib/bootstrap/config-file.ts`. The
+[Config Guide](../guides/config.md#supported-config-file-locations) describes the order in which
+they are tried. Additionally, Appium provides support for config files written in YAML via the
+package [`yaml`](https://npm.im/yaml).
 
 如果找到配置文件并成功[通过校验](#校验)，其结果会与一组默认值以及额外的 CLI 参数合并。 CLI 参数的优先级高于配置文件，配置文件的优先级高于默认值。
 

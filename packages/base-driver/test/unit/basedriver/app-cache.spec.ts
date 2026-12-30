@@ -7,7 +7,7 @@ import {after, afterEach, before, beforeEach, describe, it, mock} from 'node:tes
 import {setImmediate as nextLoop} from 'node:timers/promises';
 
 import {fs, tempDir} from '@appium/support';
-import type {PostProcessOptions} from '@appium/types';
+import type {PostProcessOptions, PostProcessResult} from '@appium/types';
 
 import {configureApp} from '../../../lib/basedriver/helpers/index.js';
 
@@ -68,6 +68,7 @@ describe('configureApp', function () {
 
     afterEach(function () {
       mock.timers.reset();
+      mock.restoreAll();
       server.closeAllConnections();
       server.close();
     });
@@ -135,6 +136,82 @@ describe('configureApp', function () {
         await nextLoop();
       }
       assert.equal(await fs.readFile(first, 'utf8'), 'build 1');
+    });
+
+    it('should keep a replaced app that is being returned to the cache when its time is over', async function () {
+      let onUnpacked = () => {};
+      const onPostProcess = async ({appPath}: PostProcessOptions) => {
+        const unpackedPath = path.join(root, `late-${await fs.hash(appPath!)}.apk`);
+        await fs.mv(appPath!, unpackedPath, {clobber: true});
+        onUnpacked();
+        return {appPath: unpackedPath};
+      };
+      const configureUnpacked = async () => await configureApp(link, {supportedExtensions: ['.apk'], onPostProcess});
+
+      const first = await configureUnpacked();
+      mock.timers.enable({apis: ['setTimeout']});
+      build = 'build 2';
+      await configureUnpacked();
+      build = 'build 1';
+      onUnpacked = () => {
+        mock.timers.tick(10 * 60 * 1000);
+        mock.timers.reset();
+      };
+      assert.equal(await configureUnpacked(), first);
+      // The removal has had its turn when the next call is done
+      await configureApp(link, {supportedExtensions: ['.apk'], onPostProcess: async () => undefined});
+      assert.equal(await fs.readFile(first, 'utf8'), 'build 1');
+    });
+
+    it('should not fail if a replaced app cannot be deleted because of too many waiting sessions', async function () {
+      const localApp = path.join(root, 'local.apk');
+      const configureLocal = async (onPostProcess: () => Promise<PostProcessResult | undefined>) =>
+        await configureApp(localApp, {supportedExtensions: ['.apk'], onPostProcess});
+      const unpack = async (name: string) => {
+        const unpackedPath = path.join(root, name);
+        await fs.writeFile(unpackedPath, name);
+        return {appPath: unpackedPath};
+      };
+      await fs.writeFile(localApp, 'local');
+      const first = await configureLocal(() => unpack('unpacked-1.apk'));
+      mock.timers.enable({apis: ['setTimeout']});
+      await configureLocal(() => unpack('unpacked-2.apk'));
+
+      const finishFirst = Promise.withResolvers<undefined>();
+      const sessions = [configureLocal(() => finishFirst.promise)];
+      for (let i = 0; i < 1000; i++) {
+        sessions.push(configureLocal(async () => undefined));
+      }
+      mock.timers.tick(10 * 60 * 1000);
+      mock.timers.reset();
+      // An unhandled rejection would fail the test here
+      await nextLoop();
+      finishFirst.resolve(undefined);
+      await Promise.all(sessions);
+      assert.equal(await fs.exists(first), true);
+    });
+
+    it('should not delete the cached app if a new one cannot be cached', async function () {
+      const first = await configure();
+      mock.timers.enable({apis: ['setTimeout']});
+      build = 'build 2';
+      const hash = mock.method(fs, 'hash');
+      hash.mock.mockImplementationOnce(async () => {
+        throw new Error('cannot be read');
+      }, 1);
+      await assert.rejects(configure(), /cannot be read/);
+      mock.timers.tick(10 * 60 * 1000);
+      mock.timers.reset();
+
+      build = 'build 1';
+      assert.equal(await configure(), first);
+    });
+
+    it('should not read the cached app twice if the same file has been downloaded again', async function () {
+      const cachedPath = await configure();
+      const hash = mock.method(fs, 'hash');
+      assert.equal(await configure(), cachedPath);
+      assert.equal(hash.mock.calls.filter(({arguments: [file]}) => file === cachedPath).length, 1);
     });
 
     it('should reuse the cached app if the same file has been downloaded again', async function () {

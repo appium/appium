@@ -30,7 +30,7 @@ const APPLICATIONS_CACHE = new LRUCache<string, CachedAppInfoEntry>({
   dispose: ({fullPath}, app, reason) => {
     if (reason === 'delete') {
       if (fullPath) {
-        scheduleReplacedAppRemoval(fullPath);
+        scheduleReplacedAppRemoval(fullPath, app);
       }
       return;
     }
@@ -262,17 +262,11 @@ export async function configureApp(
       packageHash = await calculateFileIntegrity(newApp);
     }
 
-    const storeAppInCache = async (appPathToCache: string): Promise<string> => {
-      const cachedFullPath = cachedAppInfo?.fullPath;
-      if (cachedFullPath && cachedFullPath !== appPathToCache) {
-        scheduleReplacedAppRemoval(cachedFullPath);
-      }
-      const integrity: {file?: string; folder?: number} = {};
-      if ((await fs.stat(appPathToCache)).isDirectory()) {
-        integrity.folder = await calculateFolderIntegrity(appPathToCache);
-      } else {
-        integrity.file = await calculateFileIntegrity(appPathToCache);
-      }
+    const storeAppInCache = async (
+      appPathToCache: string,
+      knownIntegrity?: CachedAppInfoEntry['integrity'],
+    ): Promise<string> => {
+      const integrity = knownIntegrity ?? (await calculateIntegrity(appPathToCache));
       APPLICATIONS_CACHE.set(appCacheKey, {
         ...remoteAppProps,
         timestamp: Date.now(),
@@ -281,6 +275,10 @@ export async function configureApp(
         fullPath: appPathToCache,
       });
       cancelReplacedAppRemoval(appPathToCache);
+      const replacedPath = cachedAppInfo?.fullPath;
+      if (replacedPath && replacedPath !== appPathToCache) {
+        scheduleReplacedAppRemoval(replacedPath, appCacheKey);
+      }
       return appPathToCache;
     };
 
@@ -301,8 +299,9 @@ export async function configureApp(
     verifyAppExtension(newApp, supportedAppExtensions);
     if (isUrl && cachedAppInfo?.fullPath && (await isSameDownload(cachedAppInfo, newApp, packageHash))) {
       logger.info(`The downloaded application is the same as the cached one. Reusing '${cachedAppInfo.fullPath}'`);
+      const cachedPath = await storeAppInCache(cachedAppInfo.fullPath, cachedAppInfo.integrity);
       await fs.rimraf(newApp);
-      return await storeAppInCache(cachedAppInfo.fullPath);
+      return cachedPath;
     }
     return appCacheKey !== toCacheKey(newApp) && (packageHash || Object.values(remoteAppProps).some(Boolean))
       ? await storeAppInCache(newApp)
@@ -317,14 +316,19 @@ export async function configureApp(
  * because `configureApp` has already returned this path to other sessions, and they might still
  * be about to install the app.
  */
-function scheduleReplacedAppRemoval(appPath: string): void {
+function scheduleReplacedAppRemoval(appPath: string, appCacheKey: string): void {
   if (REPLACED_APPS.has(appPath)) {
     return;
   }
   const timer = setTimeout(async () => {
     try {
-      await fs.rimraf(appPath);
-      REPLACED_APPS.delete(appPath);
+      await APPLICATIONS_CACHE_GUARD.acquire(appCacheKey, async () => {
+        // A session might have returned the app to the cache while this call was waiting for the lock
+        if (REPLACED_APPS.get(appPath) === timer) {
+          await fs.rimraf(appPath);
+          REPLACED_APPS.delete(appPath);
+        }
+      });
     } catch (e) {
       // There is one more attempt when the process exits
       logger.warn(`Cannot delete the replaced application at '${appPath}': ${(e as Error).message}`);
@@ -522,6 +526,12 @@ function verifyAppExtension(app: string, supportedAppExtensions: string[]): stri
       `${util.pluralize('extension', supportedAppExtensions.length, false)}: ` +
       supportedAppExtensions,
   );
+}
+
+async function calculateIntegrity(appPath: string): Promise<{file?: string; folder?: number}> {
+  return (await fs.stat(appPath)).isDirectory()
+    ? {folder: await calculateFolderIntegrity(appPath)}
+    : {file: await calculateFileIntegrity(appPath)};
 }
 
 async function calculateFolderIntegrity(folderPath: string): Promise<number> {

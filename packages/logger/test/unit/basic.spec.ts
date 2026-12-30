@@ -219,6 +219,14 @@ describe('basic', function () {
       });
     });
 
+    it('logs the stack of a frozen error', function () {
+      const err = Object.freeze(new Error('read only'));
+      log.log('verbose', 'oops', err);
+
+      assert.ok(err.stack);
+      assert.ok(log.record.at(-1)?.message.includes(err.stack));
+    });
+
     it('replaces sensitive messages', async function () {
       log.updateAsyncStorage({isSensitive: true}, true);
       log.log('verbose', 'test', markSensitive('log 1'));

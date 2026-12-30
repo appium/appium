@@ -13,17 +13,22 @@ import {
   startAppiumServer,
 } from './e2e-helpers.js';
 
-/** Fail if the CLI unexpectedly succeeds or never emits an argument diagnostic. */
+// An unexpectedly accepted argument may start a server; bound the child process lifetime.
+const INVALID_ARGUMENT_EXEC_OPTS = {timeout: 30000, killSignal: 'SIGKILL'} as const;
+
+/** Require a non-zero exit and a diagnostic identifying the rejected argument and value. */
 function assertArgumentError(
   result: {stdout: string; stderr: string} | AppiumRunError,
-  argument: string,
+  errorFragment: string,
   value: string,
 ): string {
   assert.ok(result instanceof Error, 'invalid argument must reject');
   assert.ok(typeof result.code === 'number' && result.code > 0, 'expected a positive exit code');
   const diagnostic = stripColorCodes(result.stderr);
-  assert.ok(diagnostic.includes(argument), `expected diagnostic for ${argument}`);
-  assert.ok(diagnostic.includes(value), `expected diagnostic containing ${value}`);
+  const errorStart = diagnostic.indexOf(errorFragment);
+  assert.ok(errorStart >= 0, `expected diagnostic containing ${errorFragment}`);
+  // The numeric argument diagnostic renders its rejected value in a multiline code frame.
+  assert.ok(diagnostic.slice(errorStart + errorFragment.length).includes(value), `expected rejected value ${value}`);
   return result.stderr;
 }
 
@@ -68,17 +73,18 @@ describe('argument parsing', function () {
     describe('when color output is supported', function () {
       it('should output a fancy error message', async function () {
         const result = await runAppiumRaw(appiumHome, ['--port=sheep'], {
+          ...INVALID_ARGUMENT_EXEC_OPTS,
           env: {FORCE_COLOR: '1'},
         });
-        const actual = assertArgumentError(result, '--port', 'sheep');
+        const actual = assertArgumentError(result, 'argument --port/-p:', 'sheep');
         assert.notStrictEqual(stripColorCodes(actual), actual);
       });
     });
 
     describe('when color output is unsupported', function () {
       it('should output a colorless yet fancy error message', async function () {
-        const result = await runAppiumRaw(appiumHome, ['--port=sheep'], {});
-        const actual = assertArgumentError(result, '--port', 'sheep');
+        const result = await runAppiumRaw(appiumHome, ['--port=sheep'], INVALID_ARGUMENT_EXEC_OPTS);
+        const actual = assertArgumentError(result, 'argument --port/-p:', 'sheep');
         assert.strictEqual(stripColorCodes(actual), actual);
       });
     });
@@ -87,10 +93,10 @@ describe('argument parsing', function () {
   describe('when the user provides a value for a boolean argument', function () {
     it('should output a basic error message', async function () {
       const [runResult, expected] = await Promise.all([
-        runAppiumRaw(appiumHome, ['--relaxed-security=sheep'], {}),
+        runAppiumRaw(appiumHome, ['--relaxed-security=sheep'], INVALID_ARGUMENT_EXEC_OPTS),
         readAppiumArgErrorFixture('cli/cli-error-output-boolean.txt'),
       ]);
-      const actual = assertArgumentError(runResult, '--relaxed-security', 'sheep');
+      const actual = assertArgumentError(runResult, 'argument --relaxed-security:', 'sheep');
       assert.strictEqual(formatAppiumArgErrorOutput(actual), expected);
     });
   });
@@ -98,10 +104,10 @@ describe('argument parsing', function () {
   describe('when the user provides an unknown argument', function () {
     it('should output a basic error message', async function () {
       const [runResult, expected] = await Promise.all([
-        runAppiumRaw(appiumHome, ['--pigs=sheep'], {}),
+        runAppiumRaw(appiumHome, ['--pigs=sheep'], INVALID_ARGUMENT_EXEC_OPTS),
         readAppiumArgErrorFixture('cli/cli-error-output-unknown.txt'),
       ]);
-      const actual = assertArgumentError(runResult, '--pigs', 'sheep');
+      const actual = assertArgumentError(runResult, 'Unrecognized arguments: --pigs=', 'sheep');
       assert.strictEqual(formatAppiumArgErrorOutput(actual), expected);
     });
   });

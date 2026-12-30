@@ -106,10 +106,17 @@ function curry3<A, B, C, R>(
   };
 }
 
+interface AppiumRunOptions {
+  env?: Record<string, string>;
+  FORCE_COLOR?: string;
+  timeout?: number;
+  killSignal?: NodeJS.Signals;
+}
+
 async function run(
   appiumHome: string,
   args: CliExtArgs | CliArgs,
-  opts: {env?: Record<string, string>; FORCE_COLOR?: string} = {},
+  opts: AppiumRunOptions = {},
 ): Promise<{stdout: string; stderr: string}> {
   const cwd = APPIUM_ROOT;
   const env: Record<string, string | undefined> = {...opts.env};
@@ -140,7 +147,8 @@ async function run(
       cwd,
       stdout,
       stderr,
-      code: execErr.code ?? 1,
+      // Keep signal termination and timeouts distinct from a non-zero exit.
+      code: execErr.code ?? null,
     }) as unknown as AppiumRunError;
     throw runErr;
   }
@@ -156,7 +164,7 @@ export const runAppium = curry2(_runAppium);
 async function _runAppiumRaw(
   appiumHome: string,
   args: CliExtArgs | CliArgs,
-  opts: {env?: Record<string, string>},
+  opts: AppiumRunOptions,
 ): Promise<{stdout: string; stderr: string} | AppiumRunError> {
   try {
     return await run(appiumHome, args, opts);

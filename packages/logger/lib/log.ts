@@ -385,11 +385,6 @@ export class Log extends EventEmitter implements Logger {
     // resolve stack traces to a plain string
     if (result.arg instanceof Error && result.arg.stack) {
       result.stack = result.arg.stack + '';
-      Object.defineProperty(result.arg, 'stack', {
-        value: result.stack,
-        enumerable: true,
-        writable: true,
-      });
     }
 
     return result;

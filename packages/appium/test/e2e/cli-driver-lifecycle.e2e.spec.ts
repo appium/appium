@@ -7,7 +7,7 @@ import {fs} from '@appium/support';
 import {DRIVER_TYPE} from '../../lib/constants.js';
 import {FAKE_DRIVER_DIR} from '../helpers.js';
 import {useDriverCli} from './cli-driver-helpers.js';
-import {installLocalExtension} from './e2e-helpers.js';
+import {installLocalExtension, linkExtensions} from './e2e-helpers.js';
 
 describe('Driver CLI', {timeout: 150000}, function () {
   const cli = useDriverCli();
@@ -30,7 +30,7 @@ describe('Driver CLI', {timeout: 150000}, function () {
 
     before(async function () {
       await cli.resetAppiumHome();
-      await installLocalExtension(cli.appiumHome, DRIVER_TYPE, FAKE_DRIVER_DIR);
+      await linkExtensions(cli.appiumHome, [FAKE_DRIVER_DIR]);
     });
 
     describe('when the driver and script is valid', function () {
@@ -76,7 +76,7 @@ describe('Driver CLI', {timeout: 150000}, function () {
 
     before(async function () {
       await cli.resetAppiumHome();
-      await installLocalExtension(cli.appiumHome, DRIVER_TYPE, FAKE_DRIVER_DIR);
+      await linkExtensions(cli.appiumHome, [FAKE_DRIVER_DIR]);
     });
 
     describe('when the driver defines doctor checks', function () {

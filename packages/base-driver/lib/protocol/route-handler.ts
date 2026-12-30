@@ -290,6 +290,8 @@ function preparePayload(
   if (spec.payloadParams?.unwrap) {
     jsonObj = unwrapParams(spec.payloadParams, jsonObj);
   }
+  // The body is undefined if the request has none, which is usual for GET and DELETE
+  jsonObj ??= {};
   if (spec.payloadParams && validatePayloadParams) {
     checkParams(spec.payloadParams, jsonObj);
   }

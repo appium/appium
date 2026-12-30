@@ -696,6 +696,22 @@ describe('AppiumDriver', function () {
           await fakeDriver.clearNewCommandTimeout();
         }
       });
+      it('should not override a session if the server shuts down meanwhile', async function () {
+        appium.args.sessionOverride = true;
+        const oldDriver = new FakeDriver();
+        const teardown = Promise.withResolvers<void>();
+        sandbox.stub(oldDriver, 'deleteSession').returns(teardown.promise);
+        appium.sessions['old-session'] = oldDriver;
+        mockFakeDriver.expects('createSession').never();
+        const creation = appium.createSession(W3C_CAPS);
+        await new Promise((resolve) => setImmediate(resolve));
+        const shutdown = appium.shutdown();
+        teardown.resolve();
+        await shutdown;
+        const {error} = await creation;
+        assert.match(error!.message, /shutting down/);
+        mockFakeDriver.verify();
+      });
       it('should wait for a session that is being deleted before overriding it', async function () {
         appium.args.sessionOverride = true;
         const oldDriver = new FakeDriver();
@@ -1505,6 +1521,8 @@ describe('AppiumDriver', function () {
         const deleteSession = sandbox.stub(driver, 'deleteSession').returns(teardown.promise);
         driver.sessionId = SESSION_ID;
         appium.sessions[SESSION_ID] = driver;
+        const pluginHook = Promise.withResolvers<void>();
+        appium.sessionPlugins[SESSION_ID] = [{onUnexpectedShutdown: () => pluginHook.promise} as any];
         appium.attachUnexpectedShutdownHandler(driver, SESSION_ID);
         const unexpectedShutdown = driver.startUnexpectedShutdown(new Error('New Command Timeout expired'));
         assert.strictEqual(appium.sessions[SESSION_ID], undefined);
@@ -1515,11 +1533,15 @@ describe('AppiumDriver', function () {
         try {
           await new Promise((resolve) => setImmediate(resolve));
           assert.strictEqual(isShutDown, false);
+          assert.ok(appium.sessionPlugins[SESSION_ID]);
         } finally {
           teardown.resolve();
+          pluginHook.resolve();
         }
         await Promise.all([shutdown, unexpectedShutdown]);
+        await new Promise((resolve) => setImmediate(resolve));
         assert.strictEqual(deleteSession.callCount, 1);
+        assert.strictEqual(appium.sessionPlugins[SESSION_ID], undefined);
       });
       it('should close bidi sockets if the inner driver unexpectedly exits', async function () {
         const [sessionId] = (await appium.createSession(structuredClone(W3C_CAPS))).value!;

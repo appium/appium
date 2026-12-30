@@ -4,6 +4,7 @@ import {
   CREATE_SESSION_COMMAND,
   DELETE_SESSION_COMMAND,
   DriverCore,
+  errors,
   type ExtensionCore,
   generateDriverLogPrefix,
   getProxyReq,
@@ -336,6 +337,9 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       if (this.args.sessionOverride) {
         await this.deleteAllSessions();
       }
+      if (this._isShuttingDown) {
+        throw new errors.SessionNotCreatedError('The server is shutting down');
+      }
 
       const driverInstance = new InnerDriver(this.args, true) as unknown as ExternalDriver;
 
@@ -442,6 +446,8 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       if (teardown) {
         void this.trackTeardown(teardown);
       }
+      // Plugin handlers may take a while, and deleteAllSessions must not end this session again meanwhile
+      delete this.sessions[innerSessionId];
       this.log.warn(`Ending session, cause was '${cause.message}'`);
 
       if (this.sessionPlugins[innerSessionId]) {

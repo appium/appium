@@ -281,6 +281,7 @@ export const AppiumConfigJsonSchema = {
           title: 'Graceful server shutdown timeout in milliseconds',
           type: 'integer',
           minimum: 0,
+          maximum: 2147483647,
         },
         'session-override': {
           default: false,

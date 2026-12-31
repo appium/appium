@@ -23,7 +23,10 @@ function assertArgumentError(
   value: string,
 ): string {
   assert.ok(result instanceof Error, 'invalid argument must reject');
-  assert.ok(typeof result.code === 'number' && result.code > 0, 'expected a positive exit code');
+  assert.ok(
+    typeof result.code === 'number' && result.code > 0,
+    `expected a positive exit code: ${result.originalMessage}`,
+  );
   const diagnostic = stripColorCodes(result.stderr);
   const errorStart = diagnostic.indexOf(errorFragment);
   assert.ok(errorStart >= 0, `expected diagnostic containing ${errorFragment}`);

@@ -105,7 +105,7 @@
     "json-schema-to-typescript": "16.0.0",
     "npm-run-all2": "9.1.0",
     "sinon": "22.1.0",
-    "teen_process": "5.1.0",
+    "teen_process": "5.1.2",
     "tsd": "0.33.0",
     "typescript": "6.0.3",
     "webdriverio": "10.2.0",

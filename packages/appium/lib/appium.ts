@@ -146,8 +146,8 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   /** Inner driver teardowns that are still running */
   private readonly pendingTeardowns = new Set<Promise<unknown>>();
 
-  /** Resolves when no session override is replacing the sessions */
-  private sessionOverride: Promise<void> = Promise.resolve();
+  /** The newest `--session-override` request, which replaces the sessions of all earlier ones */
+  private lastOverrideId = 0;
 
   /**
    * @param opts - CLI/server options (address, port, security, default capabilities, etc.)
@@ -315,7 +315,6 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
     let innerSessionId: string;
     let registeredSessionId: string | undefined;
     let dCaps: DriverCapsWithBidiUrl;
-    let finishOverride: (() => void) | undefined;
     try {
       // Parse the caps into a format that the InnerDriver will accept
       const parsedCaps = parseCapsForInnerDriver<AppiumDriverConstraints>(
@@ -338,18 +337,19 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       } = await this.driverConfig.findMatchingDriver(desiredCaps);
       this.printNewSessionAnnouncement(InnerDriver.name, driverVersion, InnerDriver.baseVersion);
 
+      const overrideId = this.args.sessionOverride ? ++this.lastOverrideId : this.lastOverrideId;
+      const assertStillNeeded = () => {
+        if (this._isShuttingDown) {
+          throw new errors.SessionNotCreatedError('The server is shutting down');
+        }
+        if (overrideId !== this.lastOverrideId) {
+          throw new errors.SessionNotCreatedError('A newer session request has overridden this one');
+        }
+      };
       if (this.args.sessionOverride) {
-        // A second request must not miss the session that the first one is still creating
-        const previousOverride = this.sessionOverride;
-        const override = Promise.withResolvers<void>();
-        this.sessionOverride = override.promise;
-        finishOverride = override.resolve;
-        await previousOverride;
         await this.deleteAllSessions();
       }
-      if (this._isShuttingDown) {
-        throw new errors.SessionNotCreatedError('The server is shutting down');
-      }
+      assertStillNeeded();
 
       const driverInstance = new InnerDriver(this.args, true) as unknown as ExternalDriver;
 
@@ -389,10 +389,10 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       ];
       this.sessions[innerSessionId] = driverInstance;
       registeredSessionId = innerSessionId;
-      if (this._isShuttingDown) {
-        // deleteAllSessions could not see this session while the driver was creating it
-        throw new errors.SessionNotCreatedError('The server is shutting down');
-      }
+      // The server may shut the session down while the rest of it is initialized
+      this.attachUnexpectedShutdownHandler(driverInstance, innerSessionId);
+      // deleteAllSessions could not see this session while the driver was creating it
+      assertStillNeeded();
       // create an IPC channel for the driver and all plugins on this session
       this.sessionIpcs[innerSessionId] = new AppiumIpc({
         maxObjSize: this.args.maxIpcDataSize,
@@ -401,8 +401,6 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       });
       const extDriver = driverInstance as unknown as IpcAssignable;
       await extDriver.assignIpc(this.sessionIpcs[innerSessionId]);
-
-      this.attachUnexpectedShutdownHandler(driverInstance, innerSessionId);
 
       this.log.info(
         `New ${InnerDriver.name} session created successfully, session ` +
@@ -433,18 +431,18 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         dCaps.webSocketUrl = bidiUrl;
       }
 
+      // A newer request or a shutdown may have ended the session during its initialization
+      assertStillNeeded();
       // The session becomes idle only after all initialization has completed.
       await driverInstance.startNewCommandTimeout();
     } catch (error: unknown) {
-      if (registeredSessionId) {
+      if (registeredSessionId && this.sessions[registeredSessionId]) {
         await this.cleanupFailedSession(registeredSessionId);
       }
       return markResponseEnvelope({
         protocol,
         error: error instanceof Error ? error : new Error(String(error)),
       });
-    } finally {
-      finishOverride?.();
     }
 
     return markResponseEnvelope({

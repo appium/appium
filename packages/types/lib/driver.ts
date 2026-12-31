@@ -84,7 +84,11 @@ export interface Core<C extends Constraints, Settings extends StringRecord = Str
   eventHistory: EventHistory;
   bidiEventSubs: Record<string, string[]>;
   updateBidiCommands(cmds: BidiModuleMap): void;
-  onUnexpectedShutdown(handler: () => any): void;
+  /**
+   * The handler gets the error that caused the shutdown. Drivers with a newer base driver
+   * also pass a promise that resolves when the session cleanup is over.
+   */
+  onUnexpectedShutdown(handler: (err: Error, teardown?: Promise<void>) => any): void;
   /**
    * @summary Retrieve the server's current status.
    * @description

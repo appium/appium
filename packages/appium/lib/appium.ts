@@ -146,6 +146,9 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   /** Inner driver teardowns that are still running */
   private readonly pendingTeardowns = new Set<Promise<unknown>>();
 
+  /** Resolves when no session override is replacing the sessions */
+  private sessionOverride: Promise<void> = Promise.resolve();
+
   /**
    * @param opts - CLI/server options (address, port, security, default capabilities, etc.)
    */
@@ -312,6 +315,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
     let innerSessionId: string;
     let registeredSessionId: string | undefined;
     let dCaps: DriverCapsWithBidiUrl;
+    let finishOverride: (() => void) | undefined;
     try {
       // Parse the caps into a format that the InnerDriver will accept
       const parsedCaps = parseCapsForInnerDriver<AppiumDriverConstraints>(
@@ -335,6 +339,12 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       this.printNewSessionAnnouncement(InnerDriver.name, driverVersion, InnerDriver.baseVersion);
 
       if (this.args.sessionOverride) {
+        // A second request must not miss the session that the first one is still creating
+        const previousOverride = this.sessionOverride;
+        const override = Promise.withResolvers<void>();
+        this.sessionOverride = override.promise;
+        finishOverride = override.resolve;
+        await previousOverride;
         await this.deleteAllSessions();
       }
       if (this._isShuttingDown) {
@@ -433,6 +443,8 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         protocol,
         error: error instanceof Error ? error : new Error(String(error)),
       });
+    } finally {
+      finishOverride?.();
     }
 
     return markResponseEnvelope({

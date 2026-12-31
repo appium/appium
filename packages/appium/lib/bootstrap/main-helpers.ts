@@ -14,6 +14,7 @@ import {BIDI_BASE_PATH, CORS_FEATURE, LONG_STACKTRACE_LIMIT} from '../constants.
 import type {DriverNameMap, PluginNameMap} from '../extension/index.js';
 import {APPIUM_VER, getBuildInfo, getGitRev, updateBuildInfo} from '../helpers/build.js';
 import {log as logger} from '../logger.js';
+import {ArgSpec} from '../schema/arg-spec.js';
 import {validate as validateSchema} from '../schema/schema.js';
 import type {DeferredLogMessage} from '../utils/deferred-log.js';
 import {checkNodeOk, requireDir} from './node-helpers.js';
@@ -115,6 +116,11 @@ export async function preflightChecks(args: ParsedArgs<CliCommandServer>, throwI
     }
 
     validateSchema(args);
+    // Programmatic args skip the parser, and a larger value would make the timer fire at once
+    const [timeoutError] = validateSchema(args.shutdownTimeout, ArgSpec.toSchemaRef('shutdown-timeout'));
+    if (timeoutError) {
+      throw new Error(`shutdownTimeout ${timeoutError.message}`);
+    }
 
     if (args.tmpDir) {
       await requireDir(args.tmpDir, !args.noPermsCheck, 'tmpDir argument value');

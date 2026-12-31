@@ -712,6 +712,47 @@ describe('AppiumDriver', function () {
         assert.match(error!.message, /shutting down/);
         mockFakeDriver.verify();
       });
+      it('should leave only the last session when two requests override the same session', async function () {
+        appium.args.sessionOverride = true;
+        const oldDriver = new FakeDriver();
+        const teardown = Promise.withResolvers<void>();
+        sandbox.stub(oldDriver, 'deleteSession').returns(teardown.promise);
+        appium.sessions['old-session'] = oldDriver;
+        const ids = ['first-session', 'second-session'];
+        mockFakeDriver
+          .expects('createSession')
+          .twice()
+          .callsFake(async () => [ids.shift(), {...BASE_CAPS}]);
+        mockFakeDriver.expects('deleteSession').once().resolves();
+        const first = appium.createSession(structuredClone(W3C_CAPS));
+        await new Promise((resolve) => setImmediate(resolve));
+        const second = appium.createSession(structuredClone(W3C_CAPS));
+        await new Promise((resolve) => setImmediate(resolve));
+        teardown.resolve();
+        const created = await Promise.all([first, second]);
+        assert.deepStrictEqual(
+          created.map(({value}) => value?.[0]),
+          ['first-session', 'second-session'],
+        );
+        assert.deepStrictEqual(Object.keys(appium.sessions), ['second-session']);
+        mockFakeDriver.verify();
+        await appium.sessions['second-session'].clearNewCommandTimeout();
+      });
+      it('should let the next request override the sessions after a failed one', async function () {
+        appium.args.sessionOverride = true;
+        const failure = Promise.withResolvers<never>();
+        const creation = mockFakeDriver.expects('createSession').twice();
+        creation.onFirstCall().returns(failure.promise);
+        creation.onSecondCall().resolves([SESSION_ID, {...BASE_CAPS}]);
+        const first = appium.createSession(structuredClone(W3C_CAPS));
+        await new Promise((resolve) => setImmediate(resolve));
+        const second = appium.createSession(structuredClone(W3C_CAPS));
+        failure.reject(new Error('no device'));
+        assert.match((await first).error!.message, /no device/);
+        assert.strictEqual((await second).value?.[0], SESSION_ID);
+        mockFakeDriver.verify();
+        await appium.sessions[SESSION_ID].clearNewCommandTimeout();
+      });
       it('should end a session whose driver finishes creating it after the server shuts down', async function () {
         const created = Promise.withResolvers<[string, object]>();
         mockFakeDriver.expects('createSession').once().returns(created.promise);

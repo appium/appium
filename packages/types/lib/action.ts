@@ -87,7 +87,7 @@ export enum Key {
  */
 export type PauseAction = {
   type: 'pause';
-  duration: number;
+  duration?: number;
 };
 
 /**

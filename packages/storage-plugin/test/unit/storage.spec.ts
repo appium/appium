@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {EventEmitter} from 'node:events';
 import path from 'node:path';
 import {Readable} from 'node:stream';
@@ -190,6 +191,83 @@ describe('storage', function () {
       assert.deepEqual(await fs.readdir(storageRoot!), []);
     } finally {
       spy.mock.restore();
+    }
+  });
+
+  it('should flush all queued WebSocket chunks before finalizing the uploaded file', async function () {
+    storage = new Storage(storageRoot!, true, false, log);
+    const chunks = Array.from({length: 8}, (_, i) => Buffer.alloc(64 * 1024, i + 1));
+    const fullData = Buffer.concat(chunks);
+    const expectedSha1 = createHash('sha1').update(fullData).digest('hex');
+    const fakeWs = Object.assign(new EventEmitter(), {close: () => {}}) as unknown as WebSocket;
+
+    const addPromise = storage.add({name: 'large-ws.bin', sha1: expectedSha1}, fakeWs);
+    setImmediate(() => {
+      for (const chunk of chunks) {
+        fakeWs.emit('message', chunk);
+      }
+    });
+    await addPromise;
+
+    const savedPath = path.join(storageRoot!, 'large-ws.bin');
+    assert.strictEqual((await fs.stat(savedPath)).size, fullData.length);
+    assert.strictEqual(await fs.hash(savedPath), expectedSha1);
+  });
+
+  it('should accept Buffer[] and ArrayBuffer RawData chunks in WebSocket uploads', async function () {
+    storage = new Storage(storageRoot!, true, false, log);
+    const partA = Buffer.from('hello ');
+    const partB = Buffer.from('buffer-array ');
+    const partC = Buffer.from('and-arraybuffer');
+    const arrayBuf = partC.buffer.slice(partC.byteOffset, partC.byteOffset + partC.byteLength);
+    const fullData = Buffer.concat([partA, partB, partC]);
+    const expectedSha1 = createHash('sha1').update(fullData).digest('hex');
+    const fakeWs = Object.assign(new EventEmitter(), {close: () => {}}) as unknown as WebSocket;
+
+    const addPromise = storage.add({name: 'rawdata-ws.bin', sha1: expectedSha1}, fakeWs);
+    setImmediate(() => {
+      fakeWs.emit('message', [partA, partB]);
+      fakeWs.emit('message', arrayBuf);
+    });
+    await addPromise;
+
+    const savedPath = path.join(storageRoot!, 'rawdata-ws.bin');
+    assert.strictEqual((await fs.stat(savedPath)).size, fullData.length);
+    assert.strictEqual(await fs.hash(savedPath), expectedSha1);
+  });
+
+  it('should filter .filepart files case-insensitively in list()', async function () {
+    storage = new Storage(storageRoot!, true, false, log);
+    await fs.writeFile(path.join(storageRoot!, 'visible.apk'), Buffer.alloc(1));
+    await fs.writeFile(path.join(storageRoot!, 'partial.FILEPART'), Buffer.alloc(1));
+
+    const files = await storage.list();
+    assert.deepEqual(
+      files.map((item) => item.name),
+      ['visible.apk'],
+    );
+  });
+
+  it('should isolate upload locks per Storage root instance', async function () {
+    const secondRoot = await tempDir.openDir();
+    const secondStorage = new Storage(secondRoot, true, false, log);
+    storage = new Storage(storageRoot!, true, false, log);
+    const payload = Buffer.from('concurrent-ok');
+    const expectedSha1 = createHash('sha1').update(payload).digest('hex');
+    const ws1 = Object.assign(new EventEmitter(), {close: () => {}}) as unknown as WebSocket;
+    const ws2 = Object.assign(new EventEmitter(), {close: () => {}}) as unknown as WebSocket;
+    try {
+      const p1 = storage.add({name: 'same.apk', sha1: expectedSha1}, ws1);
+      const p2 = secondStorage.add({name: 'same.apk', sha1: expectedSha1}, ws2);
+      setImmediate(() => {
+        ws1.emit('message', payload);
+        ws2.emit('message', payload);
+      });
+      await Promise.all([p1, p2]);
+      assert.strictEqual(await fs.hash(path.join(storageRoot!, 'same.apk')), expectedSha1);
+      assert.strictEqual(await fs.hash(path.join(secondRoot, 'same.apk')), expectedSha1);
+    } finally {
+      await fs.rimraf(secondRoot);
     }
   });
 

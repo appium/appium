@@ -229,6 +229,15 @@ describe('errorFromW3CJsonCode', function () {
     assert.match(errorFromW3CJsonCode('not a real error code', msg).message, /An unknown server-side error occurred/);
     assert.strictEqual(errorFromW3CJsonCode('not a real error code', msg).error, 'unknown error');
   });
+  it('should fall back to UnknownError for prototype property names and non-string codes', function () {
+    for (const signature of ['__proto__', 'constructor', 'toString', 500, {}, null]) {
+      const err = errorFromW3CJsonCode(signature as any, 'boom');
+      assert.strictEqual(isErrorType(err, errors.UnknownError), true);
+      assert.strictEqual(err.error, 'unknown error');
+      assert.strictEqual(err.w3cStatus, HTTPStatusCodes.INTERNAL_SERVER_ERROR);
+      assert.strictEqual(err.message, 'boom');
+    }
+  });
 });
 
 describe('w3c Status Codes', function () {
@@ -425,6 +434,20 @@ describe('.getActualError', function () {
         status: 7,
       }).getActualError();
       assert.strictEqual(isErrorType(actualError, errors.UnknownError), true);
+    });
+    it('should map prototype property names and non-string error codes to UnknownError', function () {
+      for (const badCode of ['__proto__', 'constructor', 'toString', 500, {code: 'ERR'}, null]) {
+        const proxyErr = new errors.ProxyRequestError(
+          'proxy failed',
+          {value: {error: badCode, message: 'boom'}},
+          HTTPStatusCodes.INTERNAL_SERVER_ERROR,
+        );
+        const actualError = proxyErr.getActualError();
+        assert.strictEqual(isErrorType(actualError, errors.UnknownError), true);
+        const [status, body] = getResponseForW3CError(proxyErr);
+        assert.strictEqual(status, HTTPStatusCodes.INTERNAL_SERVER_ERROR);
+        assert.strictEqual(body.value.error, 'unknown error');
+      }
     });
   });
 });

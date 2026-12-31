@@ -95,6 +95,42 @@ describe('DriverCommand', function () {
       npmMock.verify();
     });
 
+    it('should exclude a same-major update that requires a newer server', async function () {
+      setupDriverUpdate('1.0.0', '1.1.0', '1.1.0');
+      reqs = {'1.1.0': '^999.0.0'};
+      assert.deepStrictEqual(await (dc as any).checkForExtensionUpdate(driver), {
+        current: '1.0.0',
+        safeUpdate: null,
+        unsafeUpdate: null,
+        incompatibleUpdate: {version: '1.1.0', serverRange: '^999.0.0'},
+      });
+      npmMock.verify();
+    });
+
+    it('should keep a compatible major update when the current major requires a different server', async function () {
+      setupDriverUpdate('1.0.0', '2.0.0', '1.1.0');
+      reqs = {'1.1.0': '<1.0.0'};
+      assert.deepStrictEqual(await (dc as any).checkForExtensionUpdate(driver), {
+        current: '1.0.0',
+        safeUpdate: null,
+        unsafeUpdate: '2.0.0',
+        incompatibleUpdate: {version: '1.1.0', serverRange: '<1.0.0'},
+      });
+      npmMock.verify();
+    });
+
+    it('should report the newer incompatible version when both updates require a newer server', async function () {
+      setupDriverUpdate('1.0.0', '2.0.0', '1.1.0');
+      reqs = {'1.1.0': '^998.0.0', '2.0.0': '^999.0.0'};
+      assert.deepStrictEqual(await (dc as any).checkForExtensionUpdate(driver), {
+        current: '1.0.0',
+        safeUpdate: null,
+        unsafeUpdate: null,
+        incompatibleUpdate: {version: '2.0.0', serverRange: '^999.0.0'},
+      });
+      npmMock.verify();
+    });
+
     it('should not return an unsafe update within the current major if npm skipped it for the safe update', async function () {
       setupDriverUpdate('1.0.0', '1.2.0', '1.1.0');
       assert.deepStrictEqual(await (dc as any).checkForExtensionUpdate('fake'), {

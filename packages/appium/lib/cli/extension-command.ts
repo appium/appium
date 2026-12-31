@@ -497,7 +497,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
             if (!(update.safeUpdate || update.unsafeUpdate)) {
               throw update.incompatibleUpdate
                 ? new NoCompatibleUpdateError(
-                    `is already at the latest version compatible with the installed server (${update.current}). ` +
+                    `has no compatible update among the versions selected by npm (current: ${update.current}). ` +
                       this._formatIncompatibleUpdateMsg(e, update.incompatibleUpdate),
                   )
                 : new NoUpdatesAvailableError();
@@ -586,8 +586,14 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
       // only a higher major is unsafe; npm may skip a same-major `latest` (e.g. deprecated) for the safe update
       unsafeUpdate = null;
     }
-    if (safeUpdate && !util.compareVersions(safeUpdate, '>', version)) {
-      // even the safe update is not later than the current, so it is not actually an update
+    if (safeUpdate && util.compareVersions(safeUpdate, '>', version)) {
+      // Even a patch or minor release can raise its minimum Appium version.
+      const serverRange = await getRemoteExtensionVersionReq(pkgName, safeUpdate, appiumHome);
+      if (isServerRangeViolated(serverVersion, serverRange)) {
+        incompatibleUpdate = {version: safeUpdate, serverRange};
+        safeUpdate = null;
+      }
+    } else {
       safeUpdate = null;
     }
 

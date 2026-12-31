@@ -34,7 +34,7 @@ For contributor reviews with `#N/A` or a standalone account request, run this re
 python3 scripts/payout.py account-plan "$MONTH" "$PAYOUTS" "$DETAILS"
 ```
 
-Show a separate table with login, payout rows, one PR or N/A, and status. Column C `#N/A` means the mapping is missing. The contributor may already have an account. Keep these rows out of invitations. Leave conflicting mappings, existing notes, annotated PR links and missing PRs (including translation only) on hold.
+Show a separate table with login, payout rows, one PR or N/A, and status. Column C `#N/A` means the mapping is missing. The contributor may already have an account. Keep these rows out of invitations. Require positive, reconciled payout amounts in both tabs before outreach. Show the first PR and check all PRs for annotations, including later rows. Leave conflicting mappings, existing notes, annotated PR links and missing PRs (including translation only) on hold. Never contact contributors marked Hold.
 
 Only post when the user explicitly requests GitHub outreach. Payout approval alone does not authorize comments. Before posting, recheck the mapping and verify the PR author matches the login case-insensitively. Check the contributor's listed PRs for prior requests, replies or declines. Skip duplicates, known accounts and declines. Report inaccessible or mismatched PRs without guessing another destination.
 

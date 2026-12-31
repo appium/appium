@@ -16,7 +16,7 @@ import open_collective as oc
 from payout_sources import (
     CommitterRow,
     ContributorRow,
-    account_plan,
+    build_account_plan,
     normalize_month,
     prepare,
     read_rows,
@@ -251,7 +251,7 @@ def submit_batch(args, root, plan, skipped, code):
 
 def run(args):
     if args.action == 'account-plan':
-        print(json.dumps(account_plan(args), indent=2))
+        print(json.dumps(build_account_plan(args), indent=2))
         return
     if args.action == 'links' or args.action in SHEET_ACTIONS:
         with monthly_journal(args.month) as root:

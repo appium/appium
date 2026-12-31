@@ -38,9 +38,14 @@ export class WriteQueue {
    * @throws {unknown} The failure of any previously submitted job
    */
   async submit(key: string, bytes: number, job: () => Promise<void>): Promise<void> {
+    // A job can submit more work before its own task has been added to running.
+    await Promise.resolve();
     this.throwIfFailed();
-    await this.waitForKey(key);
-    while (this.running.size >= this.maxJobs || (this.running.size > 0 && this.runningBytes + bytes > this.maxBytes)) {
+    while (
+      this.runningKeys.has(key) ||
+      this.running.size >= this.maxJobs ||
+      (this.running.size > 0 && this.runningBytes + bytes > this.maxBytes)
+    ) {
       await Promise.race(this.running);
       this.throwIfFailed();
     }

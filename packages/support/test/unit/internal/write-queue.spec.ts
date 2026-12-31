@@ -59,6 +59,33 @@ describe('WriteQueue', function () {
     assert.strictEqual(t.peak, 1);
   });
 
+  it('should serialize concurrent submissions with the same key', async function () {
+    const t = tracker();
+    const queue = new WriteQueue(3, 100);
+    await Promise.all([
+      queue.submit('same', 1, t.job()),
+      queue.submit('same', 1, t.job()),
+      queue.submit('same', 1, t.job()),
+    ]);
+    await queue.drain();
+    assert.strictEqual(t.peak, 1);
+  });
+
+  it('should run a follow-up submitted by the job holding the key', async function () {
+    const queue = new WriteQueue(1, 100);
+    let followUp: Promise<void> | undefined;
+    let finished = false;
+    await queue.submit('same', 1, async () => {
+      followUp = queue.submit('same', 1, async () => {
+        finished = true;
+      });
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(finished, true);
+    await followUp;
+    await queue.drain();
+  });
+
   it('should report the first failure and still wait for running jobs', async function () {
     const queue = new WriteQueue(4, 1_000_000);
     let finished = false;

@@ -54,7 +54,9 @@ then the cached item gets replaced and the preprocessing of the bundle repeats.
 
 Other sessions might still be about to install a bundle that has just been replaced in the cache. This is why
 its local copy is only deleted after 10 minutes, or after the maximum age of a cache entry if it is shorter.
-Such copies do not count towards the maximum number of cache items below.
+Such copies do not count towards the maximum number of cache items below, so make sure there is enough disk space.
+For example, if each session unpacks its own copy of a 500 MB application and 10 sessions are started per minute, then
+the replaced copies take up to about 50 GB.
 
 ## How The Cache File System Is Configured
 

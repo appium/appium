@@ -221,6 +221,15 @@ describe('configureApp', function () {
       assert.equal(await fs.readFile(paths[0], 'utf8'), 'build 1');
     });
 
+    it('should not reuse a file that onPostProcess has changed for a call without it', async function () {
+      const onPostProcess = async ({appPath}: PostProcessOptions) => {
+        await fs.writeFile(appPath!, 'processed');
+        return {appPath: appPath!};
+      };
+      await configureApp(link, {supportedExtensions: ['.apk'], onPostProcess});
+      assert.equal(await fs.readFile(await configure(), 'utf8'), 'build 1');
+    });
+
     it('should delete a replaced app later', async function () {
       const first = await configure();
       mock.timers.enable({apis: ['setTimeout']});

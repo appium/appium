@@ -551,14 +551,17 @@ async function calculateFileIntegrity(filePath: string): Promise<string> {
  * does not support conditional requests.
  */
 async function isSameDownload(
-  {fullPath, packageHash, integrity}: CachedAppInfoEntry,
+  {fullPath, integrity}: CachedAppInfoEntry,
   downloadedPath: string,
   downloadedHash: string | null,
 ): Promise<boolean> {
   return (
     !!fullPath &&
     !!downloadedHash &&
-    downloadedHash === packageHash &&
+    // `packageHash` is not enough here, because onPostProcess might have changed the cached file
+    !!integrity &&
+    'file' in integrity &&
+    downloadedHash === integrity.file &&
     downloadedPath !== fullPath &&
     path.basename(downloadedPath) === path.basename(fullPath) &&
     (await isAppIntegrityOk(fullPath, integrity))

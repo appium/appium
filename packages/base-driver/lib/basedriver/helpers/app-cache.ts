@@ -289,6 +289,7 @@ export async function configureApp(
         originalAppLink,
         headers: structuredClone(headers) as HTTPHeaders,
         appPath: newApp,
+        packageHash,
       };
       const result = await onPostProcess(postProcessArg);
       return !result?.appPath || app === result?.appPath || !(await fs.exists(result?.appPath))

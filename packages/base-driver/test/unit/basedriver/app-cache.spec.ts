@@ -46,6 +46,39 @@ describe('configureApp', function () {
     assert.deepEqual(seen, {first: 'first', second: 'second'});
   });
 
+  it('should pass the hash of the current package to onPostProcess', async function () {
+    const seen: PostProcessOptions[] = [];
+    const localApp = path.join(root, 'hashed.apk');
+    const unpackedApp = path.join(root, 'hashed-unpacked.apk');
+    const appFolder = path.join(root, 'folder.apk');
+    await fs.mkdirp(appFolder);
+    await fs.writeFile(unpackedApp, 'unpacked');
+    const configure = async (app: string) =>
+      await configureApp(app, {
+        supportedExtensions: ['.apk'],
+        onPostProcess: async (options) => {
+          seen.push(options);
+          return app === localApp ? {appPath: unpackedApp} : undefined;
+        },
+      });
+
+    await fs.writeFile(localApp, 'build 1');
+    const firstHash = await fs.hash(localApp);
+    await configure(localApp);
+    await fs.writeFile(localApp, 'build 2');
+    await configure(localApp);
+    await configure(appFolder);
+
+    assert.deepEqual(
+      seen.map(({packageHash, cachedAppInfo}) => [packageHash, cachedAppInfo?.packageHash]),
+      [
+        [firstHash, undefined],
+        [await fs.hash(localApp), firstHash],
+        [null, undefined],
+      ],
+    );
+  });
+
   describe('with several sessions using the same link', function () {
     let server: http.Server;
     let link: string;

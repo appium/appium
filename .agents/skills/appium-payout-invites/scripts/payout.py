@@ -16,6 +16,7 @@ import open_collective as oc
 from payout_sources import (
     CommitterRow,
     ContributorRow,
+    account_plan,
     normalize_month,
     prepare,
     read_rows,
@@ -249,6 +250,9 @@ def submit_batch(args, root, plan, skipped, code):
 
 
 def run(args):
+    if args.action == 'account-plan':
+        print(json.dumps(account_plan(args), indent=2))
+        return
     if args.action == 'links' or args.action in SHEET_ACTIONS:
         with monthly_journal(args.month) as root:
             if args.action == 'links':
@@ -266,7 +270,8 @@ def run(args):
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        'action', choices=['review', 'invite', 'submit-self', 'links', 'sheet-plan', 'sheet-verify']
+        'action',
+        choices=['review', 'account-plan', 'invite', 'submit-self', 'links', 'sheet-plan', 'sheet-verify'],
     )
     parser.add_argument('month', type=normalize_month)
     parser.add_argument('payouts', nargs='?', help='Payout tab URL or full CSV')

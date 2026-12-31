@@ -64,6 +64,36 @@ class PayoutTest(unittest.TestCase):
             payout.run(self.args)
         self.api.assert_not_called()
 
+    def test_account_plan(self):
+        self.row[2] = '#N/A'
+        other = ['2030-3', 'Other', '#N/A', '$1', '', '']
+        self.inputs(
+            [self.row, self.row, other, ['2030-3', '', '#N/A']],
+            [['2030-2', 'Example', '', '', '', self.pr + '0'],
+             self.detail[:-1] + [f'translation, {self.pr}, {self.pr}1'],
+             ['2030-3', 'Other', '', '', '', 'translation']],
+        )
+        self.args.action = 'account-plan'
+        payout.run(self.args)
+        self.api.assert_not_called()
+        self.assertEqual(sources.account_plan(self.args), [
+            {'login': 'Example', 'rows': [2, 3], 'pr': self.pr, 'action': 'Check GitHub'},
+            {'login': 'Other', 'rows': [4], 'pr': 'N/A', 'action': 'Hold'},
+        ])
+        self.args.only = ['other']
+        self.assertEqual(len(sources.account_plan(self.args)), 1)
+
+    def test_account_plan_holds(self):
+        missing = self.row[:2] + ['#N/A'] + self.row[3:]
+        for rows in ([missing, self.row], [missing[:-1] + ['note']]):
+            self.inputs(rows, [self.detail])
+            self.assertEqual(sources.account_plan(self.args)[0]['action'], 'Hold')
+        self.inputs([missing], [self.detail[:-1] + ['Account suspended? ' + self.pr]])
+        candidate = sources.account_plan(self.args)[0]
+        self.assertEqual((candidate['pr'], candidate['action']), (self.pr, 'Hold'))
+        self.inputs([self.row], [self.detail])
+        self.assertEqual(sources.account_plan(self.args), [])
+
     def test_exclusions(self):
         for idx, value in [
             (2, '#N/A'),

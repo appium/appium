@@ -288,6 +288,39 @@ def reconcile_amounts(rows, details):
     return None
 
 
+def account_plan(args):
+    """List one candidate PR per missing contributor mapping without inviting anyone."""
+    if args.mode != 'contributors' or args.submit_self or not args.details:
+        raise ValueError('Account requests require Contributor Payouts and Contributors')
+    summary = read_rows(args.payouts, ContributorRow, args.month)
+    details = read_rows(args.details, DetailRow, args.month)
+    selected = set(args.only or [])
+    if not summary or selected - summary.keys():
+        raise ValueError('Check payout month and selected logins')
+
+    result = []
+    for login, rows in summary.items():
+        if (selected and login not in selected) or not any(r.slug == '#N/A' for r in rows):
+            continue
+        links = (url.strip() for row in details.get(login, []) for url in row.links.split(','))
+        pr = None
+        annotated = False
+        for link in links:
+            match = PR_URL.search(link)
+            if match:
+                pr = match.group()
+                annotated = pr != link
+                break
+        hold = any(r.note or r.slug != '#N/A' for r in rows) or not GITHUB_LOGIN.fullmatch(login)
+        result.append({
+            'login': rows[0].login,
+            'rows': row_numbers(rows),
+            'pr': pr or 'N/A',
+            'action': 'Hold' if hold or annotated or not pr else 'Check GitHub',
+        })
+    return result
+
+
 def prepare_contributors(args):
     if not args.details or args.submit_self:
         raise ValueError('Contributors require two tabs and invite only')

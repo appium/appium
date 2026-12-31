@@ -1,6 +1,6 @@
 ---
 name: appium-payout-invites
-description: Review Appium monthly contributor PR payouts or Committers TC hours in a table before Open Collective API access, then run approved invitations, separate self invoices via API and record verified links in Google Sheets using Firefox.
+description: Find missing Open Collective accounts in Contributor Payouts and request account names on GitHub PRs. Review Appium monthly contributor PR payouts or Committers TC hours in a table before Open Collective API access, then run approved invitations, separate self invoices via API and record verified links in Google Sheets using Firefox.
 ---
 
 # Appium monthly payouts
@@ -25,6 +25,24 @@ python3 scripts/payout.py review "$MONTH" "$COMMITTERS" --mode committers
 Both modes skip #N/A accounts, nonempty F cells, inconsistent amounts and ambiguous identities. Amount Paid may already equal the payout before an invitation. Investigate other evidence of payment. Restrict with repeated --only LOGIN. As Codex, compose and verify the title and description. Prefer "YYYY-MM contribution payout". For wording changes pass --copy PATH with JSON keyed by lowercase GitHub login and title and/or description fields. Preserve month, complete evidence links and factual scope. Rerun review after any change.
 
 Show the exact final table in chat with GitHub, Open Collective account, title, description, USD amount, target rows, hours when relevant and action. Include counts, totals, skipped rows, warnings and Review ID. Explain that invite requests email and locks amount, type, description and payee on DRAFT invoices. Identify requested sheet updates. **Stop for explicit approval of the displayed table before any Open Collective API call, including lookups.** Never infer approval from a prior batch or silently replace an ID.
+
+## Missing Open Collective accounts
+
+For contributor reviews with `#N/A` or a standalone account request, run this read-only command with the same month and any `--only` filters. Use Contributor Payouts as PAYOUTS and Contributors as DETAILS. For a standalone request skip the expense review.
+
+```sh
+python3 scripts/payout.py account-plan "$MONTH" "$PAYOUTS" "$DETAILS"
+```
+
+Show a separate table with login, payout rows, one PR or N/A, and status. Column C `#N/A` means the mapping is missing. The contributor may already have an account. Keep these rows out of invitations. Leave conflicting mappings, existing notes, annotated PR links and missing PRs (including translation only) on hold.
+
+Only post when the user explicitly requests GitHub outreach. Payout approval alone does not authorize comments. Before posting, recheck the mapping and verify the PR author matches the login case-insensitively. Check the contributor's listed PRs for prior requests, replies or declines. Skip duplicates, known accounts and declines. Report inaccessible or mismatched PRs without guessing another destination.
+
+Post one top-level PR comment per contributor, replacing LOGIN with the verified GitHub username. Keep the @ mention. Do not include payout amounts or sheet links.
+
+> Hi @LOGIN, congrats: the Appium project wants to compensate you for this contribution! Please reply to this comment mentioning [@jlipps](https://github.com/jlipps) and [@KazuCocoa](https://github.com/KazuCocoa) and sharing your [OpenCollective](https://opencollective.com/) account name, so that we can initiate payment! Or let us know if you decline to receive compensation via OpenCollective. Thank you!
+
+Verify and report each comment permalink or skip reason. If a post result is uncertain, check the thread before retrying. After a confirmed mapping update, run a fresh payout review. Never infer the account name from the GitHub login.
 
 ## Approved operations
 

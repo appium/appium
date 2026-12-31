@@ -496,6 +496,12 @@ export interface PostProcessOptions<Headers = HTTPHeaders> {
    * A string containing full path to the preprocessed application package (either downloaded or a local one)
    */
   appPath?: string;
+  /**
+   * SHA1 hash of the current package at `appPath` before it is post-processed, or `null` if it is a folder.
+   *
+   * `cachedAppInfo.packageHash` is the hash of the previous package. Older servers do not set this property.
+   */
+  packageHash?: string | null;
 }
 
 export interface DownloadAppOptions<Headers = HTTPHeaders> {

@@ -189,6 +189,24 @@ export async function runAppiumJsonWithEnv(
 }
 export const runAppiumJson: RunAppiumJsonCurried = curry2(runAppiumJsonWithEnv) as RunAppiumJsonCurried;
 
+/**
+ * Populate an empty Appium home with workspace extensions for tests of discovery,
+ * without invoking the installer or resolving packages over the network.
+ */
+export async function linkExtensions(appiumHome: string, packageDirs: string[]): Promise<void> {
+  const dependencies: Record<string, string> = {};
+  for (const dir of packageDirs) {
+    const {name, version}: {name: string; version: string} = JSON.parse(
+      await fs.readFile(path.join(dir, 'package.json'), 'utf8'),
+    );
+    const link = path.join(appiumHome, 'node_modules', name);
+    await fs.mkdirp(path.dirname(link));
+    await fs.symlink(dir, link, 'junction');
+    dependencies[name] = version;
+  }
+  await fs.writeFile(path.join(appiumHome, 'package.json'), JSON.stringify({name: 'test-home', dependencies}));
+}
+
 export async function installLocalExtension<ExtType extends DriverType | PluginType>(
   appiumHome: string,
   type: ExtType,

@@ -219,13 +219,14 @@ export class Log extends EventEmitter implements Logger {
     for (const arg of [message, ...args]) {
       const result = this._formatLogArgument(arg);
       if (result.stack) {
-        stack = result.stack;
+        stack = stack ? `${stack}\n${result.stack}` : result.stack;
       } else {
         messageArguments.push(result.arg);
       }
     }
     if (stack) {
-      messageArguments.unshift(`${stack}\n`);
+      // A stack can itself contain format specifiers. Pass it as data.
+      messageArguments.unshift('%s', `${stack}\n`);
     }
     const formattedMessage = util.format(...messageArguments);
 

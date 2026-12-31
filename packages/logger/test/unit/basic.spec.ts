@@ -219,6 +219,21 @@ describe('basic', function () {
       });
     });
 
+    it('keeps every error stack in argument order', function () {
+      const first = new Error('operation failed');
+      const second = new Error('cleanup failed');
+      log.error('worker', first, 'during shutdown', second);
+
+      assert.strictEqual(log.record.at(-1)?.message, `${first.stack}\n${second.stack}\n during shutdown`);
+    });
+
+    it('treats format specifiers in an error stack as literal text', function () {
+      const err = new Error('unknown token %s');
+      log.error('worker', err, 'while parsing');
+
+      assert.strictEqual(log.record.at(-1)?.message, `${err.stack}\n while parsing`);
+    });
+
     it('logs the stack of a frozen error', function () {
       const err = Object.freeze(new Error('read only'));
       log.log('verbose', 'oops', err);

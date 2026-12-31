@@ -7,7 +7,7 @@ import {after, afterEach, before, beforeEach, describe, it, mock} from 'node:tes
 import {setImmediate as nextLoop} from 'node:timers/promises';
 
 import {fs, tempDir} from '@appium/support';
-import type {PostProcessOptions, PostProcessResult} from '@appium/types';
+import type {ConfigureAppOptions, PostProcessOptions, PostProcessResult} from '@appium/types';
 
 import {configureApp} from '../../../lib/basedriver/helpers/index.js';
 
@@ -225,19 +225,29 @@ describe('configureApp', function () {
     });
 
     it('should not delete the cached app if a new one cannot be cached', async function () {
-      const first = await configure();
+      const configureWithHook = async (onPostProcess: ConfigureAppOptions['onPostProcess']) =>
+        await configureApp(link, {supportedExtensions: ['.apk'], onPostProcess});
+      const keepApp = async ({appPath}: PostProcessOptions) => ({appPath: appPath!});
+      const first = await configureWithHook(keepApp);
       mock.timers.enable({apis: ['setTimeout']});
       build = 'build 2';
       const hash = mock.method(fs, 'hash');
       hash.mock.mockImplementationOnce(async () => {
         throw new Error('cannot be read');
       }, 1);
-      await assert.rejects(configure(), /cannot be read/);
+      await assert.rejects(configureWithHook(keepApp), /cannot be read/);
       mock.timers.tick(10 * 60 * 1000);
       mock.timers.reset();
 
-      build = 'build 1';
-      assert.equal(await configure(), first);
+      // A removal would have had its turn when the next call is done
+      await configureWithHook(async () => undefined);
+      assert.equal(await fs.exists(first), true);
+    });
+
+    it('should not read a new download twice', async function () {
+      const hash = mock.method(fs, 'hash');
+      await configure();
+      assert.equal(hash.mock.callCount(), 1);
     });
 
     it('should not read the cached app twice if the same file has been downloaded again', async function () {

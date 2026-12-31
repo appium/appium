@@ -305,7 +305,7 @@ export async function configureApp(
       return cachedPath;
     }
     return appCacheKey !== toCacheKey(newApp) && (packageHash || Object.values(remoteAppProps).some(Boolean))
-      ? await storeAppInCache(newApp)
+      ? await storeAppInCache(newApp, packageHash ? {file: packageHash} : undefined)
       : newApp;
   });
 }

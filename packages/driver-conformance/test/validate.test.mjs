@@ -272,3 +272,80 @@ change(
   (_, s) => (s.request.body.actions[0].actions[0].onlyIfNecessary = false),
   /scrollIntoView projection/,
 );
+change(
+  'omitted pause duration differs from zero',
+  'expected/validation',
+  'T-V-041',
+  (_, s) => (s.result.duration = 0),
+  /processed duration/,
+);
+change(
+  'keep the shorter keyboard held',
+  'expected/mixed-input',
+  'T-X-016',
+  (_, s) => (s.state.value.sources.b.pressed = []),
+  /final pressed keys/,
+);
+change(
+  'validate the pressed set after a repeat',
+  'expected/keyboard',
+  'T-K-003',
+  (_, s) => (s.transitions[1].state.sources.k.pressed = []),
+  /transition pressed keys/,
+);
+change(
+  'do not compare time on a failed tick',
+  'expected/timing',
+  'T-T-014',
+  (_, s) => (s.tickMinimumMs = [0, 0]),
+  /tick minima/,
+);
+change(
+  'reject a wrong completed tick minimum before failure',
+  'expected/timing',
+  'T-T-014',
+  (_, s) => (s.tickMinimumMs = [1]),
+  /tick minima/,
+);
+change(
+  'a skipped hover still updates position',
+  'expected/pointer',
+  'T-P-033',
+  (_, s) => (s.state = {kind: 'unchanged'}),
+  /pointer x/,
+);
+change(
+  'pointer position agrees with each transition',
+  'expected/pointer',
+  'T-P-028',
+  (_, s) => (s.transitions[0].state.sources.p.y = 2),
+  /pointer y/,
+);
+change(
+  'check zero-duration wheel deltas',
+  'expected/wheel',
+  'T-W-019',
+  (_, s) => (s.events.items[0].deltaY = 3),
+  /wheel deltaY/,
+);
+change(
+  'literal undefined is not a missing duration',
+  'expected/validation',
+  'T-V-041',
+  (_, s) => (s.request.body.actions[0].actions[0].duration = 'undefined'),
+  /invalid pause duration/,
+);
+change(
+  'a successful command cannot silently introduce pause forwarding',
+  'expected/keyboard',
+  'T-K-001',
+  (_, s) => s.request.body.actions[0].actions.push({type: 'pause'}),
+  /unresolved command path/,
+);
+change(
+  'changed mouse position cannot require silence',
+  'expected/pointer',
+  'T-P-027',
+  (_, s) => (s.events = {kind: 'empty'}),
+  /missing motion/,
+);

@@ -963,7 +963,7 @@
     "id": "R-X-001",
     "category": "mixed-input",
     "classification": "normative",
-    "description": "Later actions in the same tick use global modifiers recomputed after earlier synchronous key mutations.",
+    "description": "Each later item uses global modifiers recomputed after earlier synchronous key mutations, including within one tick.",
     "section": "dispatching-actions",
     "algorithm": "dfn-dispatch-tick-actions",
     "steps": "1.1–1.8",
@@ -1197,6 +1197,30 @@
     "steps": "in-view definition",
     "evidence": "This predicate is supplied as an input to the local dispatch cases. Mere visibility does not establish it.",
     "applicability": "browser",
+    "status": "draft"
+  },
+  {
+    "id": "R-S-023",
+    "category": "input-state",
+    "classification": "normative",
+    "description": "Perform Actions checks the current context and prompts before obtaining the top-level input state.",
+    "section": "perform-actions",
+    "algorithm": "dfn-perform-actions",
+    "steps": "1–3",
+    "evidence": "A closed current context or notifying prompt exits before the state lookup.",
+    "applicability": "protocol",
+    "status": "draft"
+  },
+  {
+    "id": "R-X-004",
+    "category": "mixed-input",
+    "classification": "normative",
+    "description": "Repeat depends on the current keyboard source even when another source holds the same normalized key.",
+    "section": "keyboard-actions",
+    "algorithm": "dfn-dispatch-a-keydown-action",
+    "steps": "2–3",
+    "evidence": "The membership check reads the source pressed set, not the union across keyboards.",
+    "applicability": "logical",
     "status": "draft"
   }
 ]

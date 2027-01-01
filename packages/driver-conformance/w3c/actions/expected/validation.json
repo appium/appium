@@ -2975,5 +2975,166 @@
     "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
     "native": "unassessed",
     "status": "draft"
+  },
+  {
+    "id": "T-V-041",
+    "description": "Check the pause processor duration (undefined).",
+    "requirements": ["R-V-012", "R-V-013"],
+    "anchors": ["processing-actions", "dfn-process-a-pause-action", "terminology", "dfn-integer"],
+    "scope": "processing",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply a pause action object directly to the pause processor. Stop before forwarding its success.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the pause processor is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "processedPause",
+          "duration": "undefined"
+        }
+      }
+    ],
+    "observation": "Compare the duration property of the returned action. No source resolution or dispatch.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-V-042",
+    "description": "Check the pause processor duration (0).",
+    "requirements": ["R-V-012", "R-V-013"],
+    "anchors": ["processing-actions", "dfn-process-a-pause-action", "terminology", "dfn-integer"],
+    "scope": "processing",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply a pause action object directly to the pause processor. Stop before forwarding its success.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the pause processor is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "processedPause",
+          "duration": 0
+        }
+      }
+    ],
+    "observation": "Compare the duration property of the returned action. No source resolution or dispatch.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-V-043",
+    "description": "Check the pause processor duration (11).",
+    "requirements": ["R-V-012", "R-V-013"],
+    "anchors": ["processing-actions", "dfn-process-a-pause-action", "terminology", "dfn-integer"],
+    "scope": "processing",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply a pause action object directly to the pause processor. Stop before forwarding its success.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 11
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the pause processor is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "processedPause",
+          "duration": 11
+        }
+      }
+    ],
+    "observation": "Compare the duration property of the returned action. No source resolution or dispatch.",
+    "native": "unassessed",
+    "status": "draft"
   }
 ]

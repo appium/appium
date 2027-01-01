@@ -571,6 +571,28 @@
           },
           "required": ["kind", "x", "y"],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "processedPause"
+            },
+            "duration": {
+              "oneOf": [
+                {
+                  "const": "undefined"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              ]
+            }
+          },
+          "required": ["kind", "duration"],
+          "additionalProperties": false
         }
       ]
     },

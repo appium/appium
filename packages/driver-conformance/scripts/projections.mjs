@@ -9,6 +9,16 @@ export function checkProjection(test, step, initial) {
       Array.isArray(sequences) && sequences.every((s) => Array.isArray(s?.actions)),
       id + ' invalid success input',
     );
+    for (const seq of sequences) {
+      assert(
+        ['none', 'key', 'pointer', 'wheel'].includes(seq.type) && typeof seq.id === 'string',
+        id + ' invalid source',
+      );
+      assert(
+        !seq.actions.some((a) => ['pause', 'scrollIntoView', 'pointerMove', 'scroll'].includes(a?.type)),
+        id + ' unresolved command path',
+      );
+    }
   }
   if (test.scope === 'release-tail') {
     assert.deepEqual(finalState(initial, step.state), {sources: {}, cancel: []}, id + ' reset');
@@ -35,7 +45,10 @@ export function checkProjection(test, step, initial) {
   }
   if (step.tickMinimumMs || test.scope === 'duration') {
     const times = tickDurations(sequences);
-    if (step.tickMinimumMs) assert.deepEqual(step.tickMinimumMs, times, id + ' tick minima');
+    if (step.tickMinimumMs) {
+      const stop = step.dispatch?.failedAt?.tick ?? step.dispatch?.closedAtTick;
+      assert.deepEqual(step.tickMinimumMs, times.slice(0, stop), id + ' tick minima');
+    }
     if (test.scope === 'duration') assert.deepEqual([step.result.milliseconds], times, id + ' duration');
   }
   const size = Math.max(0, ...sequences.map((s) => s?.actions?.length ?? 0));
@@ -74,18 +87,21 @@ export function checkProjection(test, step, initial) {
       const event = step.events.items?.find((e) => e.id === seq.id && e.tick === tick && e.type === type);
       // Do not infer a normalized key from an unsupported private-use mapping.
       const key = normalizedKey(value);
+      if (key === undefined) pressed.delete(seq.id);
       if (!keys || key === undefined) continue;
       if (event && sequences.filter((s) => s.id === seq.id).length === 1) {
         assert.equal(event.key, key, id + ' normalized key');
+        if (event.isComposing !== undefined) assert.equal(event.isComposing, false, id + ' composing');
+        if (type === 'keyUp') assert(keys.has(key), id + ' unpressed release');
         assert.equal(event.repeat, type === 'keyDown' && keys.has(key), id + ' repeat');
       }
       if (type === 'keyDown') keys.add(key);
       else keys.delete(key);
     }
     const snapshot = transitions.get(tick);
-    if (snapshot) assert.deepEqual(snapshot.cancel, cancel, id + ' transition inverses');
+    if (snapshot) checkKnownState(snapshot, cancel, pressed, id + ' transition');
   }
-  if (success && end) assert.deepEqual(end.cancel, cancel, id + ' final inverses');
+  if (success && end) checkKnownState(end, cancel, pressed, id + ' final');
 }
 
 /** Carry only known state across requests. */
@@ -93,6 +109,15 @@ export function finalState(initial, state) {
   if (state.kind === 'unchanged') return initial;
   if (state.kind === 'snapshot') return state.value;
   return undefined;
+}
+
+function checkKnownState(snapshot, cancel, pressed, label) {
+  assert.deepEqual(snapshot.cancel, cancel, label + ' inverses');
+  for (const [id, keys] of pressed) {
+    const source = snapshot.sources[id];
+    assert.equal(source?.type, 'key', label + ' keyboard');
+    assert.deepEqual(new Set(source.pressed), keys, label + ' pressed keys');
+  }
 }
 
 function tickDurations(sequences) {

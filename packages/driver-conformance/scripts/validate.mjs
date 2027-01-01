@@ -154,6 +154,7 @@ function checkEvidence(test, step, evidence) {
         'created',
         'duration',
         'coordinates',
+        'processedPause',
       ].includes(x.kind),
     ) ||
     step.order ||
@@ -195,6 +196,23 @@ function checkScope(test, step, evidence) {
 }
 
 function checkExpectations(test, step, evidence) {
+  if (step.result?.kind === 'processedPause') {
+    assert(
+      test.scope === 'processing' && evidence.has('dfn-process-a-pause-action'),
+      test.id + ' pause evidence',
+    );
+    const item = step.request.body.actions[0].actions[0];
+    assert.equal(item.type, 'pause', test.id);
+    assert(
+      item.duration === undefined || (Number.isSafeInteger(item.duration) && item.duration >= 0),
+      test.id + ' invalid pause duration',
+    );
+    assert.equal(
+      step.result.duration,
+      Object.hasOwn(item, 'duration') ? item.duration : 'undefined',
+      test.id + ' processed duration',
+    );
+  }
   if (step.tickMinimumMs)
     assert(
       evidence.has('dfn-computing-the-tick-duration') && evidence.has('dfn-dispatch-actions-inner'),
@@ -278,6 +296,16 @@ function renderCoverage() {
     lines.push('| ' + [category, ...counts, count].join(' | ') + ' |');
   }
   lines.push(
+    '',
+    '## Scope and verdicts',
+    '',
+    '| Scope | Cases with assertions | Questions only |',
+    '| --- | ---: | ---: |',
+    ...schema.definitions.vector.properties.scope.enum.map((scope) => {
+      const group = [...tests.values()].filter((t) => t.scope === scope);
+      const open = group.filter((t) => unasserted.includes(t.id)).length;
+      return '| ' + [scope, group.length - open, open].join(' | ') + ' |';
+    }),
     '',
     '## Command questions and conditional coverage',
     '',

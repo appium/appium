@@ -57,6 +57,10 @@ pair stipulates the local x and y at step 5 of that tick's pointerMove or scroll
 The viewport dimensions are CSS pixels. T-P-038 checks the arithmetic separately.
 `closedBeforeTick` stipulates a closed context at the named tick's openness check.
 
+T-V-041 through T-V-043 call the pause processor directly. In a `processedPause`
+result, the string `"undefined"` denotes the specification value undefined.
+T-X-016 exercises unequal source lengths without a pause or coordinate dependency.
+
 In T-V-034 through T-V-040, `entry.element` supplies the box, availability and (when
 needed) [in-view predicate](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-in-view)
 after element resolution. Apply the item defaults when reading omitted fields.
@@ -82,7 +86,7 @@ page offset or DOM event sequence is required by this projection.
   every remaining action by zero-based tick and input sequence index, source ID and subtype.
   These actions must not be attempted. This does not constrain pending asynchronous work,
   additional DOM events or recovery of the earlier state.
-- `tickMinimumMs` is indexed by tick. It records only the computed lower bound. Zero
+- `tickMinimumMs` is indexed by tick. It records only the computed lower bound for completed ticks, excluding a failed tick. Zero
   allows elapsed time. Barrier conditions still apply. No timing tolerance, maximum
   delay or sampling schedule is prescribed.
 - `initial`, optional end-of-tick `transitions` and step-end `state` use a projection of
@@ -123,6 +127,11 @@ The source HTML is external. Offline validation checks the recorded anchors and 
 With `--source`, it also recounts ordered lists in the verified HTML. Unnumbered
 definitions, alternative lists without unique numbering and the meaning of citations
 still require review. The validator checks selected logical invariants only.
+It rejects unconditional successful command expectations that cross R-V-025 or R-V-026
+in this draft. This is a limit on the evidence available for those expectations. It
+does not predict a remote end failure. Repeat checks cover ordinary keys and the
+specific private-use mappings used here. Unknown mappings do not supply a pressed set.
+A passing mutation suite checks the corpus tooling, not any remote end.
 See the [review policy](../../README.md#review-policy). This draft schema deliberately permits only
 an empty decision history and a draft aggregate. Introduce a reviewed decision format as part of
 the independent review, binding each decision to an immutable corpus commit and this pin.

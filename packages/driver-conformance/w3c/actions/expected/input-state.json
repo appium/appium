@@ -141,9 +141,7 @@
       "R-V-004",
       "R-V-005",
       "R-S-001",
-      "R-S-002",
       "R-S-003",
-      "R-S-006",
       "R-S-007",
       "R-V-006",
       "R-V-007",
@@ -161,10 +159,8 @@
       "dfn-extract-an-action-sequence",
       "input-state",
       "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
       "dfn-get-or-create-an-input-source",
       "dispatching-actions",
-      "dfn-dispatch-tick-actions",
       "dfn-dispatch-actions-inner",
       "dfn-process-an-input-source-action-sequence",
       "dfn-get-an-input-source",
@@ -308,7 +304,7 @@
   {
     "id": "T-S-005",
     "description": "POST checks context before processing Actions.",
-    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-S-001", "R-V-016", "R-V-021"],
+    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-V-016", "R-V-021", "R-S-023"],
     "anchors": [
       "processing-model",
       "dfn-send-a-response",
@@ -316,8 +312,6 @@
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
-      "input-state",
-      "dfn-get-the-input-state",
       "dfn-send-an-error",
       "errors",
       "dfn-error-response-data"
@@ -369,7 +363,7 @@
   {
     "id": "T-S-007",
     "description": "POST stops at a notifying alert handler.",
-    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-S-019", "R-V-016", "R-V-021"],
+    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-S-019", "R-V-016", "R-V-021", "R-S-023"],
     "anchors": [
       "processing-model",
       "dfn-send-a-response",
@@ -430,7 +424,7 @@
   {
     "id": "T-S-006",
     "description": "DELETE checks context before processing Actions.",
-    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-S-015", "R-S-001", "R-V-016", "R-V-021"],
+    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-S-015", "R-V-016", "R-V-021"],
     "anchors": [
       "processing-model",
       "dfn-send-a-response",
@@ -438,8 +432,6 @@
       "dfn-try",
       "release-actions",
       "dfn-release-actions",
-      "input-state",
-      "dfn-get-the-input-state",
       "dfn-send-an-error",
       "errors",
       "dfn-error-response-data"
@@ -1058,7 +1050,8 @@
       "R-V-007",
       "R-V-010",
       "R-S-001",
-      "R-S-002"
+      "R-S-002",
+      "R-S-003"
     ],
     "anchors": [
       "input-state",
@@ -1076,7 +1069,8 @@
       "dfn-process-an-input-source-action-sequence",
       "dfn-process-a-key-action",
       "dfn-get-the-input-state",
-      "dfn-create-an-input-state"
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source"
     ],
     "scope": "command",
     "initial": {

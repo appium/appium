@@ -62,8 +62,15 @@ export function checkEntry(test, step, initial, evidence) {
       (ticks[tick] ??= []).push({tick, sequence, id: seq.id, action});
     });
   }
+  if (entry.closedBeforeTick !== undefined) {
+    assert(
+      entry.closedBeforeTick < ticks.length && entry.algorithm === 'dfn-dispatch-actions-inner',
+      id + ' closure tick',
+    );
+  }
   if (element) checkScrollRequest(test, step, ticks.flat());
   const positions = structuredClone(initial.sources);
+  const moved = new Set();
   const resolved = [];
   const items = ticks.flat();
   let failure;
@@ -84,7 +91,13 @@ export function checkEntry(test, step, initial, evidence) {
       stop = {failedAt: invocation(item), notAttempted: items.slice(i + 1).map(invocation)};
       break;
     }
-    if (action.type === 'pointerMove') Object.assign(positions[source], {x, y});
+    checkInstantMotion(test.id, step, ticks[tick], item, positions[source], x, y);
+    if (action.type === 'pointerMove') {
+      Object.assign(positions[source], {x, y});
+      moved.add(source);
+      const snapshot = step.transitions?.find((t) => t.tick === tick)?.state;
+      if (snapshot) checkPosition(snapshot, positions, source, id);
+    }
   }
   assert.deepEqual(entry.resolved ?? [], resolved, id + ' resolved coordinates');
   if (failure || ['no such window', 'move target out of bounds'].includes(result.error)) {
@@ -92,6 +105,16 @@ export function checkEntry(test, step, initial, evidence) {
   }
   assert.deepEqual(step.dispatch, stop, id + ' dispatch stop');
   if (stop) checkStop(test, step, stop);
+  if (result.kind === 'success') {
+    const end = step.state.kind === 'unchanged' ? initial : step.state.value;
+    if (end) for (const source of moved) checkPosition(end, positions, source, id);
+  }
+}
+
+function checkPosition(snapshot, positions, source, id) {
+  const actual = snapshot.sources[source];
+  assert.equal(actual?.x, positions[source].x, id + ' pointer x');
+  assert.equal(actual?.y, positions[source].y, id + ' pointer y');
 }
 
 function resolve(source, action) {
@@ -155,4 +178,27 @@ function checkScrollRequest(test, step, items) {
   if (!skip) assert(test.requirements.includes('R-V-028'), label);
   const scrollRequest = skip ? none : {kind: 'required', behavior: 'instant', block, inline};
   assert.deepEqual(step.result, {kind: 'success', scrollRequest}, label);
+}
+
+// Check the single logical manipulation only when subdivision cannot apply.
+function checkInstantMotion(id, step, items, {tick, id: source, action}, position, x, y) {
+  if (items.filter((a) => a.id === source).length !== 1) return;
+  const timed = items.some(
+    ({action: a}) => ['pause', 'scroll', 'pointerMove'].includes(a.type) && a.duration > 0,
+  );
+  if (action.duration > 0 || (action.duration === undefined && timed)) return;
+  const events = step.events.items?.filter((e) => e.tick === tick && e.id === source) ?? [];
+  const wheel = action.type === 'scroll';
+  const changed = wheel ? action.deltaX !== 0 || action.deltaY !== 0 : position.x !== x || position.y !== y;
+  if (!changed) assert(!events.length, id + ' stationary operation');
+  if (changed && (wheel || position.subtype === 'mouse'))
+    assert(step.events.kind !== 'empty', id + ' missing motion');
+  for (const event of events) {
+    if (event.x !== undefined) assert.equal(event.x, x, id + ' event x');
+    if (event.y !== undefined) assert.equal(event.y, y, id + ' event y');
+    if (wheel) {
+      assert.equal(event.deltaX, action.deltaX, id + ' wheel deltaX');
+      assert.equal(event.deltaY, action.deltaY, id + ' wheel deltaY');
+    }
+  }
 }

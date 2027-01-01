@@ -405,7 +405,7 @@
   },
   {
     "id": "T-T-006",
-    "description": "A stationary pointer move contributes to the tick maximum.",
+    "description": "A pointer move to (0, 0) contributes to the tick maximum.",
     "requirements": ["R-T-002"],
     "anchors": ["dispatching-actions", "dfn-computing-the-tick-duration"],
     "scope": "duration",
@@ -995,7 +995,7 @@
       },
       "cancel": []
     },
-    "conditions": "Context open through the first tick, then closed just before the second openness check. No prompt.",
+    "conditions": "Supply processed ticks. The context remains open through tick 0, then closes before the next openness check.",
     "steps": [
       {
         "request": {
@@ -1048,7 +1048,8 @@
               "type": "keyDown"
             }
           ]
-        }
+        },
+        "tickMinimumMs": [0]
       }
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",

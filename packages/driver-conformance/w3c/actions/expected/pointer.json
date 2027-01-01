@@ -2637,7 +2637,7 @@
         }
       ]
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero. Stipulate that the unbound pointerType in the cancellation step is the supplied mouse type.",
     "steps": [
       {
         "request": {

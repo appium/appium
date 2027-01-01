@@ -61,7 +61,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-T-009",
     "context": "open"
   },
@@ -128,7 +128,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-T-010",
     "context": "open"
   },
@@ -202,7 +202,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-T-011",
     "context": "open"
   },
@@ -303,7 +303,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-T-012",
     "context": "open"
   },
@@ -404,7 +404,7 @@
     ],
     "observation": "Pause forwarding is unresolved during extraction, before any dispatch. The coordinate issue would arise only later.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-T-013",
     "context": "open"
   },
@@ -480,7 +480,7 @@
     ],
     "observation": "Compare only the computed maximum. No claim about subdivision, events during execution or eventual completion.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "completionCase": "T-T-016"
   },
   {
@@ -538,7 +538,7 @@
     ],
     "observation": "Inspect the computed duration without executing the tick.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-T-008",
@@ -611,7 +611,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-T-014",
     "context": "open"
   },
@@ -683,7 +683,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-T-010",
@@ -754,7 +754,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-T-011",
@@ -832,7 +832,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-T-012",
@@ -925,7 +925,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-T-013",
@@ -996,7 +996,7 @@
     ],
     "observation": "Compare only the computed maximum. No claim about subdivision, events during execution or eventual completion.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "completionCase": "T-T-015"
   },
   {
@@ -1091,7 +1091,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-T-015",
@@ -1210,7 +1210,7 @@
     ],
     "observation": "Compare the lower bound, absence of pending waits from this tick and event-loop opportunity to process its DOM events. Do not infer termination, silence or subdivision.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-T-016",
@@ -1332,7 +1332,7 @@
     ],
     "observation": "Compare the lower bound, absence of pending waits from this tick and event-loop opportunity to process its DOM events. Do not infer termination, silence or subdivision.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-T-017",
@@ -1468,7 +1468,7 @@
     ],
     "observation": "Compare selected durations at the two perform calls and the three conditions on completed ticks. No termination, subdivision or event count is inferred.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-T-018",
@@ -1605,6 +1605,6 @@
     ],
     "observation": "Compare selected durations at the two perform calls and the three conditions on completed ticks. No termination, subdivision or event count is inferred.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   }
 ]

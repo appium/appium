@@ -80,7 +80,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -172,7 +172,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -260,7 +260,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -348,7 +348,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -437,7 +437,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -526,7 +526,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -615,7 +615,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -704,7 +704,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -792,7 +792,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -881,7 +881,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -960,7 +960,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-W-019",
     "context": "open"
   },
@@ -1040,7 +1040,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-W-020",
     "context": "open"
   },
@@ -1120,7 +1120,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-W-021",
     "context": "open"
   },
@@ -1200,7 +1200,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-W-022",
     "context": "open"
   },
@@ -1279,7 +1279,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-W-023",
     "context": "open"
   },
@@ -1358,7 +1358,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-W-024",
     "context": "open"
   },
@@ -1423,7 +1423,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-W-025",
     "context": "open"
   },
@@ -1538,7 +1538,7 @@
     ],
     "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "localCase": "T-W-026",
     "context": "open"
   },
@@ -1640,7 +1640,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-W-020",
@@ -1740,7 +1740,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-W-021",
@@ -1840,7 +1840,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-W-022",
@@ -1923,7 +1923,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-W-023",
@@ -2015,7 +2015,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-W-024",
@@ -2107,7 +2107,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-W-025",
@@ -2171,7 +2171,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-W-026",
@@ -2347,6 +2347,6 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   }
 ]

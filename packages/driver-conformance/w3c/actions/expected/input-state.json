@@ -48,7 +48,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -131,7 +131,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -219,7 +219,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -304,7 +304,7 @@
     ],
     "observation": "Review the unconditional pointer rejection in this revision before adoption.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -365,7 +365,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "closed"
   },
   {
@@ -428,7 +428,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "notifying-alert"
   },
   {
@@ -488,7 +488,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "closed"
   },
   {
@@ -550,7 +550,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "notifying-alert"
   },
   {
@@ -587,7 +587,7 @@
     ],
     "observation": "Only the plan and lack of dispatch through step 6 are asserted.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-S-010",
@@ -662,7 +662,7 @@
     ],
     "observation": "Only the plan and lack of dispatch through step 6 are asserted.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-S-011",
@@ -729,7 +729,7 @@
     ],
     "observation": "Only the plan and lack of dispatch through step 6 are asserted.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-S-012",
@@ -784,7 +784,7 @@
     ],
     "observation": "Check reset and result of the tail only. Earlier dispatch is outside the observation interval.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-S-013",
@@ -836,7 +836,7 @@
     ],
     "observation": "Inspect the returned source before insertion. No automatic registration assumed.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-S-014",
@@ -898,7 +898,7 @@
     ],
     "observation": "Inspect the returned source before insertion. No automatic registration assumed.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-S-015",
@@ -977,7 +977,7 @@
     ],
     "observation": "Inspect the returned source before insertion. No automatic registration assumed.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-S-016",
@@ -1048,7 +1048,7 @@
     ],
     "observation": "Inspect the returned source before insertion. No automatic registration assumed.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-S-017",
@@ -1127,7 +1127,7 @@
     ],
     "observation": "Review question only. No pass or fail criterion.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   }
 ]

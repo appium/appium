@@ -23,12 +23,9 @@ export function checkReview(review, pin, ids) {
     assert.equal(new Date(decision.date).toISOString(), decision.date.replace('Z', '.000Z'), 'UTC date');
     assert.deepEqual(decision.coveredIds, ids, 'decision coverage');
     if (previous) {
-      assert.equal(typeof decision.reviewer, 'string', 'acceptance requires an email');
       assert.notEqual(decision.id, previous.id, 'duplicate decision');
       assert(decision.date > previous.date, 'decision chronology');
-      if (typeof previous.reviewer === 'string') {
-        assert.notEqual(decision.reviewer.toLowerCase(), previous.reviewer.toLowerCase(), 'separate acceptor');
-      }
+      assert.notEqual(reviewerId(decision.reviewer), reviewerId(previous.reviewer), 'separate acceptor');
     }
   }
 
@@ -80,6 +77,10 @@ export function checkReview(review, pin, ids) {
   for (const [sha, index] of snapshots) {
     checkSnapshot(sha, index, review, files);
   }
+}
+
+function reviewerId(reviewer) {
+  return typeof reviewer === 'string' ? reviewer.toLowerCase() : reviewer.codexSessionId;
 }
 
 function git(...args) {

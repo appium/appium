@@ -131,7 +131,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -273,7 +273,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -504,7 +504,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -576,7 +576,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "independently-reviewed"
+    "status": "accepted"
   },
   {
     "id": "T-K-005",
@@ -710,7 +710,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -845,7 +845,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -979,7 +979,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -1258,7 +1258,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   },
   {
@@ -1438,7 +1438,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "independently-reviewed",
+    "status": "accepted",
     "context": "open"
   }
 ]

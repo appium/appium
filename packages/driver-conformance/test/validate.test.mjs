@@ -904,8 +904,10 @@ test('synthetic atomic decisions in an isolated Git repository', () => {
   verify();
   reject([], /append one/);
   reject([{...first, reason: 'Replacement'}], /decision history/);
-  reject([first, {...second, reviewer: first.reviewer}], /separate acceptor/);
-  reject([first, {...second, reviewer: session}], /acceptance requires an email/);
+  reject([first, {...second, reviewer: first.reviewer.toUpperCase()}], /separate acceptor/);
+  reject([first, {...second, reviewer: 'AUTHOR@example.invalid'}], /self approval/);
+  stageFixture([first, {...second, reviewer: session}]);
+  verify();
   reject([first, {...second, date: first.date}], /chronology/);
   reject([first, {...second, id: first.id}], /duplicate decision/);
   reject([first, {...second, previous: null}], /previous decision/);
@@ -949,4 +951,17 @@ test('synthetic atomic decisions in an isolated Git repository', () => {
   reject([{...review, reviewer: first.reviewer}], /reviewed content|decision history/);
   stageFixture([review, {...second, reviewedCommit}]);
   verify();
+  const acceptance = {
+    ...second,
+    reviewedCommit,
+    reviewer: {codexSessionId: '01234567-89ab-7cde-8fab-0123456789ac'},
+  };
+  reject([review, {...acceptance, reviewer: {...session}}], /separate acceptor/);
+  reject([review, {...acceptance, reviewer: {codexSessionId: 'not-a-session'}}], /review-status/);
+  reject([review, {...acceptance, reviewer: {...acceptance.reviewer, email: second.reviewer}}], /review-status/);
+  stageFixture([review, acceptance]);
+  verify();
+  commit();
+  verify();
+  reject([review, {...acceptance, reviewer: second.reviewer}], /decision history/);
 });

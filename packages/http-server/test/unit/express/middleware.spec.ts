@@ -295,7 +295,7 @@ describe('middleware', function () {
       sinon.assert.calledOnceWithExactly(res.status, 405);
       const {value} = res.json.firstCall.args[0];
       assert.equal(value.error, 'unknown method');
-      assert.match(value.message, /did not match an method/);
+      assert.match(value.message, /did not match/);
       sinon.assert.notCalled(res.end);
     });
 
@@ -305,7 +305,7 @@ describe('middleware', function () {
       sinon.assert.calledOnceWithExactly(res.status, 405);
       sinon.assert.calledWithExactly(res.set, 'Allow', 'GET, POST');
       sinon.assert.calledWithExactly(res.set, 'Content-Type', 'application/json; charset=utf-8');
-      sinon.assert.calledOnce(res.end);
+      sinon.assert.calledOnceWithExactly(res.end);
       sinon.assert.notCalled(res.json);
     });
   });

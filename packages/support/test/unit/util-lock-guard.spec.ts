@@ -74,9 +74,18 @@ describe('util lock file guard and base64', function () {
     }
 
     /** Wait for actual filesystem callbacks before moving the fake clock. */
-    async function until(condition: () => boolean, advanceClock = false) {
+    async function until(condition: () => boolean, advanceClock = false, guard?: Promise<unknown>) {
+      let finished: PromiseSettledResult<unknown> | undefined;
+      void guard?.then(
+        (value) => (finished = {status: 'fulfilled', value}),
+        (reason) => (finished = {status: 'rejected', reason}),
+      );
       const deadline = performance.now() + 15_000;
       while (!condition()) {
+        if (finished?.status === 'rejected') {
+          throw finished.reason;
+        }
+        assert.ok(!finished, 'the guard settled before the condition became true');
         assert.ok(performance.now() < deadline, 'the condition did not become true');
         if (advanceClock && clock.countTimers()) {
           await clock.nextAsync();
@@ -108,13 +117,13 @@ describe('util lock file guard and base64', function () {
           return await behavior();
         }),
       );
-      await until(() => entered);
+      await until(() => entered, false, promise);
       return {release: hold.open, promise};
     }
 
     /** Prove the contender reached the polling/retry path before releasing the holder. */
-    async function waitForRetry() {
-      await until(() => clock.countTimers() > 0);
+    async function waitForRetry(guard: Promise<unknown>) {
+      await until(() => clock.countTimers() > 0, false, guard);
     }
 
     /**
@@ -207,9 +216,9 @@ describe('util lock file guard and base64', function () {
       const guard = util.getLockFileGuard(lockFile);
       const {release, promise: guardPromise1} = await startHeld(guard, async () => append('b'));
       const guardPromise2 = track(guard(async () => await append('c')));
-      await waitForRetry();
+      await waitForRetry(guardPromise2);
       await clock.nextAsync();
-      await waitForRetry();
+      await waitForRetry(guardPromise2);
       assert.strictEqual(await testFileContents(), 'acb');
       release();
       await guardPromise1;
@@ -221,7 +230,7 @@ describe('util lock file guard and base64', function () {
       const guard = util.getLockFileGuard(lockFile);
       const {release, promise: guardPromise1} = await startHeld(guard, async () => append('hello'));
       const guardPromise2 = track(guard(async () => await append('world')));
-      await waitForRetry();
+      await waitForRetry(guardPromise2);
       release();
       const ret1 = await guardPromise1;
       const ret2 = await settle(guardPromise2);
@@ -246,12 +255,15 @@ describe('util lock file guard and base64', function () {
       const {release, promise: p1} = await startHeld(guard, async () => append('b'));
       const attempts = failLockCreationWithEperm(2);
       const p2 = track(guard(async () => await append('c')));
-      await waitForRetry();
+      // Get past both synchronous EPERMs and enter the held-lock polling path.
+      await until(() => attempts() > 2, true, p2);
+      await waitForRetry(p2);
+      assert.strictEqual(await testFileContents(), 'a');
       release();
       assert.strictEqual(await p1, 'b');
       assert.strictEqual(await settle(p2), 'c');
       assert.strictEqual(await testFileContents(), 'abc');
-      assert.ok(attempts() > 2);
+      assert.ok(attempts() > 3);
       assert.strictEqual(await guard.check(), false);
     });
 
@@ -326,7 +338,7 @@ describe('util lock file guard and base64', function () {
       const epermCount = LOCK_EPERM_RETRIES + 5;
       const attempts = failLockCreationWithEperm(epermCount, {asyncOnly: true});
       const p2 = track(guard(async () => await append('c')));
-      await until(() => attempts() >= epermCount, true);
+      await until(() => attempts() >= epermCount, true, p2);
       release();
       assert.strictEqual(await p1, 'b');
       assert.strictEqual(await settle(p2), 'c');
@@ -352,7 +364,7 @@ describe('util lock file guard and base64', function () {
         throw new Error('bad');
       });
       const p2 = track(guard(async () => await append('world')));
-      await waitForRetry();
+      await waitForRetry(p2);
       release();
       await assert.rejects(p1, /bad/);
       assert.strictEqual(await settle(p2), 'world');

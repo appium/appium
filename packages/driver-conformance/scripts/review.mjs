@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFileSync, readdirSync} from 'node:fs';
-import {join, relative, sep} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {readFileSync} from 'node:fs';
+
+import {corpusFiles} from './integrity.mjs';
 
 const root = new URL('../w3c/actions/', import.meta.url);
 const ledger = 'review/review-status.json';
 
-/** Verify an atomic transition against the preceding Git snapshot and any recorded decisions. */
+/** Check the lifecycle and decision chain without consulting Git. */
 export function checkReview(review, pin, ids) {
   const {decisions, lifecycle, status} = review;
   assert.equal(status, lifecycle[decisions.length], 'review history length');
@@ -28,18 +28,43 @@ export function checkReview(review, pin, ids) {
       assert.notEqual(reviewerId(decision.reviewer), reviewerId(previous.reviewer), 'separate acceptor');
     }
   }
+}
 
-  // A standalone draft needs no Git checkout. In a checkout also detect a ledger rollback.
+/** Return a diagnostic for unavailable Git evidence. Contradictory evidence throws. */
+export function checkHistory(review, acceptanceCommit) {
+  const {decisions} = review;
+  const history = [acceptanceCommit, decisions[1].reviewedCommit];
+  try {
+    checkSnapshots(review, history, true);
+  } catch (err) {
+    if (err instanceof GitUnavailable) {
+      return err.message;
+    }
+    throw err;
+  }
+  return null;
+}
+
+/** Check a proposed transition against the local authoring branch, including pending decisions. */
+export function checkCandidate(review) {
   let history;
   try {
     history = git('log', '--first-parent', '-2', '--format=%H', '--', ledger).trim().split('\n').filter(Boolean);
   } catch (err) {
-    if (!decisions.length) {
+    if (!review.decisions.length) {
       return;
     }
     throw err;
   }
+  checkSnapshots(review, history, false);
+}
+
+function checkSnapshots(review, history, sealed) {
+  const {decisions} = review;
   const depth = history.length ? JSON.parse(blob(history[0], ledger)).decisions.length : 0;
+  if (sealed) {
+    assert.equal(depth, decisions.length, 'missing acceptance decision');
+  }
   if (history.length > 1) {
     const prior = JSON.parse(blob(history[1], ledger));
     if (prior.corpusRevision === review.corpusRevision && prior.decisions.length) {
@@ -51,13 +76,7 @@ export function checkReview(review, pin, ids) {
     return;
   }
 
-  const files = readdirSync(root, {recursive: true, withFileTypes: true})
-    .filter((entry) => !entry.isDirectory())
-    .map((entry) => {
-      assert(entry.isFile(), 'regular corpus files only');
-      return relative(fileURLToPath(root), join(entry.parentPath, entry.name)).split(sep).join('/');
-    })
-    .sort();
+  const files = corpusFiles();
   const snapshots = new Map();
   const authors = new Set();
   for (const [i, decision] of decisions.entries()) {
@@ -75,7 +94,7 @@ export function checkReview(review, pin, ids) {
     }
   }
   for (const [sha, index] of snapshots) {
-    checkSnapshot(sha, index, review, files);
+    checkSnapshot(sha, index, review, files, sealed && sha === history[0]);
   }
 }
 
@@ -84,19 +103,28 @@ function reviewerId(reviewer) {
 }
 
 function git(...args) {
-  return execFileSync('git', ['--no-replace-objects', ...args], {
-    cwd: root,
-    env: {...process.env, GIT_NO_LAZY_FETCH: '1'},
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  return gitBytes(...args).toString('utf8');
+}
+
+class GitUnavailable extends Error {}
+
+function gitBytes(...args) {
+  try {
+    return execFileSync('git', ['--no-replace-objects', ...args], {
+      cwd: root,
+      env: {...process.env, GIT_NO_LAZY_FETCH: '1'},
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    throw new GitUnavailable(err.message, {cause: err});
+  }
 }
 
 function blob(sha, path) {
   return git('cat-file', 'blob', sha + ':./' + path);
 }
 
-function checkSnapshot(sha, depth, review, files) {
+function checkSnapshot(sha, depth, review, files, exact) {
   const status = review.lifecycle[depth];
   assert.deepEqual(
     git('ls-tree', '-r', '--name-only', '-z', sha, '--', '.').split('\0').slice(0, -1).sort(),
@@ -104,6 +132,11 @@ function checkSnapshot(sha, depth, review, files) {
     'corpus files',
   );
   for (const path of files) {
+    if (exact) {
+      const bytes = gitBytes('cat-file', 'blob', sha + ':./' + path);
+      assert(bytes.equals(readFileSync(new URL(path, root))), 'accepted snapshot ' + path);
+      continue;
+    }
     const original = blob(sha, path);
     if (path === ledger) {
       assert.deepEqual(
@@ -113,7 +146,7 @@ function checkSnapshot(sha, depth, review, files) {
       );
       continue;
     }
-    const current = readFileSync(join(fileURLToPath(root), path), 'utf8');
+    const current = readFileSync(new URL(path, root), 'utf8');
     if (path === 'requirements.json' || path.startsWith('expected/')) {
       const records = JSON.parse(current).map((record) => ({...record, status}));
       assert.deepEqual(JSON.parse(original), records, 'reviewed records ' + path);

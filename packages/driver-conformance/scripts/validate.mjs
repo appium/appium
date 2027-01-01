@@ -6,22 +6,33 @@ import Ajv from 'ajv';
 
 import {checkCitation, countSteps, keyRows} from './citations.mjs';
 import {checkEntry, checkLocalCases} from './dispatch.mjs';
-import {checkProjection} from './projections.mjs';
-import {checkReview} from './review.mjs';
+import {checkIntegrity} from './integrity.mjs';
+import {checkCandidate, checkHistory, checkReview} from './review.mjs';
 
 const root = new URL('../w3c/actions/', import.meta.url);
 const args = process.argv.slice(2);
 const write = args.includes('--write-coverage');
+const candidate = args.includes('--candidate');
+const history = args.includes('--history');
 const source = args.find((arg) => arg.startsWith('--source='));
 assert(
-  args.every((arg) => arg === '--write-coverage' || /^--source=.+/.test(arg)),
+  args.every((arg) => ['--candidate', '--history', '--write-coverage'].includes(arg) || /^--source=.+/.test(arg)),
   'Unknown argument',
 );
+assert(!(candidate && history), 'choose either candidate validation or historical verification');
+const lock = candidate ? null : checkIntegrity();
+// The projection module imports the key table from the corpus.
+const {checkProjection} = await import('./projections.mjs');
 const schema = read('schema');
 const ajv = new Ajv({strict: true, allErrors: true});
 ajv.addSchema(schema, 'actions');
 const pin = checked('specification', 'pin');
 const review = checked('review/review-status', 'review');
+if (lock) {
+  assert.equal(review.status, 'accepted', 'accepted corpus required');
+  assert.equal(review.corpusRevision, lock.corpusRevision);
+  assert.equal(pin.sha256, lock.specificationSha256);
+}
 const catalog = checked('requirements', 'catalog');
 const categories = schema.definitions.requirement.properties.category.enum;
 const requirements = new Map();
@@ -128,12 +139,18 @@ for (const category of categories) {
 }
 checkLocalCases(tests);
 checkReview(review, pin, [...requirements.keys(), ...tests.keys()]);
+if (candidate) {
+  checkCandidate(review);
+}
 const report = renderCoverage();
 const path = new URL('review/coverage.md', root);
-if (write) {
+if (write && candidate && review.status === 'draft') {
   writeFileSync(path, report);
 } else {
-  assert(readFileSync(path, 'utf8') === report, 'Stale coverage. Run with --write-coverage');
+  assert(
+    readFileSync(path, 'utf8') === report,
+    'Stale coverage. Only regenerate with --candidate --write-coverage on a draft.',
+  );
 }
 process.stdout.write(
   catalog.length +
@@ -145,6 +162,23 @@ process.stdout.write(
     review.status +
     '.\n',
 );
+
+if (candidate) {
+  process.stdout.write('Authoring candidate only. Accepted content integrity not checked.\n');
+} else {
+  process.stdout.write('Content integrity verified. Corpus SHA-256 ' + lock.corpusSha256 + '\n');
+  if (!history) {
+    process.stdout.write('Git provenance not checked. Use --history to verify the original commits.\n');
+  } else {
+    const unavailable = checkHistory(review, lock.acceptanceCommit);
+    if (unavailable) {
+      process.stderr.write('Git provenance unavailable. ' + unavailable + '\n');
+      process.exitCode = 2;
+    } else {
+      process.stdout.write('Git provenance verified at ' + lock.acceptanceCommit + '\n');
+    }
+  }
+}
 
 function read(name) {
   return JSON.parse(readFileSync(new URL(name + '.json', root), 'utf8'));

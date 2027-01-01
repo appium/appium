@@ -1,12 +1,44 @@
 # @appium/driver-conformance
 
-This private workspace collects draft expectations derived from published specifications.
+This private workspace collects behavioral expectations derived from published specifications.
 Start with [W3C WebDriver Actions](w3c/actions/README.md). Each specification area owns
 its pin, requirements, schema, vectors and review record. There are no driver imports,
 adapters or production entry points.
 
-Run `npm run validate -w @appium/driver-conformance` from the repository root.
-A passing check establishes internal consistency only. It says nothing about a driver's behavior.
+Use the [portable consumption contract](CONSUMING.md) and [trusted lock](w3c/actions.lock.json)
+for `actions-draft-3`. The original [Actions notes](w3c/actions/README.md) remain frozen
+with the corpus. Their Git instructions describe the original recording workflow.
+
+## Validation
+
+Run these commands at the monorepo root with workspace development dependencies installed.
+
+```sh
+npm run validate -w @appium/driver-conformance
+npm run validate -w @appium/driver-conformance -- --history
+npm test -w @appium/driver-conformance
+```
+
+- Default validation checks the locked accepted export, schema, decision chain, citations,
+  selected invariants and generated coverage. It never calls Git. For an extracted package
+  with Ajv installed, use `node scripts/validate.mjs`. An optional `--source=path/to/spec.html`
+  also verifies the original W3C bytes, anchors, steps and keyboard tables.
+- `--history` additionally checks the original acceptance commit and both reviewed snapshots
+  in the local Git object store. It looks up the recorded commits directly, independent
+  of the current branch. Exit 0 confirms both checks. Exit 1 indicates invalid data or
+  contradictory evidence. Exit 2 means Git evidence is unavailable, including when a
+  shallow boundary hides a parent. No missing history is treated as verified.
+- Use `--candidate` only when authoring a new revision in isolation. It skips the accepted
+  lock and retains the original first-parent checks for pending and recorded transitions.
+  Only draft candidates may regenerate coverage with `--candidate --write-coverage`.
+  Candidate validation cannot establish acceptance or be combined with `--history`.
+
+After a merge, rebase or squash, the original objects may or may not remain available.
+For historical verification, keep a full copy of the original branch or fetch the original
+acceptance commit and its ancestors into a full checkout at the original package path.
+A transformed history cannot substitute for the original evidence. Retain the original
+objects independently if the hosting service might prune them. Validation establishes
+no driver's conformance.
 
 ## Review policy
 
@@ -29,5 +61,5 @@ The session ID attributes the assessment. It cannot authenticate the session or 
 its independence from contributors. Verify independence and authority separately.
 
 The first Actions session-based decision also migrates the email-only reviewer field
-and its documentation. The original draft remains the first parent. The validator
+and its documentation. The original draft remains the first parent. Historical verification
 checks the reviewed content against that parent and freezes the new format at recording.

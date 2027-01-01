@@ -1,20 +1,11 @@
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
-import {cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
-import {devNull, tmpdir} from 'node:os';
-import {dirname, join} from 'node:path';
-import {after, test} from 'node:test';
-import {fileURLToPath} from 'node:url';
+import {readdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {test} from 'node:test';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
-const temp = mkdtempSync(join(tmpdir(), 'actions-corpus-'));
-after(() => rmSync(temp, {recursive: true, force: true}));
-for (const folder of ['w3c', 'scripts']) {
-  cpSync(join(root, folder), join(temp, folder), {recursive: true});
-}
-const require = createRequire(import.meta.url);
-symlinkSync(dirname(dirname(require.resolve('ajv/package.json'))), join(temp, 'node_modules'), 'junction');
+import {copyPackage, createWorkspace, git as fixtureGit, runValidator} from './fixture.mjs';
+
+const temp = copyPackage(createWorkspace());
 
 // Keep mutation tests independent of the actual ledger, including after a future transition.
 const actions = join(temp, 'w3c/actions');
@@ -34,14 +25,9 @@ function stageFixture(decisions) {
   writeFileSync(ledger, JSON.stringify({...draft, status, decisions}));
 }
 stageFixture([]);
-const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
-env.GIT_CONFIG_GLOBAL = devNull;
-env.GIT_CONFIG_NOSYSTEM = '1';
 
 function run() {
-  const result = spawnSync(process.execPath, ['scripts/validate.mjs'], {cwd: temp, env, encoding: 'utf8'});
-  assert.ifError(result.error);
-  return result;
+  return runValidator(temp, '--candidate');
 }
 
 function change(name, file, id, edit, error) {
@@ -789,13 +775,7 @@ for (const id of ['T-S-010', 'T-S-014']) {
 }
 
 test('synthetic atomic decisions in an isolated Git repository', () => {
-  function git(...args) {
-    return execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=author@example.invalid', ...args], {
-      cwd: temp,
-      env,
-      encoding: 'utf8',
-    }).trim();
-  }
+  const git = (...args) => fixtureGit(temp, ...args);
   function commit() {
     git('add', 'w3c');
     git('commit', '-qm', 'Synthetic fixture');

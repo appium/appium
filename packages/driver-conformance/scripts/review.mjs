@@ -152,11 +152,13 @@ function blob(sha, path) {
 
 function checkSnapshot(sha, depth, review, files, exact) {
   const status = review.lifecycle[depth];
-  assert.deepEqual(
-    git('ls-tree', '-r', '--name-only', '-z', sha, '--', '.').split('\0').slice(0, -1).sort(),
-    files,
-    'corpus files',
-  );
+  const entries = git('ls-tree', '-r', '-z', sha, '--', '.').split('\0').slice(0, -1);
+  const paths = entries.map((entry) => {
+    const path = entry.slice(entry.indexOf('\t') + 1);
+    assert.match(entry, /^100[0-7]{3} blob /, 'expected regular corpus file ' + path);
+    return path;
+  });
+  assert.deepEqual(paths.sort(), files, 'corpus files');
   for (const path of files) {
     if (exact) {
       const bytes = gitBytes('cat-file', 'blob', sha + ':./' + path);

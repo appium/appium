@@ -204,6 +204,31 @@ test('distinguish contradictory objects and paths from unavailable evidence', ()
   validate(dir, ['--history'], 2, /Git provenance unavailable/);
 });
 
+test('historical corpus entries must be regular files', async (t) => {
+  const dir = copy('modes');
+  makeHistory(dir);
+  const path = corpus + '/keys.json';
+  const blob = git(dir, 'rev-parse', 'HEAD~1:' + path);
+  const commit = git(dir, 'rev-parse', 'HEAD~1');
+  for (const [name, mode, object] of [
+    ['executable', '100755', blob],
+    ['same-blob symlink', '120000', blob],
+    ['gitlink', '160000', commit],
+    ['dangling gitlink', '160000', 'a'.repeat(40)],
+  ]) {
+    await t.test(name, () => {
+      git(dir, 'update-index', '--cacheinfo', mode, object, path);
+      const tree = git(dir, 'write-tree');
+      lockFixture(dir, git(dir, 'commit-tree', tree, '-p', 'HEAD~2', '-m', name));
+      if (mode === '100755') {
+        validate(dir, ['--history'], 0, /Git provenance verified/);
+      } else {
+        validate(dir, ['--history'], 1, /regular corpus file.*keys\.json/);
+      }
+    });
+  }
+});
+
 test('distinguish a missing file from an unreadable blob', () => {
   const dir = copy('paths');
   makeHistory(dir);

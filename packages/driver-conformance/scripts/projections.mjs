@@ -172,6 +172,15 @@ function checkKnownActions(test, step, initial, guard, transitions, size) {
         assert.equal(matching.length, 1, id + ' logical cancellation');
         assert.equal(event.pointerId, source.pointerId, id + ' cancellation pointer ID');
         assert.equal(event.pointerType, source.subtype, id + ' cancellation pointer type');
+        assert.deepEqual(
+          event,
+          {tick, id: seq.id, type, pointerId: source.pointerId, pointerType: source.subtype},
+          id + ' cancellation event',
+        );
+        // Later dispatch may exit before the tick-end checks. Cleanup is already unresolved.
+        for (const endTick of transitions.keys()) {
+          assert(endTick < tick, id + ' unresolved cancellation cleanup');
+        }
         uncertain = true;
       }
       if (['pointer', 'wheel'].includes(source.type) && type !== 'pointerCancel') {

@@ -618,6 +618,30 @@ change(
   (_, s) => (s.events.items[0].pointerType = 'pen'),
   /cancellation pointer type/,
 );
+change('allow a transition before cancellation', pointer, 'T-P-035', (v, s) => {
+  s.request.body.actions[0].actions.unshift({type: 'pause'});
+  s.events.items[0].tick = 1;
+  s.transitions = [{tick: 0, state: v.initial}];
+});
+for (const tick of [0, 1]) {
+  change(
+    'reject a transition at tick ' + tick + ' after cancellation in tick 0',
+    pointer,
+    'T-P-035',
+    (v, s) => {
+      s.request.body.actions[0].actions.push({type: 'pause'});
+      s.transitions = [{tick, state: v.initial}];
+    },
+    /unresolved cancellation cleanup/,
+  );
+}
+change(
+  'reject a cleared button set on the cancellation event',
+  pointer,
+  'T-P-035',
+  (_, s) => (s.events.items[0].buttons = []),
+  /cancellation event/,
+);
 change('cancel the supplied pointer without cleanup claims', pointer, 'T-P-035', (v, s) => {
   v.initial.sources.p.pointerId = 99;
   s.events.items[0].pointerId = 99;

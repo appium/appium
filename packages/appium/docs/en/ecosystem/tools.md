@@ -142,10 +142,8 @@ and skips the rest with a reason (for example, sibling or parent axes).
 
 Supported by: `@domovou69`
 
-```sh title="Run This Tool"
-npx xpath-to-class-chain ./tests                  # show the changes, write nothing
-npx xpath-to-class-chain ./tests --write          # save only the exact conversions
-npx xpath-to-class-chain ./tests --write --loose  # also save the close ones, see their warnings
+```sh title="Install This Tool"
+npm install -g xpath-to-class-chain
 ```
 
 ### [XPath to UiSelector](https://github.com/domovou69/xpath-to-uiselector)
@@ -158,10 +156,8 @@ the rest with a reason. The strategy call is rewritten together with the string,
 
 Supported by: `@domovou69`
 
-```sh title="Run This Tool"
-npx xpath-to-uiselector ./tests                  # show the changes, write nothing
-npx xpath-to-uiselector ./tests --write          # save only the exact conversions
-npx xpath-to-uiselector ./tests --write --loose  # also save the close ones, see their warnings
+```sh title="Install This Tool"
+npm install -g xpath-to-uiselector
 ```
 
 ### [XPath to Android Class Chain](https://github.com/domovou69/xpath-to-android-class-chain)
@@ -174,8 +170,6 @@ becomes `AppiumBy.androidClassChain`.
 
 Supported by: `@domovou69`
 
-```sh title="Run This Tool"
-npx xpath-to-android-class-chain ./tests                  # show the changes, write nothing
-npx xpath-to-android-class-chain ./tests --write          # save only the exact conversions
-npx xpath-to-android-class-chain ./tests --write --loose  # also save the close ones, see their warnings
+```sh title="Install This Tool"
+npm install -g xpath-to-android-class-chain
 ```

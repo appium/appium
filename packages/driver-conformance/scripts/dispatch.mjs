@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+
+/** Keep unresolved HTTP questions separate from conditional algorithm examples. */
+export function checkLocalCases(tests) {
+  for (const test of tests.values()) {
+    if (!test.localCase) continue;
+    const local = tests.get(test.localCase);
+    assert(
+      test.scope === 'command' && ['dispatch', 'duration'].includes(local?.scope),
+      test.id + ' invalid local case',
+    );
+    assert.deepEqual(test.initial, local.initial, test.id + ' changed precondition');
+    assert.deepEqual(
+      test.steps.map((s) => s.request),
+      local.steps.map((s) => s.request),
+      test.id + ' changed local input',
+    );
+    for (const step of test.steps) {
+      assert(
+        [step.state, step.events, step.response].every((x) => x.kind === 'insufficient-context') &&
+          !step.order &&
+          !step.transitions &&
+          !step.tickMinimumMs &&
+          !step.dispatch,
+        test.id + ' unconditional projection',
+      );
+      const items = step.request.body.actions.flatMap((s) => s.actions);
+      if (items.some((a) => a.type === 'pause')) assert(test.requirements.includes('R-V-025'), test.id);
+      if (items.some((a) => ['pointerMove', 'scroll'].includes(a.type)))
+        assert(test.requirements.includes('R-V-026'), test.id);
+    }
+  }
+}
+
+/** Check processed fixtures independently of the disputed success wrappers. */
+export function checkEntry(test, step, initial, evidence) {
+  const {entry, result} = step;
+  const id = test.id;
+  const sequences = step.request.body?.actions;
+  if (test.scope === 'coordinates') {
+    assert(evidence.has('dfn-get-coordinates-relative-to-an-origin'), id);
+    const seq = sequences[0];
+    const target = resolve(initial.sources[seq.id], seq.actions[0]);
+    assert.deepEqual(result, {kind: 'coordinates', ...target}, id + ' coordinate result');
+  }
+  if (test.scope !== 'dispatch') {
+    assert(!entry, id + ' entry outside dispatch');
+    if (test.scope === 'command' && test.requirements.some((k) => ['R-V-025', 'R-V-026'].includes(k)))
+      assert(test.localCase, id + ' missing local case');
+    return;
+  }
+  assert(entry && evidence.has(entry.algorithm), id + ' missing dispatch entry');
+  const element = entry.algorithm === 'dfn-dispatch-a-scrollintoview-action';
+  assert.equal(entry.step, element ? 2 : 1, id + ' entry step');
+  assert(initial && Array.isArray(sequences), id + ' missing dispatch inputs');
+  const ticks = [];
+  for (const seq of sequences) {
+    assert.equal(initial.sources[seq.id]?.type, seq.type, id + ' missing mapped source');
+    seq.actions.forEach((action, tick) => {
+      (ticks[tick] ??= []).push({tick, id: seq.id, action});
+    });
+  }
+  const positions = structuredClone(initial.sources);
+  const resolved = [];
+  let failure;
+  for (const item of ticks.flat()) {
+    const {tick, id: source, action} = item;
+    if (tick === entry.closedBeforeTick) {
+      failure = 'no such window';
+      break;
+    }
+    if (!['pointerMove', 'scroll'].includes(action.type)) continue;
+    const {x, y} = resolve(positions[source], action);
+    resolved.push({tick, id: source, x, y});
+    assert(entry.viewport && test.requirements.includes('R-V-026'), id + ' missing coordinate premise');
+    if (x < 0 || y < 0 || x > entry.viewport.width || y > entry.viewport.height) {
+      failure = 'move target out of bounds';
+      break;
+    }
+    if (action.type === 'pointerMove') Object.assign(positions[source], {x, y});
+  }
+  assert.deepEqual(entry.resolved ?? [], resolved, id + ' resolved coordinates');
+  if (failure || ['no such window', 'move target out of bounds'].includes(result.error)) {
+    assert.equal(result.error, failure, id + ' dispatch error');
+  }
+}
+
+function resolve(source, action) {
+  assert([undefined, 'viewport', 'pointer'].includes(action.origin), 'Expected a non-element origin');
+  return action.origin === 'pointer'
+    ? {x: source.x + action.x, y: source.y + action.y}
+    : {x: action.x, y: action.y};
+}

@@ -549,6 +549,22 @@
           },
           "required": ["kind", "milliseconds"],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "coordinates"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["kind", "x", "y"],
+          "additionalProperties": false
         }
       ]
     },
@@ -619,6 +635,9 @@
           },
           "minItems": 1,
           "uniqueItems": false
+        },
+        "entry": {
+          "$ref": "#/definitions/entry"
         }
       },
       "required": ["request", "response", "events", "state"],
@@ -654,7 +673,16 @@
           "uniqueItems": true
         },
         "scope": {
-          "enum": ["command", "processing", "dispatch", "release-plan", "release-tail", "constructor", "duration"]
+          "enum": [
+            "command",
+            "processing",
+            "dispatch",
+            "release-plan",
+            "release-tail",
+            "constructor",
+            "duration",
+            "coordinates"
+          ]
         },
         "initial": {
           "$ref": "#/definitions/snapshot"
@@ -680,6 +708,10 @@
         },
         "status": {
           "enum": ["draft", "independently-reviewed", "accepted"]
+        },
+        "localCase": {
+          "type": "string",
+          "pattern": "^T-[A-Z]-[0-9]{3}$"
         }
       },
       "required": [
@@ -794,6 +826,69 @@
         }
       },
       "required": ["status", "lifecycle", "specification", "sha256", "corpusRevision", "decisions"],
+      "additionalProperties": false
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "enum": [
+            "dfn-dispatch-actions-inner",
+            "dfn-dispatch-actions",
+            "dfn-dispatch-tick-actions",
+            "dfn-dispatch-a-keyup-action",
+            "dfn-dispatch-a-scrollintoview-action"
+          ]
+        },
+        "step": {
+          "enum": [1, 2]
+        },
+        "viewport": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["width", "height"],
+          "additionalProperties": false
+        },
+        "resolved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tick": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "id": {
+                "type": "string"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": ["tick", "id", "x", "y"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "closedBeforeTick": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": ["algorithm", "step"],
       "additionalProperties": false
     }
   },

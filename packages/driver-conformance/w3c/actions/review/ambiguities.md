@@ -33,6 +33,15 @@ No link has been independently assessed for sufficiency.
    field even when Alt is released. Review both sides of a modifier held simultaneously
    before extending the single-source normalized set model.
 
+5. **Successful processor results** — R-V-025. [Try](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-try)
+   extracts success data. The [source loop](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-an-input-source-action-sequence)
+   tries processors that themselves return the result of trying pause or scrollIntoView.
+   An implicit extra success wrapper is unclear. This leaves earlier validation errors intact.
+6. **Coordinate return** — R-V-026. [Origin step 2](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-get-coordinates-relative-to-an-origin)
+   returns a bare pair while the move and scroll callers use try in step 4. Treat the
+   pair at step 5 as supplied. The arithmetic and bounds are independently checkable.
+   The [coverage mapping](coverage.md) identifies each unresolved command and local case.
+
 ## Dependencies and remaining coverage
 
 - The five unmapped normative entries are R-V-015 (element origin), R-K-008 (trusted
@@ -51,7 +60,8 @@ No link has been independently assessed for sufficiency.
 - UI Events, Pointer Events, HTML event-loop processing, CSSOM View and Unicode segmentation
   have no independent pins here. Browser trust, optional keyPress behavior, hardware
   defaults, interpolation, prompt variations and asynchronous interleavings need further
-  analysis. T-T-005 and T-T-006 test timing minima without requiring subdivisions.
+  analysis. T-T-006 and T-T-013 compute maxima without dispatch. For a positive duration the
+  approximation precision and termination when the ratio exceeds one remain unclear.
   The corpus does not exhaust navigation, concurrent sessions, or command routing failures.
 - Review numeric bounds and exact step numbers against the retrieved HTML before acceptance.
   No driver evidence should resolve these issues.

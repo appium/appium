@@ -2489,7 +2489,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -2500,10 +2500,14 @@
         "result": {
           "kind": "error",
           "error": "element not interactable"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2
         }
       }
     ],
-    "observation": "Check the early return only. Element resolution is stipulated.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
@@ -2551,7 +2555,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -2561,10 +2565,14 @@
         },
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2
         }
       }
     ],
-    "observation": "Check the early return only. Element resolution is stipulated.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   }

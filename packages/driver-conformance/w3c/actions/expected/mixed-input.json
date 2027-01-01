@@ -1,64 +1,35 @@
 [
   {
     "id": "T-X-001",
-    "description": "Dispatch Shift before wheel within one tick.",
+    "description": "Command outcome unresolved. Local case T-X-010 covers the following scenario. Dispatch Shift before wheel within one tick.",
     "requirements": [
       "R-V-001",
-      "R-V-002",
       "R-V-003",
       "R-V-004",
       "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
       "R-V-007",
-      "R-V-010",
-      "R-K-001",
-      "R-K-004",
-      "R-S-012",
-      "R-M-001",
-      "R-M-004",
-      "R-T-004",
       "R-X-001",
+      "R-V-026",
       "R-W-001",
       "R-W-002",
       "R-W-003",
-      "R-W-004",
-      "R-W-005",
       "R-P-007",
-      "R-T-006"
+      "R-V-010"
     ],
     "anchors": [
       "processing-model",
-      "dfn-send-a-response",
       "algorithms",
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
       "processing-actions",
       "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
+      "dfn-process-an-input-source-action-sequence",
       "dispatching-actions",
       "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
-      "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-key-action",
-      "keyboard-actions",
-      "dfn-normalized-key-value",
-      "dfn-dispatch-a-keydown-action",
-      "dfn-get-the-global-key-state",
-      "dfn-process-a-wheel-action",
-      "wheel-actions",
-      "dfn-dispatch-a-scroll-action",
-      "dfn-perform-a-scroll",
       "dfn-get-coordinates-relative-to-an-origin",
-      "dfn-dispatch-actions"
+      "dfn-process-a-wheel-action",
+      "dfn-process-a-key-action"
     ],
     "scope": "command",
     "initial": {
@@ -112,132 +83,55 @@
           }
         },
         "response": {
-          "kind": "success",
-          "status": 200,
-          "value": null
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
         },
         "events": {
-          "kind": "required",
-          "items": [
-            {
-              "tick": 0,
-              "id": "k",
-              "type": "keyDown",
-              "key": "Shift",
-              "repeat": false,
-              "isComposing": false,
-              "shiftKey": true
-            },
-            {
-              "tick": 0,
-              "id": "w",
-              "type": "wheel",
-              "x": 10,
-              "y": 20,
-              "deltaX": 2,
-              "deltaY": -3,
-              "shiftKey": true
-            }
-          ]
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
         },
         "state": {
-          "kind": "snapshot",
-          "value": {
-            "sources": {
-              "k": {
-                "type": "key",
-                "pressed": ["Shift"],
-                "alt": false,
-                "ctrl": false,
-                "shift": true,
-                "meta": false
-              },
-              "w": {
-                "type": "wheel"
-              }
-            },
-            "cancel": [
-              {
-                "id": "k",
-                "type": "keyUp",
-                "value": ""
-              }
-            ]
-          }
-        },
-        "order": [
-          {
-            "before": "k",
-            "after": "w",
-            "tick": 0
-          }
-        ]
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "localCase": "T-X-010"
   },
   {
     "id": "T-X-002",
-    "description": "Dispatch wheel before Shift within one tick.",
+    "description": "Command outcome unresolved. Local case T-X-011 covers the following scenario. Dispatch wheel before Shift within one tick.",
     "requirements": [
       "R-V-001",
-      "R-V-002",
       "R-V-003",
       "R-V-004",
       "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
       "R-V-007",
-      "R-V-010",
-      "R-K-001",
-      "R-K-004",
-      "R-S-012",
-      "R-M-001",
-      "R-M-004",
-      "R-T-004",
       "R-X-001",
+      "R-V-026",
       "R-W-001",
       "R-W-002",
       "R-W-003",
-      "R-W-004",
-      "R-W-005",
       "R-P-007",
-      "R-T-006"
+      "R-V-010"
     ],
     "anchors": [
       "processing-model",
-      "dfn-send-a-response",
       "algorithms",
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
       "processing-actions",
       "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
+      "dfn-process-an-input-source-action-sequence",
       "dispatching-actions",
       "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
-      "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-key-action",
-      "keyboard-actions",
-      "dfn-normalized-key-value",
-      "dfn-dispatch-a-keydown-action",
-      "dfn-get-the-global-key-state",
-      "dfn-process-a-wheel-action",
-      "wheel-actions",
-      "dfn-dispatch-a-scroll-action",
-      "dfn-perform-a-scroll",
       "dfn-get-coordinates-relative-to-an-origin",
-      "dfn-dispatch-actions"
+      "dfn-process-a-wheel-action",
+      "dfn-process-a-key-action"
     ],
     "scope": "command",
     "initial": {
@@ -291,137 +185,58 @@
           }
         },
         "response": {
-          "kind": "success",
-          "status": 200,
-          "value": null
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
         },
         "events": {
-          "kind": "required",
-          "items": [
-            {
-              "tick": 0,
-              "id": "k",
-              "type": "keyDown",
-              "key": "Shift",
-              "repeat": false,
-              "isComposing": false,
-              "shiftKey": true
-            },
-            {
-              "tick": 0,
-              "id": "w",
-              "type": "wheel",
-              "x": 10,
-              "y": 20,
-              "deltaX": 2,
-              "deltaY": -3,
-              "shiftKey": false
-            }
-          ]
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
         },
         "state": {
-          "kind": "snapshot",
-          "value": {
-            "sources": {
-              "k": {
-                "type": "key",
-                "pressed": ["Shift"],
-                "alt": false,
-                "ctrl": false,
-                "shift": true,
-                "meta": false
-              },
-              "w": {
-                "type": "wheel"
-              }
-            },
-            "cancel": [
-              {
-                "id": "k",
-                "type": "keyUp",
-                "value": ""
-              }
-            ]
-          }
-        },
-        "order": [
-          {
-            "before": "w",
-            "after": "k",
-            "tick": 0
-          }
-        ]
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "localCase": "T-X-011"
   },
   {
     "id": "T-X-003",
-    "description": "A shorter keyboard sequence leaves Shift held during a later wheel tick.",
+    "description": "Command outcome unresolved. Local case T-X-012 covers the following scenario. A shorter keyboard sequence leaves Shift held during a later wheel tick.",
     "requirements": [
       "R-V-001",
-      "R-V-002",
       "R-V-003",
       "R-V-004",
       "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
       "R-V-007",
-      "R-V-010",
-      "R-K-001",
-      "R-K-004",
-      "R-S-012",
-      "R-M-001",
-      "R-M-004",
-      "R-T-004",
       "R-X-001",
+      "R-V-025",
+      "R-V-026",
+      "R-V-012",
       "R-W-001",
       "R-W-002",
       "R-W-003",
-      "R-W-004",
-      "R-W-005",
       "R-P-007",
-      "R-T-001",
-      "R-V-012",
-      "R-T-006"
+      "R-V-010"
     ],
     "anchors": [
       "processing-model",
-      "dfn-send-a-response",
       "algorithms",
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
       "processing-actions",
       "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
+      "dfn-process-an-input-source-action-sequence",
       "dispatching-actions",
       "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
-      "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-key-action",
-      "keyboard-actions",
-      "dfn-normalized-key-value",
-      "dfn-dispatch-a-keydown-action",
-      "dfn-get-the-global-key-state",
-      "dfn-process-a-wheel-action",
-      "wheel-actions",
-      "dfn-dispatch-a-scroll-action",
-      "dfn-perform-a-scroll",
       "dfn-get-coordinates-relative-to-an-origin",
-      "general-actions",
-      "dfn-dispatch-a-pause-action",
       "dfn-process-a-pause-action",
-      "dfn-dispatch-actions"
+      "dfn-process-a-wheel-action",
+      "dfn-process-a-key-action"
     ],
     "scope": "command",
     "initial": {
@@ -477,64 +292,23 @@
           }
         },
         "response": {
-          "kind": "success",
-          "status": 200,
-          "value": null
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025 and R-V-026."
         },
         "events": {
-          "kind": "required",
-          "items": [
-            {
-              "tick": 0,
-              "id": "k",
-              "type": "keyDown",
-              "key": "Shift",
-              "repeat": false,
-              "isComposing": false,
-              "shiftKey": true
-            },
-            {
-              "tick": 1,
-              "id": "w",
-              "type": "wheel",
-              "x": 10,
-              "y": 20,
-              "deltaX": 2,
-              "deltaY": -3,
-              "shiftKey": true
-            }
-          ]
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025 and R-V-026."
         },
         "state": {
-          "kind": "snapshot",
-          "value": {
-            "sources": {
-              "k": {
-                "type": "key",
-                "pressed": ["Shift"],
-                "alt": false,
-                "ctrl": false,
-                "shift": true,
-                "meta": false
-              },
-              "w": {
-                "type": "wheel"
-              }
-            },
-            "cancel": [
-              {
-                "id": "k",
-                "type": "keyUp",
-                "value": ""
-              }
-            ]
-          }
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025 and R-V-026."
         }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "localCase": "T-X-012"
   },
   {
     "id": "T-X-004",
@@ -714,67 +488,35 @@
   },
   {
     "id": "T-X-005",
-    "description": "Global Shift remains true when just one of two holding sources releases.",
+    "description": "Command outcome unresolved. Local case T-X-013 covers the following scenario. Global Shift remains true when just one of two holding sources releases.",
     "requirements": [
       "R-V-001",
-      "R-V-002",
       "R-V-003",
       "R-V-004",
       "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
       "R-V-007",
-      "R-V-010",
-      "R-K-001",
-      "R-K-004",
-      "R-S-012",
-      "R-M-001",
-      "R-M-004",
-      "R-T-004",
       "R-X-001",
+      "R-V-026",
       "R-W-001",
       "R-W-002",
       "R-W-003",
-      "R-W-004",
-      "R-W-005",
       "R-P-007",
-      "R-K-006",
-      "R-M-002",
-      "R-T-006"
+      "R-V-010"
     ],
     "anchors": [
       "processing-model",
-      "dfn-send-a-response",
       "algorithms",
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
       "processing-actions",
       "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
+      "dfn-process-an-input-source-action-sequence",
       "dispatching-actions",
       "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
-      "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-key-action",
-      "keyboard-actions",
-      "dfn-normalized-key-value",
-      "dfn-dispatch-a-keydown-action",
-      "dfn-get-the-global-key-state",
-      "dfn-process-a-wheel-action",
-      "wheel-actions",
-      "dfn-dispatch-a-scroll-action",
-      "dfn-perform-a-scroll",
       "dfn-get-coordinates-relative-to-an-origin",
-      "dfn-dispatch-a-keyup-action",
-      "dfn-dispatch-actions"
+      "dfn-process-a-wheel-action",
+      "dfn-process-a-key-action"
     ],
     "scope": "command",
     "initial": {
@@ -846,9 +588,980 @@
           }
         },
         "response": {
-          "kind": "success",
-          "status": 200,
-          "value": null
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "draft",
+    "localCase": "T-X-013"
+  },
+  {
+    "id": "T-X-006",
+    "description": "Command outcome unresolved. Local case T-X-014 covers the following scenario. Wheel bounds failure prevents the following key press.",
+    "requirements": [
+      "R-V-001",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-007",
+      "R-X-003",
+      "R-V-026",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-P-007",
+      "R-V-010"
+    ],
+    "anchors": [
+      "processing-model",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "dfn-process-a-wheel-action",
+      "dfn-process-a-key-action"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": -1,
+                    "y": 0,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              },
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "draft",
+    "localCase": "T-X-014"
+  },
+  {
+    "id": "T-X-007",
+    "description": "Control from one source reaches a mouse on the same tick.",
+    "requirements": ["R-X-001", "R-S-006", "R-K-001", "R-K-004", "R-M-001", "R-M-004", "R-P-011", "R-S-012"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "input-state",
+      "dfn-get-the-global-key-state",
+      "pointer-actions",
+      "dfn-dispatch-a-pointerdown-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start at tick dispatch with processed key and mouse actions and both sources mapped.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": ""
+                  }
+                ]
+              },
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "Control",
+              "repeat": false,
+              "isComposing": false,
+              "ctrlKey": true
+            },
+            {
+              "tick": 0,
+              "id": "p",
+              "type": "pointerDown",
+              "button": 0,
+              "x": 0,
+              "y": 0,
+              "ctrlKey": true
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["Control"],
+                "alt": false,
+                "ctrl": true,
+                "shift": false,
+                "meta": false
+              },
+              "p": {
+                "type": "pointer",
+                "x": 0,
+                "y": 0,
+                "pressed": [0],
+                "subtype": "mouse",
+                "pointerId": 0
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              },
+              {
+                "id": "p",
+                "type": "pointerUp",
+                "button": 0
+              }
+            ]
+          }
+        },
+        "order": [
+          {
+            "before": "k",
+            "after": "p",
+            "tick": 0
+          }
+        ],
+        "result": {
+          "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-tick-actions",
+          "step": 1
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-008",
+    "description": "Command outcome unresolved. Local case T-X-015 covers the following scenario. A later same-tick failure does not erase the fact of the earlier key dispatch.",
+    "requirements": [
+      "R-V-001",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-007",
+      "R-X-003",
+      "R-V-026",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-P-007",
+      "R-V-010"
+    ],
+    "anchors": [
+      "processing-model",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "dfn-process-a-wheel-action",
+      "dfn-process-a-key-action"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              },
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": -1,
+                    "y": 0,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "draft",
+    "localCase": "T-X-015"
+  },
+  {
+    "id": "T-X-010",
+    "description": "Dispatch Shift before wheel within one tick.",
+    "requirements": [
+      "R-S-006",
+      "R-S-007",
+      "R-P-007",
+      "R-W-004",
+      "R-W-005",
+      "R-X-001",
+      "R-K-001",
+      "R-M-004",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-V-026"
+    ],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "input-state",
+      "dfn-get-the-global-key-state",
+      "dfn-dispatch-a-keydown-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": ""
+                  }
+                ]
+              },
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "Shift",
+              "repeat": false,
+              "isComposing": false,
+              "shiftKey": true
+            },
+            {
+              "tick": 0,
+              "id": "w",
+              "type": "wheel",
+              "x": 10,
+              "y": 20,
+              "deltaX": 2,
+              "deltaY": -3,
+              "shiftKey": true
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["Shift"],
+                "alt": false,
+                "ctrl": false,
+                "shift": true,
+                "meta": false
+              },
+              "w": {
+                "type": "wheel"
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "order": [
+          {
+            "before": "k",
+            "after": "w",
+            "tick": 0
+          }
+        ],
+        "result": {
+          "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": 10,
+              "y": 20
+            }
+          ]
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-011",
+    "description": "Dispatch wheel before Shift within one tick.",
+    "requirements": [
+      "R-S-006",
+      "R-S-007",
+      "R-P-007",
+      "R-W-004",
+      "R-W-005",
+      "R-X-001",
+      "R-K-001",
+      "R-M-004",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-V-026"
+    ],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "input-state",
+      "dfn-get-the-global-key-state",
+      "dfn-dispatch-a-keydown-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "duration": 0
+                  }
+                ]
+              },
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": ""
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "Shift",
+              "repeat": false,
+              "isComposing": false,
+              "shiftKey": true
+            },
+            {
+              "tick": 0,
+              "id": "w",
+              "type": "wheel",
+              "x": 10,
+              "y": 20,
+              "deltaX": 2,
+              "deltaY": -3,
+              "shiftKey": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["Shift"],
+                "alt": false,
+                "ctrl": false,
+                "shift": true,
+                "meta": false
+              },
+              "w": {
+                "type": "wheel"
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "order": [
+          {
+            "before": "w",
+            "after": "k",
+            "tick": 0
+          }
+        ],
+        "result": {
+          "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": 10,
+              "y": 20
+            }
+          ]
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-012",
+    "description": "A shorter keyboard sequence leaves Shift held during a later wheel tick.",
+    "requirements": [
+      "R-S-006",
+      "R-S-007",
+      "R-T-001",
+      "R-P-007",
+      "R-W-004",
+      "R-W-005",
+      "R-X-001",
+      "R-K-001",
+      "R-M-004",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-V-026"
+    ],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "general-actions",
+      "dfn-dispatch-a-pause-action",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "input-state",
+      "dfn-get-the-global-key-state",
+      "dfn-dispatch-a-keydown-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "pause"
+                  },
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              },
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": ""
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "Shift",
+              "repeat": false,
+              "isComposing": false,
+              "shiftKey": true
+            },
+            {
+              "tick": 1,
+              "id": "w",
+              "type": "wheel",
+              "x": 10,
+              "y": 20,
+              "deltaX": 2,
+              "deltaY": -3,
+              "shiftKey": true
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["Shift"],
+                "alt": false,
+                "ctrl": false,
+                "shift": true,
+                "meta": false
+              },
+              "w": {
+                "type": "wheel"
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "result": {
+          "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 1,
+              "id": "w",
+              "x": 10,
+              "y": 20
+            }
+          ]
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-013",
+    "description": "Global Shift remains true when just one of two holding sources releases.",
+    "requirements": [
+      "R-S-006",
+      "R-S-007",
+      "R-P-007",
+      "R-W-004",
+      "R-W-005",
+      "R-X-001",
+      "R-K-001",
+      "R-M-004",
+      "R-K-006",
+      "R-M-002",
+      "R-V-026"
+    ],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "input-state",
+      "dfn-get-the-global-key-state",
+      "dfn-dispatch-a-keyup-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": ["Shift"],
+          "alt": false,
+          "ctrl": false,
+          "shift": true,
+          "meta": false
+        },
+        "b": {
+          "type": "key",
+          "pressed": ["Shift"],
+          "alt": false,
+          "ctrl": false,
+          "shift": true,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": [
+        {
+          "id": "k",
+          "type": "keyUp",
+          "value": ""
+        },
+        {
+          "id": "b",
+          "type": "keyUp",
+          "value": ""
+        }
+      ]
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyUp",
+                    "value": ""
+                  }
+                ]
+              },
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "required",
@@ -918,198 +1631,46 @@
             "after": "w",
             "tick": 0
           }
-        ]
+        ],
+        "result": {
+          "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": 10,
+              "y": 20
+            }
+          ]
+        }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
-    "id": "T-X-006",
+    "id": "T-X-014",
     "description": "Wheel bounds failure prevents the following key press.",
-    "requirements": [
-      "R-V-001",
-      "R-V-002",
-      "R-V-003",
-      "R-V-004",
-      "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
-      "R-V-007",
-      "R-V-010",
-      "R-K-001",
-      "R-K-004",
-      "R-S-012",
-      "R-M-001",
-      "R-M-004",
-      "R-T-004",
-      "R-X-001",
-      "R-W-001",
-      "R-W-002",
-      "R-W-003",
-      "R-W-004",
-      "R-W-005",
-      "R-P-007",
-      "R-X-003",
-      "R-V-016",
-      "R-V-021",
-      "R-T-006"
-    ],
+    "requirements": ["R-S-006", "R-S-007", "R-P-007", "R-W-004", "R-X-003", "R-V-003", "R-V-026"],
     "anchors": [
-      "processing-model",
-      "dfn-send-a-response",
-      "algorithms",
-      "dfn-try",
-      "perform-actions",
-      "dfn-perform-actions",
-      "processing-actions",
-      "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
       "dispatching-actions",
       "dfn-dispatch-tick-actions",
       "dfn-dispatch-actions-inner",
-      "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-key-action",
-      "keyboard-actions",
-      "dfn-normalized-key-value",
-      "dfn-dispatch-a-keydown-action",
-      "dfn-get-the-global-key-state",
-      "dfn-process-a-wheel-action",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
       "wheel-actions",
       "dfn-dispatch-a-scroll-action",
-      "dfn-perform-a-scroll",
-      "dfn-get-coordinates-relative-to-an-origin",
-      "dfn-send-an-error",
-      "errors",
-      "dfn-error-response-data",
-      "dfn-dispatch-actions"
-    ],
-    "scope": "command",
-    "initial": {
-      "sources": {
-        "k": {
-          "type": "key",
-          "pressed": [],
-          "alt": false,
-          "ctrl": false,
-          "shift": false,
-          "meta": false
-        },
-        "w": {
-          "type": "wheel"
-        }
-      },
-      "cancel": []
-    },
-    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
-    "steps": [
-      {
-        "request": {
-          "method": "POST",
-          "body": {
-            "actions": [
-              {
-                "type": "wheel",
-                "id": "w",
-                "actions": [
-                  {
-                    "type": "scroll",
-                    "x": -1,
-                    "y": 0,
-                    "deltaX": 2,
-                    "deltaY": -3
-                  }
-                ]
-              },
-              {
-                "type": "key",
-                "id": "k",
-                "actions": [
-                  {
-                    "type": "keyDown",
-                    "value": "a"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        "response": {
-          "kind": "error",
-          "error": "move target out of bounds",
-          "status": 500
-        },
-        "events": {
-          "kind": "empty"
-        },
-        "state": {
-          "kind": "unchanged"
-        }
-      }
-    ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
-    "native": "unassessed",
-    "status": "draft"
-  },
-  {
-    "id": "T-X-007",
-    "description": "Control from one source reaches a mouse on the same tick.",
-    "requirements": [
-      "R-V-001",
-      "R-V-002",
-      "R-V-003",
-      "R-V-004",
-      "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
-      "R-V-007",
-      "R-V-010",
-      "R-K-001",
-      "R-K-004",
-      "R-S-012",
-      "R-M-001",
-      "R-M-004",
-      "R-T-004",
-      "R-X-001",
-      "R-S-004",
-      "R-P-011"
-    ],
-    "anchors": [
-      "processing-model",
-      "dfn-send-a-response",
       "algorithms",
-      "dfn-try",
-      "perform-actions",
-      "dfn-perform-actions",
-      "processing-actions",
-      "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
-      "dispatching-actions",
-      "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
-      "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-key-action",
-      "keyboard-actions",
-      "dfn-normalized-key-value",
-      "dfn-dispatch-a-keydown-action",
-      "dfn-get-the-global-key-state",
-      "pointer-actions",
-      "dfn-dispatch-a-pointerdown-action"
+      "dfn-try"
     ],
     "scope": "dispatch",
     "initial": {
@@ -1122,18 +1683,13 @@
           "shift": false,
           "meta": false
         },
-        "p": {
-          "type": "pointer",
-          "x": 0,
-          "y": 0,
-          "pressed": [],
-          "subtype": "mouse",
-          "pointerId": 0
+        "w": {
+          "type": "wheel"
         }
       },
       "cancel": []
     },
-    "conditions": "Start at tick dispatch with processed key and mouse actions and both sources mapped.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -1141,22 +1697,25 @@
           "body": {
             "actions": [
               {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": -1,
+                    "y": 0,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              },
+              {
                 "type": "key",
                 "id": "k",
                 "actions": [
                   {
                     "type": "keyDown",
-                    "value": ""
-                  }
-                ]
-              },
-              {
-                "type": "pointer",
-                "id": "p",
-                "actions": [
-                  {
-                    "type": "pointerDown",
-                    "button": 0
+                    "value": "a"
                   }
                 ]
               }
@@ -1165,151 +1724,74 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
-          "kind": "required",
-          "items": [
-            {
-              "tick": 0,
-              "id": "k",
-              "type": "keyDown",
-              "key": "Control",
-              "repeat": false,
-              "isComposing": false,
-              "ctrlKey": true
-            },
-            {
-              "tick": 0,
-              "id": "p",
-              "type": "pointerDown",
-              "button": 0,
-              "x": 0,
-              "y": 0,
-              "ctrlKey": true
-            }
-          ]
+          "kind": "empty"
         },
         "state": {
-          "kind": "snapshot",
-          "value": {
-            "sources": {
-              "k": {
-                "type": "key",
-                "pressed": ["Control"],
-                "alt": false,
-                "ctrl": true,
-                "shift": false,
-                "meta": false
-              },
-              "p": {
-                "type": "pointer",
-                "x": 0,
-                "y": 0,
-                "pressed": [0],
-                "subtype": "mouse",
-                "pointerId": 0
-              }
-            },
-            "cancel": [
-              {
-                "id": "k",
-                "type": "keyUp",
-                "value": ""
-              },
-              {
-                "id": "p",
-                "type": "pointerUp",
-                "button": 0
-              }
-            ]
-          }
+          "kind": "unchanged"
         },
-        "order": [
-          {
-            "before": "k",
-            "after": "p",
-            "tick": 0
-          }
-        ],
         "result": {
-          "kind": "success"
+          "kind": "error",
+          "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": -1,
+              "y": 0
+            }
+          ]
         }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
-    "id": "T-X-008",
+    "id": "T-X-015",
     "description": "A later same-tick failure does not erase the fact of the earlier key dispatch.",
     "requirements": [
-      "R-V-001",
-      "R-V-002",
-      "R-V-003",
-      "R-V-004",
-      "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
       "R-S-006",
       "R-S-007",
-      "R-V-006",
-      "R-V-007",
-      "R-V-010",
+      "R-P-007",
+      "R-W-004",
       "R-K-001",
+      "R-M-004",
       "R-K-004",
       "R-S-012",
-      "R-M-001",
-      "R-M-004",
-      "R-T-004",
-      "R-X-001",
-      "R-W-001",
-      "R-W-002",
-      "R-W-003",
-      "R-W-004",
-      "R-W-005",
-      "R-P-007",
       "R-X-003",
+      "R-V-003",
       "R-S-020",
-      "R-V-016",
-      "R-V-021",
-      "R-T-006"
+      "R-V-026"
     ],
     "anchors": [
-      "processing-model",
-      "dfn-send-a-response",
-      "algorithms",
-      "dfn-try",
-      "perform-actions",
-      "dfn-perform-actions",
-      "processing-actions",
-      "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
       "dispatching-actions",
       "dfn-dispatch-tick-actions",
       "dfn-dispatch-actions-inner",
-      "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-key-action",
-      "keyboard-actions",
-      "dfn-normalized-key-value",
-      "dfn-dispatch-a-keydown-action",
-      "dfn-get-the-global-key-state",
-      "dfn-process-a-wheel-action",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
       "wheel-actions",
       "dfn-dispatch-a-scroll-action",
-      "dfn-perform-a-scroll",
-      "dfn-get-coordinates-relative-to-an-origin",
-      "dfn-send-an-error",
-      "errors",
-      "dfn-error-response-data",
-      "dfn-dispatch-actions"
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "input-state",
+      "dfn-get-the-global-key-state",
+      "dfn-dispatch-a-keydown-action",
+      "algorithms",
+      "dfn-try"
     ],
-    "scope": "command",
+    "scope": "dispatch",
     "initial": {
       "sources": {
         "k": {
@@ -1326,7 +1808,7 @@
       },
       "cancel": []
     },
-    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -1360,9 +1842,8 @@
           }
         },
         "response": {
-          "kind": "error",
-          "error": "move target out of bounds",
-          "status": 500
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "required",
@@ -1387,10 +1868,30 @@
             "after": "w",
             "tick": 0
           }
-        ]
+        ],
+        "result": {
+          "kind": "error",
+          "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": -1,
+              "y": 0
+            }
+          ]
+        }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   }

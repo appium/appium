@@ -515,7 +515,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -526,10 +526,14 @@
         "result": {
           "kind": "insufficient-context",
           "reason": "Bare return at step 3."
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-keyup-action",
+          "step": 1
         }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },

@@ -1380,7 +1380,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "required",
@@ -1451,10 +1451,14 @@
         ],
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
@@ -1516,7 +1520,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -1550,10 +1554,14 @@
         },
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
@@ -1609,7 +1617,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -1619,17 +1627,21 @@
         },
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-026",
     "description": "Stationary mouse movement.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-007", "R-P-008", "R-P-009", "R-P-005"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-007", "R-P-008", "R-P-009", "R-P-005", "R-V-026"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -1657,7 +1669,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -1684,7 +1696,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -1694,17 +1706,33 @@
         },
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "p",
+              "x": 0,
+              "y": 0
+            }
+          ]
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-027",
     "description": "Move to the exact viewport limits.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-V-026"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -1732,7 +1760,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -1758,7 +1786,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "required",
@@ -1790,17 +1818,33 @@
         },
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "p",
+              "x": 100,
+              "y": 80
+            }
+          ]
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-028",
     "description": "Relative offsets use the last position.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-V-026"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -1828,7 +1872,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -1860,7 +1904,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "required",
@@ -1917,17 +1961,39 @@
         ],
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "p",
+              "x": 10,
+              "y": 20
+            },
+            {
+              "tick": 1,
+              "id": "p",
+              "x": 5,
+              "y": 23
+            }
+          ]
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-029",
     "description": "Reject target (-1, 0) before moving.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -1938,8 +2004,7 @@
       "dfn-process-a-pointer-move-action",
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
-      "dfn-dispatch-a-pointermove-action",
-      "dfn-perform-a-pointer-move"
+      "dfn-dispatch-a-pointermove-action"
     ],
     "scope": "dispatch",
     "initial": {
@@ -1955,7 +2020,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -1981,7 +2046,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -1992,17 +2057,33 @@
         "result": {
           "kind": "error",
           "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "p",
+              "x": -1,
+              "y": 0
+            }
+          ]
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-030",
     "description": "Reject target (0, -1) before moving.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2013,8 +2094,7 @@
       "dfn-process-a-pointer-move-action",
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
-      "dfn-dispatch-a-pointermove-action",
-      "dfn-perform-a-pointer-move"
+      "dfn-dispatch-a-pointermove-action"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2030,7 +2110,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -2056,7 +2136,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -2067,17 +2147,33 @@
         "result": {
           "kind": "error",
           "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "p",
+              "x": 0,
+              "y": -1
+            }
+          ]
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-031",
     "description": "Reject target (101, 10) before moving.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2088,8 +2184,7 @@
       "dfn-process-a-pointer-move-action",
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
-      "dfn-dispatch-a-pointermove-action",
-      "dfn-perform-a-pointer-move"
+      "dfn-dispatch-a-pointermove-action"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2105,7 +2200,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -2131,7 +2226,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -2142,17 +2237,33 @@
         "result": {
           "kind": "error",
           "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "p",
+              "x": 101,
+              "y": 10
+            }
+          ]
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-032",
     "description": "Reject target (0, 81) before moving.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2163,8 +2274,7 @@
       "dfn-process-a-pointer-move-action",
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
-      "dfn-dispatch-a-pointermove-action",
-      "dfn-perform-a-pointer-move"
+      "dfn-dispatch-a-pointermove-action"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2180,7 +2290,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -2206,7 +2316,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -2217,17 +2327,33 @@
         "result": {
           "kind": "error",
           "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "p",
+              "x": 0,
+              "y": 81
+            }
+          ]
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-033",
     "description": "Update unpressed touch coordinates without requiring hover events.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-P-010"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-P-010", "R-V-026"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2255,7 +2381,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -2281,7 +2407,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "unspecified",
@@ -2305,17 +2431,33 @@
         },
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "p",
+              "x": 10,
+              "y": 20
+            }
+          ]
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-034",
     "description": "Update unpressed pen coordinates without requiring hover events.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-P-010"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-P-010", "R-V-026"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2343,7 +2485,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -2369,7 +2511,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "unspecified",
@@ -2393,10 +2535,26 @@
         },
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "p",
+              "x": 10,
+              "y": 20
+            }
+          ]
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
@@ -2459,7 +2617,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "required",
@@ -2477,10 +2635,14 @@
         },
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
@@ -2493,12 +2655,11 @@
       "R-S-007",
       "R-P-007",
       "R-P-008",
-      "R-P-009",
       "R-P-011",
-      "R-P-012",
       "R-S-012",
       "R-V-003",
-      "R-S-020"
+      "R-S-020",
+      "R-V-026"
     ],
     "anchors": [
       "input-state",
@@ -2510,9 +2671,7 @@
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
       "dfn-dispatch-a-pointermove-action",
-      "dfn-perform-a-pointer-move",
       "dfn-dispatch-a-pointerdown-action",
-      "dfn-dispatch-a-pointerup-action",
       "algorithms",
       "dfn-try"
     ],
@@ -2530,7 +2689,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -2564,7 +2723,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "required",
@@ -2610,17 +2769,44 @@
         "result": {
           "kind": "error",
           "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 1,
+              "id": "p",
+              "x": -1,
+              "y": 20
+            }
+          ]
         }
       }
     ],
-    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-037",
     "description": "Held Meta reaches mouse motion.",
-    "requirements": ["R-S-004", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-P-017", "R-M-004", "R-S-006"],
+    "requirements": [
+      "R-S-004",
+      "R-P-005",
+      "R-P-007",
+      "R-P-008",
+      "R-P-009",
+      "R-P-017",
+      "R-M-004",
+      "R-S-006",
+      "R-S-007",
+      "R-V-026"
+    ],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2632,7 +2818,8 @@
       "dfn-perform-a-pointer-move",
       "dfn-get-the-global-key-state",
       "dispatching-actions",
-      "dfn-dispatch-tick-actions"
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2662,7 +2849,7 @@
         }
       ]
     },
-    "conditions": "Start with a processed tick, mapped mouse and held Meta. Viewport 100 × 80 CSS pixels.",
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
     "steps": [
       {
         "request": {
@@ -2686,7 +2873,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "required",
@@ -2733,10 +2920,91 @@
         },
         "result": {
           "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "p",
+              "x": 10,
+              "y": 20
+            }
+          ]
         }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-038",
+    "description": "Add signed pointer offsets to the last known position.",
+    "requirements": ["R-P-007", "R-V-026"],
+    "anchors": ["processing-actions", "dfn-get-coordinates-relative-to-an-origin"],
+    "scope": "coordinates",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 10,
+          "y": 20,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start at the origin algorithm with the supplied pointer position and offsets.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": -5,
+                    "y": 3,
+                    "origin": "pointer"
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "No HTTP command."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "coordinates",
+          "x": 5,
+          "y": 23
+        }
+      }
+    ],
+    "observation": "Compare the returned pair only. The caller’s try is outside this case.",
     "native": "unassessed",
     "status": "draft"
   }

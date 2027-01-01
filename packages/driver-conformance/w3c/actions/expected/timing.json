@@ -1,52 +1,21 @@
 [
   {
     "id": "T-T-001",
-    "description": "Omitted pause duration.",
-    "requirements": [
-      "R-V-001",
-      "R-V-002",
-      "R-V-003",
-      "R-V-004",
-      "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
-      "R-V-007",
-      "R-V-009",
-      "R-V-012",
-      "R-T-001",
-      "R-T-002",
-      "R-T-003",
-      "R-T-004",
-      "R-T-006",
-      "R-T-007"
-    ],
+    "description": "Command outcome unresolved. Local case T-T-009 covers the following scenario. Omitted pause duration.",
+    "requirements": ["R-V-001", "R-V-003", "R-V-004", "R-V-005", "R-V-007", "R-T-002", "R-V-025", "R-V-012", "R-V-009"],
     "anchors": [
       "processing-model",
-      "dfn-send-a-response",
       "algorithms",
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
       "processing-actions",
       "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
-      "dispatching-actions",
-      "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
       "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-null-action",
-      "dfn-process-a-pause-action",
-      "general-actions",
-      "dfn-dispatch-a-pause-action",
+      "dispatching-actions",
       "dfn-computing-the-tick-duration",
-      "dfn-dispatch-actions"
+      "dfn-process-a-pause-action",
+      "dfn-process-a-null-action"
     ],
     "scope": "command",
     "initial": {
@@ -77,71 +46,41 @@
           }
         },
         "response": {
-          "kind": "success",
-          "status": 200,
-          "value": null
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
         },
         "events": {
-          "kind": "empty"
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
         },
         "state": {
-          "kind": "unchanged"
-        },
-        "tickMinimumMs": [0]
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
+        }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "localCase": "T-T-009"
   },
   {
     "id": "T-T-002",
-    "description": "Explicit zero duration.",
-    "requirements": [
-      "R-V-001",
-      "R-V-002",
-      "R-V-003",
-      "R-V-004",
-      "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
-      "R-V-007",
-      "R-V-009",
-      "R-V-012",
-      "R-T-001",
-      "R-T-002",
-      "R-T-003",
-      "R-T-004",
-      "R-T-006",
-      "R-T-007"
-    ],
+    "description": "Command outcome unresolved. Local case T-T-010 covers the following scenario. Explicit zero duration.",
+    "requirements": ["R-V-001", "R-V-003", "R-V-004", "R-V-005", "R-V-007", "R-T-002", "R-V-025", "R-V-012", "R-V-009"],
     "anchors": [
       "processing-model",
-      "dfn-send-a-response",
       "algorithms",
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
       "processing-actions",
       "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
-      "dispatching-actions",
-      "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
       "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-null-action",
-      "dfn-process-a-pause-action",
-      "general-actions",
-      "dfn-dispatch-a-pause-action",
+      "dispatching-actions",
       "dfn-computing-the-tick-duration",
-      "dfn-dispatch-actions"
+      "dfn-process-a-pause-action",
+      "dfn-process-a-null-action"
     ],
     "scope": "command",
     "initial": {
@@ -173,71 +112,41 @@
           }
         },
         "response": {
-          "kind": "success",
-          "status": 200,
-          "value": null
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
         },
         "events": {
-          "kind": "empty"
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
         },
         "state": {
-          "kind": "unchanged"
-        },
-        "tickMinimumMs": [0]
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
+        }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "localCase": "T-T-010"
   },
   {
     "id": "T-T-003",
-    "description": "Separate ticks have independent minima.",
-    "requirements": [
-      "R-V-001",
-      "R-V-002",
-      "R-V-003",
-      "R-V-004",
-      "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
-      "R-V-007",
-      "R-V-009",
-      "R-V-012",
-      "R-T-001",
-      "R-T-002",
-      "R-T-003",
-      "R-T-004",
-      "R-T-006",
-      "R-T-007"
-    ],
+    "description": "Command outcome unresolved. Local case T-T-011 covers the following scenario. Separate ticks have independent minima.",
+    "requirements": ["R-V-001", "R-V-003", "R-V-004", "R-V-005", "R-V-007", "R-T-002", "R-V-025", "R-V-012", "R-V-009"],
     "anchors": [
       "processing-model",
-      "dfn-send-a-response",
       "algorithms",
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
       "processing-actions",
       "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
-      "dispatching-actions",
-      "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
       "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-null-action",
-      "dfn-process-a-pause-action",
-      "general-actions",
-      "dfn-dispatch-a-pause-action",
+      "dispatching-actions",
       "dfn-computing-the-tick-duration",
-      "dfn-dispatch-actions"
+      "dfn-process-a-pause-action",
+      "dfn-process-a-null-action"
     ],
     "scope": "command",
     "initial": {
@@ -276,73 +185,53 @@
           }
         },
         "response": {
-          "kind": "success",
-          "status": 200,
-          "value": null
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
         },
         "events": {
-          "kind": "empty"
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
         },
         "state": {
-          "kind": "unchanged"
-        },
-        "tickMinimumMs": [5, 0, 12]
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
+        }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "localCase": "T-T-011"
   },
   {
     "id": "T-T-004",
-    "description": "Concurrent pauses use the maximum, then the longer sequence continues.",
+    "description": "Command outcome unresolved. Local case T-T-012 covers the following scenario. Concurrent pauses use the maximum, then the longer sequence continues.",
     "requirements": [
       "R-V-001",
-      "R-V-002",
       "R-V-003",
       "R-V-004",
       "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
       "R-V-007",
-      "R-V-009",
-      "R-V-012",
-      "R-T-001",
       "R-T-002",
-      "R-T-003",
-      "R-T-004",
-      "R-V-010",
-      "R-T-006",
-      "R-T-007"
+      "R-V-025",
+      "R-V-012",
+      "R-V-009",
+      "R-V-010"
     ],
     "anchors": [
       "processing-model",
-      "dfn-send-a-response",
       "algorithms",
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
       "processing-actions",
       "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
-      "dispatching-actions",
-      "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
       "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-null-action",
-      "dfn-process-a-pause-action",
-      "general-actions",
-      "dfn-dispatch-a-pause-action",
+      "dispatching-actions",
       "dfn-computing-the-tick-duration",
-      "dfn-process-a-key-action",
-      "dfn-dispatch-actions"
+      "dfn-process-a-pause-action",
+      "dfn-process-a-null-action",
+      "dfn-process-a-key-action"
     ],
     "scope": "command",
     "initial": {
@@ -396,82 +285,58 @@
           }
         },
         "response": {
-          "kind": "success",
-          "status": 200,
-          "value": null
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
         },
         "events": {
-          "kind": "empty"
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
         },
         "state": {
-          "kind": "unchanged"
-        },
-        "tickMinimumMs": [11, 2]
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
+        }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "localCase": "T-T-012"
   },
   {
     "id": "T-T-005",
-    "description": "A zero-delta scroll still contributes its specified duration.",
+    "description": "Command outcome unresolved. Local case T-T-013 covers the following scenario. A zero-delta scroll still contributes its specified duration.",
     "requirements": [
       "R-V-001",
-      "R-V-002",
       "R-V-003",
       "R-V-004",
       "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
       "R-V-007",
-      "R-V-009",
-      "R-V-012",
-      "R-T-001",
       "R-T-002",
-      "R-T-003",
-      "R-T-004",
+      "R-V-025",
+      "R-V-026",
+      "R-V-012",
+      "R-V-009",
       "R-W-001",
       "R-W-002",
       "R-W-003",
-      "R-W-004",
-      "R-W-005",
-      "R-P-007",
-      "R-T-006",
-      "R-T-007"
+      "R-P-007"
     ],
     "anchors": [
       "processing-model",
-      "dfn-send-a-response",
       "algorithms",
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
       "processing-actions",
       "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
-      "dispatching-actions",
-      "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
       "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-null-action",
-      "dfn-process-a-pause-action",
-      "general-actions",
-      "dfn-dispatch-a-pause-action",
+      "dispatching-actions",
       "dfn-computing-the-tick-duration",
-      "dfn-process-a-wheel-action",
-      "wheel-actions",
-      "dfn-dispatch-a-scroll-action",
-      "dfn-perform-a-scroll",
       "dfn-get-coordinates-relative-to-an-origin",
-      "dfn-dispatch-actions"
+      "dfn-process-a-pause-action",
+      "dfn-process-a-null-action",
+      "dfn-process-a-wheel-action"
     ],
     "scope": "command",
     "initial": {
@@ -485,7 +350,7 @@
       },
       "cancel": []
     },
-    "conditions": "Open context, no prompt, idle queue.",
+    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
     "steps": [
       {
         "request": {
@@ -520,81 +385,30 @@
           }
         },
         "response": {
-          "kind": "success",
-          "status": 200,
-          "value": null
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025 and R-V-026."
         },
         "events": {
-          "kind": "empty"
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025 and R-V-026."
         },
         "state": {
-          "kind": "unchanged"
-        },
-        "tickMinimumMs": [13]
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025 and R-V-026."
+        }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "localCase": "T-T-013"
   },
   {
     "id": "T-T-006",
     "description": "A stationary pointer move contributes to the tick maximum.",
-    "requirements": [
-      "R-V-001",
-      "R-V-002",
-      "R-V-003",
-      "R-V-004",
-      "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
-      "R-V-007",
-      "R-V-009",
-      "R-V-012",
-      "R-T-001",
-      "R-T-002",
-      "R-T-003",
-      "R-T-004",
-      "R-P-005",
-      "R-P-007",
-      "R-P-008",
-      "R-P-009",
-      "R-S-004",
-      "R-T-007"
-    ],
-    "anchors": [
-      "processing-model",
-      "dfn-send-a-response",
-      "algorithms",
-      "dfn-try",
-      "perform-actions",
-      "dfn-perform-actions",
-      "processing-actions",
-      "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
-      "dispatching-actions",
-      "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
-      "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-null-action",
-      "dfn-process-a-pause-action",
-      "general-actions",
-      "dfn-dispatch-a-pause-action",
-      "dfn-computing-the-tick-duration",
-      "dfn-process-a-pointer-move-action",
-      "dfn-get-coordinates-relative-to-an-origin",
-      "pointer-actions",
-      "dfn-dispatch-a-pointermove-action",
-      "dfn-perform-a-pointer-move"
-    ],
-    "scope": "dispatch",
+    "requirements": ["R-T-002"],
+    "anchors": ["dispatching-actions", "dfn-computing-the-tick-duration"],
+    "scope": "duration",
     "initial": {
       "sources": {
         "n": {
@@ -611,7 +425,7 @@
       },
       "cancel": []
     },
-    "conditions": "Start at inner dispatch with mapped mouse and null sources and the corresponding processed ticks.",
+    "conditions": "Supply a single processed tick. Compute its duration without dispatch or waiting.",
     "steps": [
       {
         "request": {
@@ -645,7 +459,7 @@
         },
         "response": {
           "kind": "not-analyzed",
-          "reason": "Only the named algorithm is under test."
+          "reason": "No HTTP command."
         },
         "events": {
           "kind": "empty"
@@ -653,13 +467,13 @@
         "state": {
           "kind": "unchanged"
         },
-        "tickMinimumMs": [9],
         "result": {
-          "kind": "success"
+          "kind": "duration",
+          "milliseconds": 9
         }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "Compare only the computed maximum. No claim about subdivision, events during execution or eventual completion.",
     "native": "unassessed",
     "status": "draft"
   },
@@ -722,60 +536,21 @@
   },
   {
     "id": "T-T-008",
-    "description": "A closed context between ticks prevents the second dispatch.",
-    "requirements": [
-      "R-V-001",
-      "R-V-002",
-      "R-V-003",
-      "R-V-004",
-      "R-V-005",
-      "R-S-001",
-      "R-S-002",
-      "R-S-003",
-      "R-S-006",
-      "R-S-007",
-      "R-V-006",
-      "R-V-007",
-      "R-V-009",
-      "R-V-012",
-      "R-T-001",
-      "R-T-002",
-      "R-T-003",
-      "R-T-004",
-      "R-T-008",
-      "R-V-010",
-      "R-K-004",
-      "R-V-016",
-      "R-V-021"
-    ],
+    "description": "Command outcome unresolved. Local case T-T-014 covers the following scenario. A closed context between ticks prevents the second dispatch.",
+    "requirements": ["R-V-001", "R-V-003", "R-V-004", "R-V-005", "R-V-007", "R-T-002", "R-V-025", "R-V-012", "R-V-010"],
     "anchors": [
       "processing-model",
-      "dfn-send-a-response",
       "algorithms",
       "dfn-try",
       "perform-actions",
       "dfn-perform-actions",
       "processing-actions",
       "dfn-extract-an-action-sequence",
-      "input-state",
-      "dfn-get-the-input-state",
-      "dfn-create-an-input-state",
-      "dfn-get-or-create-an-input-source",
-      "dispatching-actions",
-      "dfn-dispatch-tick-actions",
-      "dfn-dispatch-actions-inner",
       "dfn-process-an-input-source-action-sequence",
-      "dfn-process-a-null-action",
-      "dfn-process-a-pause-action",
-      "general-actions",
-      "dfn-dispatch-a-pause-action",
+      "dispatching-actions",
       "dfn-computing-the-tick-duration",
-      "dfn-process-a-key-action",
-      "keyboard-actions",
-      "dfn-dispatch-a-keydown-action",
-      "dfn-send-an-error",
-      "errors",
-      "dfn-error-response-data"
+      "dfn-process-a-pause-action",
+      "dfn-process-a-key-action"
     ],
     "scope": "command",
     "initial": {
@@ -815,9 +590,437 @@
           }
         },
         "response": {
-          "kind": "error",
-          "error": "no such window",
-          "status": 404
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "draft",
+    "localCase": "T-T-014"
+  },
+  {
+    "id": "T-T-009",
+    "description": "Omitted pause duration.",
+    "requirements": ["R-S-006", "R-S-007", "R-T-001", "R-T-002", "R-T-003", "R-T-007"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "general-actions",
+      "dfn-dispatch-a-pause-action",
+      "dfn-computing-the-tick-duration"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the mapped sources.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "tickMinimumMs": [0],
+        "result": {
+          "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-T-010",
+    "description": "Explicit zero duration.",
+    "requirements": ["R-S-006", "R-S-007", "R-T-001", "R-T-002", "R-T-003", "R-T-007"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "general-actions",
+      "dfn-dispatch-a-pause-action",
+      "dfn-computing-the-tick-duration"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the mapped sources.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "tickMinimumMs": [0],
+        "result": {
+          "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-T-011",
+    "description": "Separate ticks have independent minima.",
+    "requirements": ["R-S-006", "R-S-007", "R-T-001", "R-T-002", "R-T-003", "R-T-007"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "general-actions",
+      "dfn-dispatch-a-pause-action",
+      "dfn-computing-the-tick-duration"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the mapped sources.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 5
+                  },
+                  {
+                    "type": "pause"
+                  },
+                  {
+                    "type": "pause",
+                    "duration": 12
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "tickMinimumMs": [5, 0, 12],
+        "result": {
+          "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-T-012",
+    "description": "Concurrent pauses use the maximum, then the longer sequence continues.",
+    "requirements": ["R-S-006", "R-S-007", "R-T-001", "R-T-002", "R-T-003", "R-T-007"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "general-actions",
+      "dfn-dispatch-a-pause-action",
+      "dfn-computing-the-tick-duration"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        },
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the mapped sources.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 11
+                  },
+                  {
+                    "type": "pause",
+                    "duration": 2
+                  }
+                ]
+              },
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 7
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "tickMinimumMs": [11, 2],
+        "result": {
+          "kind": "success"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-T-013",
+    "description": "A zero-delta scroll still contributes its specified duration.",
+    "requirements": ["R-T-002"],
+    "anchors": ["dispatching-actions", "dfn-computing-the-tick-duration"],
+    "scope": "duration",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply a single processed tick. Compute its duration without dispatch or waiting.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 4
+                  }
+                ]
+              },
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 0,
+                    "y": 0,
+                    "deltaX": 0,
+                    "deltaY": 0,
+                    "duration": 13
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "No HTTP command."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "duration",
+          "milliseconds": 13
+        }
+      }
+    ],
+    "observation": "Compare only the computed maximum. No claim about subdivision, events during execution or eventual completion.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-T-014",
+    "description": "A closed context between ticks prevents the second dispatch.",
+    "requirements": ["R-S-006", "R-S-007", "R-T-001", "R-T-002", "R-T-003", "R-T-007", "R-T-008", "R-V-003"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "general-actions",
+      "dfn-dispatch-a-pause-action",
+      "dfn-computing-the-tick-duration",
+      "algorithms",
+      "dfn-try"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Context open through the first tick, then closed just before the second openness check. No prompt.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "pause"
+                  },
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
         },
         "events": {
           "kind": "empty"
@@ -825,10 +1028,19 @@
         "state": {
           "kind": "not-analyzed",
           "reason": "Context disposal and subsequent state access have not been analyzed."
+        },
+        "result": {
+          "kind": "error",
+          "error": "no such window"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "closedBeforeTick": 1
         }
       }
     ],
-    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
     "status": "draft"
   }

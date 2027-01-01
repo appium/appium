@@ -1,6 +1,6 @@
 # W3C WebDriver Actions
 
-**Draft · actions-draft-1 · independent review pending**
+**Draft · actions-draft-2 · independent review pending**
 
 The sole WebDriver revision used here is the [23 December 2026 Working Draft, §15](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#actions).
 See [the pin](specification.json) for the exact URL, byte digest, retrieval date and fragment inventory.
@@ -35,6 +35,7 @@ precondition. No assertion is made about reaching it through prior HTTP requests
 | command | Ordered POST or DELETE requests to `/session/{session id}/actions`. Use the raw POST body verbatim. |
 | processing | Only the indicated item processor with supplied parameters. |
 | constructor | The source returned before registration. |
+| coordinates | The pair returned by the origin calculation before any caller tries to unwrap it. |
 | duration | The computed duration without dispatch. **Never execute T-T-007 as a live request.** |
 | dispatch | Enter the specified dispatch algorithm at the stated step with the processed items. |
 | release-plan | The reversed undo list at §15.8 step 6, before dispatch. |
@@ -42,6 +43,19 @@ precondition. No assertion is made about reaching it through prior HTTP requests
 
 Only command cases model HTTP outcomes. Other cases use the request as input notation and
 assert a local `result`. They cannot be converted to protocol tests by dropping the conditions.
+
+A command with `localCase` is an open question. Its linked vector uses the same requests
+and initial projection but has an independent, conditional scope. Never inherit its results
+as HTTP expectations. The coverage report pairs these IDs. T-T-006 now compares only
+the duration calculation, as does T-T-013 for the T-T-005 scenario.
+
+For dispatch, `entry.algorithm` and its one-based `step` specify the starting point.
+The source arrays denote processed items grouped by zero-based index in source order.
+Supply the mapped source subtype for pointer actions and use viewport for an omitted origin.
+No source creation, validation or successful extraction is implied. Each `entry.resolved`
+pair stipulates the local x and y at step 5 of that tick's pointerMove or scroll dispatch.
+The viewport dimensions are CSS pixels. T-P-038 checks the arithmetic separately.
+`closedBeforeTick` stipulates a closed context at the named tick's openness check.
 
 ### Comparison rules
 
@@ -78,6 +92,7 @@ npm run validate -w @appium/driver-conformance
 npm run validate -w @appium/driver-conformance -- --write-coverage
 ```
 
+Run `npm test -w @appium/driver-conformance` for validation and isolated fixture mutations.
 The first command is offline and rejects stale coverage. The second regenerates the mapping
 after intentional edits. The schema uses JSON Schema draft-07. Its root validates one vector
 file. The validator also checks the catalog, pin and review record via named definitions.
@@ -91,7 +106,10 @@ npm run validate -w @appium/driver-conformance -- --source="$source_file"
 ```
 
 A digest mismatch needs investigation. Do not update the pin to make verification pass.
-The source HTML is external. The offline check only verifies references against the recorded inventory.
+The source HTML is external. Offline validation checks the recorded anchors and primary numbered step ranges.
+With `--source`, it also recounts ordered lists in the verified HTML. Unnumbered
+definitions, alternative lists without unique numbering and the meaning of citations
+still require review. The validator checks selected logical invariants only.
 See the [review policy](../../README.md#review-policy). This draft schema deliberately permits only
 an empty decision history and a draft aggregate. Introduce a reviewed decision format as part of
 the independent review, binding each decision to an immutable corpus commit and this pin.

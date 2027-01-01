@@ -25,8 +25,7 @@ function change(name, file, id, edit, error) {
     const path = join(temp, 'w3c/actions', file + '.json');
     const orig = readFileSync(path, 'utf8');
     const suite = JSON.parse(orig);
-    let vector = suite.find((v) => v.id === id);
-    if (vector.localCase) vector = suite.find((v) => v.id === vector.localCase);
+    const vector = suite.find((v) => v.id === id);
     edit(vector, vector.steps[0]);
     try {
       writeFileSync(path, JSON.stringify(suite));
@@ -57,7 +56,7 @@ change(
 change(
   'tick maximum is not a sum',
   'expected/timing',
-  'T-T-004',
+  'T-T-012',
   (_, s) => (s.tickMinimumMs = [18, 2]),
   /tick minima/,
 );
@@ -138,4 +137,53 @@ change(
   'T-S-010',
   (_, s) => s.result.actions.reverse(),
   /T-S-010/,
+);
+change(
+  'no implicit HTTP verdict for pause',
+  'expected/timing',
+  'T-T-001',
+  (_, s) => (s.events = {kind: 'empty'}),
+  /unconditional projection/,
+);
+change(
+  'no state guarantee across unresolved coordinates',
+  'expected/wheel',
+  'T-W-011',
+  (_, s) => (s.state = {kind: 'unchanged'}),
+  /unconditional projection/,
+);
+change(
+  'reject mismatched local input',
+  'expected/wheel',
+  'T-W-011',
+  (_, s) => s.request.body.actions[0].actions[0].x++,
+  /changed local input/,
+);
+change(
+  'check the second pointer-relative pair',
+  'expected/pointer',
+  'T-P-028',
+  (_, s) => (s.entry.resolved[1].x = -5),
+  /resolved coordinates/,
+);
+change(
+  'check raw coordinate arithmetic',
+  'expected/pointer',
+  'T-P-038',
+  (_, s) => (s.result.y = 3),
+  /coordinate result/,
+);
+change(
+  'dispatch cannot silently omit its premise',
+  'expected/pointer',
+  'T-P-027',
+  (_, s) => delete s.entry.resolved,
+  /resolved coordinates/,
+);
+change(
+  'viewport bounds are inclusive',
+  'expected/wheel',
+  'T-W-021',
+  (_, s) => (s.entry.viewport.width = 99),
+  /dispatch error/,
 );

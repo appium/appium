@@ -5,6 +5,7 @@ import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import Ajv from 'ajv';
 
 import {checkCitation, countSteps} from './citations.mjs';
+import {checkEntry, checkLocalCases} from './dispatch.mjs';
 import {checkProjection, finalState} from './projections.mjs';
 
 const root = new URL('../w3c/actions/', import.meta.url);
@@ -40,6 +41,7 @@ const scopedResults = {
   'release-tail': 'reset',
   constructor: 'created',
   duration: 'duration',
+  coordinates: 'coordinates',
 };
 const suiteSizes = new Map();
 const unasserted = [];
@@ -95,12 +97,14 @@ for (const category of categories) {
       if (checkEvidence(test, step, evidence)) asserted = true;
       checkScope(test, step, evidence);
       checkExpectations(test, step, evidence);
+      checkEntry(test, step, state, evidence);
       checkProjection(test, step, state);
       state = finalState(state, step.state);
     }
     if (!asserted) unasserted.push(test.id);
   }
 }
+checkLocalCases(tests);
 const report = renderCoverage();
 const path = new URL('review/coverage.md', root);
 if (write) writeFileSync(path, report);
@@ -149,6 +153,7 @@ function checkEvidence(test, step, evidence) {
         'reset',
         'created',
         'duration',
+        'coordinates',
       ].includes(x.kind),
     ) ||
     step.order ||
@@ -202,7 +207,8 @@ function checkExpectations(test, step, evidence) {
   const sequences = step.request.body?.actions;
   if (step.order) {
     assert(
-      evidence.has('dfn-extract-an-action-sequence') && evidence.has('dfn-dispatch-tick-actions'),
+      (test.scope === 'dispatch' || evidence.has('dfn-extract-an-action-sequence')) &&
+        evidence.has('dfn-dispatch-tick-actions'),
       test.id + ' missing ordering evidence',
     );
   }
@@ -272,6 +278,28 @@ function renderCoverage() {
     lines.push('| ' + [category, ...counts, count].join(' | ') + ' |');
   }
   lines.push(
+    '',
+    '## Command questions and conditional coverage',
+    '',
+    'These command IDs carry no verdict. Only the linked algorithm cases assert local results.',
+    '',
+    '| Command | Local case | Scope | Unresolved requirements |',
+    '| --- | --- | --- | --- |',
+    ...[...tests.values()]
+      .filter((t) => t.localCase)
+      .map(
+        (t) =>
+          '| ' +
+          [
+            t.id,
+            t.localCase,
+            tests.get(t.localCase).scope,
+            t.requirements
+              .filter((k) => requirements.get(k).classification === 'insufficient-context')
+              .join(', '),
+          ].join(' | ') +
+          ' |',
+      ),
     '',
     '## Traceability',
     '',

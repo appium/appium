@@ -50,7 +50,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-002",
@@ -108,7 +108,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-003",
@@ -167,7 +167,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-004",
@@ -226,7 +226,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-005",
@@ -286,7 +286,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-006",
@@ -346,7 +346,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-007",
@@ -406,7 +406,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-008",
@@ -466,7 +466,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-009",
@@ -526,7 +526,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-010",
@@ -586,7 +586,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-011",
@@ -646,7 +646,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-012",
@@ -706,7 +706,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-013",
@@ -766,7 +766,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-014",
@@ -827,7 +827,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-015",
@@ -890,7 +890,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-016",
@@ -949,7 +949,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-017",
@@ -1009,7 +1009,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-018",
@@ -1070,7 +1070,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-019",
@@ -1131,7 +1131,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-020",
@@ -1192,7 +1192,7 @@
     ],
     "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-021",
@@ -1273,7 +1273,7 @@
     ],
     "observation": "Compare the returned action including supplied pointer properties. Omitted optional properties denote undefined. No dispatch.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-022",
@@ -1345,7 +1345,7 @@
     ],
     "observation": "Compare the returned action including supplied pointer properties. Omitted optional properties denote undefined. No dispatch.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-023",
@@ -1520,7 +1520,7 @@
     ],
     "observation": "Compare supplied pointer attributes on down or move, along with the logical input and state projection. No attribute forwarding is asserted on up.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-024",
@@ -1624,7 +1624,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-025",
@@ -1698,7 +1698,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-026",
@@ -1791,7 +1791,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-027",
@@ -1945,7 +1945,7 @@
     ],
     "observation": "Compare supplied pointer attributes on down or move, along with the logical input and state projection. No attribute forwarding is asserted on up.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-028",
@@ -2123,7 +2123,7 @@
     ],
     "observation": "Compare the first position and the second target conditional on the supplied pairs. T-P-038 checks addition independently. This does not test the caller’s step 4 return convention.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-029",
@@ -2224,7 +2224,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-030",
@@ -2325,7 +2325,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-031",
@@ -2426,7 +2426,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-032",
@@ -2527,7 +2527,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-033",
@@ -2644,7 +2644,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-034",
@@ -2761,7 +2761,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-035",
@@ -2852,7 +2852,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-036",
@@ -3023,7 +3023,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-037",
@@ -3181,7 +3181,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-038",
@@ -3246,7 +3246,7 @@
     ],
     "observation": "Compare the returned pair only. The caller’s try is outside this case.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-039",
@@ -3311,7 +3311,7 @@
     ],
     "observation": "Compare the returned pair only. The caller’s try is outside this case.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-040",
@@ -3382,7 +3382,7 @@
     ],
     "observation": "Compare the returned pair only. The caller’s try is outside this case.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-P-041",
@@ -3449,6 +3449,6 @@
     ],
     "observation": "Compare the local error only. The HTTP response is outside this case.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   }
 ]

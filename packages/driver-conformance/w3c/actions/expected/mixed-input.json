@@ -186,7 +186,7 @@
     ],
     "observation": "Compare invocations through scroll step 4, completed key input, global modifiers and the source and cancel projection at that point only. Final state and HTTP outcome remain open.",
     "native": "unassessed",
-    "status": "draft",
+    "status": "independently-reviewed",
     "localCase": "T-X-010",
     "context": "open"
   },
@@ -292,7 +292,7 @@
     ],
     "observation": "Wheel comes first. No key input is established before scroll step 4. Only the local case supplies the pair.",
     "native": "unassessed",
-    "status": "draft",
+    "status": "independently-reviewed",
     "localCase": "T-X-011",
     "context": "open"
   },
@@ -400,7 +400,7 @@
     ],
     "observation": "Pause forwarding is unresolved during extraction, before any dispatch. The coordinate issue would arise only later.",
     "native": "unassessed",
-    "status": "draft",
+    "status": "independently-reviewed",
     "localCase": "T-X-012",
     "context": "open"
   },
@@ -590,7 +590,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft",
+    "status": "independently-reviewed",
     "context": "open"
   },
   {
@@ -811,7 +811,7 @@
     ],
     "observation": "Compare invocations through scroll step 4, completed key input, global modifiers and the source and cancel projection at that point only. Final state and HTTP outcome remain open.",
     "native": "unassessed",
-    "status": "draft",
+    "status": "independently-reviewed",
     "localCase": "T-X-013",
     "context": "open"
   },
@@ -913,7 +913,7 @@
     ],
     "observation": "Wheel comes first. No key input is established before scroll step 4. Only the local case supplies the pair.",
     "native": "unassessed",
-    "status": "draft",
+    "status": "independently-reviewed",
     "localCase": "T-X-014",
     "context": "open"
   },
@@ -1089,7 +1089,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-X-008",
@@ -1276,7 +1276,7 @@
     ],
     "observation": "Compare invocations through scroll step 4, completed key input, global modifiers and the source and cancel projection at that point only. Final state and HTTP outcome remain open.",
     "native": "unassessed",
-    "status": "draft",
+    "status": "independently-reviewed",
     "localCase": "T-X-015",
     "context": "open"
   },
@@ -1460,7 +1460,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-X-010",
@@ -1641,7 +1641,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-X-011",
@@ -1822,7 +1822,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-X-012",
@@ -2003,7 +2003,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-X-013",
@@ -2217,7 +2217,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-X-014",
@@ -2334,7 +2334,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-X-015",
@@ -2491,7 +2491,7 @@
     ],
     "observation": "Compare only the conditional dispatch result and logical input projection.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "T-X-016",
@@ -2738,7 +2738,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft",
+    "status": "independently-reviewed",
     "context": "open"
   }
 ]

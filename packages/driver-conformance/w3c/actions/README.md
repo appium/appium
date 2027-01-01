@@ -190,7 +190,7 @@ under the stable label `actions-draft-3`.
    subsequent status-only recording commit. Never use the recording commit's own SHA.
 2. Append exactly one [decision](schema.json) to [the ledger](review/review-status.json).
    Include a unique `id`, `previous` (null initially, then the first ID), `reviewer`
-   (identity email), `role`, UTC `date` in `YYYY-MM-DDTHH:mm:ssZ` form, a substantive
+   (identity email or [Codex session ID](../../README.md#review-policy)), `role`, UTC `date` in `YYYY-MM-DDTHH:mm:ssZ` form, a substantive
    `reason`, `from`, `to`, and `reviewedCommit`. Repeat the exact `corpusRevision`,
    `specification` URL and `sha256` from the ledger. List every requirement and vector ID
    once in ascending ASCII order in `coveredIds`, including cases without assertions.

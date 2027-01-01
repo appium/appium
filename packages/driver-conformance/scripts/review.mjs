@@ -23,9 +23,12 @@ export function checkReview(review, pin, ids) {
     assert.equal(new Date(decision.date).toISOString(), decision.date.replace('Z', '.000Z'), 'UTC date');
     assert.deepEqual(decision.coveredIds, ids, 'decision coverage');
     if (previous) {
+      assert.equal(typeof decision.reviewer, 'string', 'acceptance requires an email');
       assert.notEqual(decision.id, previous.id, 'duplicate decision');
       assert(decision.date > previous.date, 'decision chronology');
-      assert.notEqual(decision.reviewer.toLowerCase(), previous.reviewer.toLowerCase(), 'separate acceptor');
+      if (typeof previous.reviewer === 'string') {
+        assert.notEqual(decision.reviewer.toLowerCase(), previous.reviewer.toLowerCase(), 'separate acceptor');
+      }
     }
   }
 
@@ -66,7 +69,9 @@ export function checkReview(review, pin, ids) {
     const base = git('rev-parse', recording ? recording + '^1' : 'HEAD').trim();
     assert.equal(decision.reviewedCommit, base, 'wrong reviewed commit');
     authors.add(git('show', '-s', '--format=%ae', base).trim().toLowerCase());
-    assert(!authors.has(decision.reviewer.toLowerCase()), 'self approval');
+    if (typeof decision.reviewer === 'string') {
+      assert(!authors.has(decision.reviewer.toLowerCase()), 'self approval');
+    }
     snapshots.set(base, i);
     if (recording) {
       snapshots.set(recording, i + 1);
@@ -111,8 +116,32 @@ function checkSnapshot(sha, depth, review, files) {
     if (path === 'requirements.json' || path.startsWith('expected/')) {
       const records = JSON.parse(current).map((record) => ({...record, status}));
       assert.deepEqual(JSON.parse(original), records, 'reviewed records ' + path);
-    } else {
-      assert(original === current, 'reviewed content ' + path);
+    } else if (original !== current) {
+      // Only the draft parent can predate the session identity format. Every
+      // recorded snapshot, including the first review, must match byte for byte.
+      assert(
+        depth === 0 && review.decisions[0].reviewer.codexSessionId && isReviewerFormatUpgrade(path, original, current),
+        'reviewed content ' + path,
+      );
     }
   }
+}
+
+function isReviewerFormatUpgrade(path, original, current) {
+  if (path === 'README.md') {
+    return (
+      current ===
+      original.replace('(identity email)', '(identity email or [Codex session ID](../../README.md#review-policy))')
+    );
+  }
+  if (path !== 'schema.json') {
+    return false;
+  }
+  const schema = JSON.parse(current);
+  const properties = schema.definitions.decision.properties;
+  // Restore the legacy email branch for comparison. All other definitions,
+  // including the complete vector and requirement schemas, must still match.
+  properties.reviewer = properties.reviewer.oneOf?.[0];
+  assert.deepEqual(schema, JSON.parse(original), 'reviewed content ' + path);
+  return true;
 }

@@ -829,6 +829,17 @@ test('synthetic atomic decisions in an isolated Git repository', () => {
     corpusRevision: draft.corpusRevision,
     coveredIds,
   };
+  const session = {codexSessionId: '01234567-89ab-7cde-8fab-0123456789ab'};
+  for (const reviewer of [
+    session.codexSessionId,
+    {codexSessionId: ''},
+    {codexSessionId: 'not-a-session'},
+    {...session, email: first.reviewer},
+  ]) {
+    reject([{...first, reviewer}], /review-status/);
+  }
+  stageFixture([{...first, reviewer: session}]);
+  verify();
   /** @type {Array<[Partial<typeof first>, RegExp]>} */
   const invalidDecisions = [
     [{reviewedCommit: '0'.repeat(40)}, /wrong reviewed commit/],
@@ -894,6 +905,7 @@ test('synthetic atomic decisions in an isolated Git repository', () => {
   reject([], /append one/);
   reject([{...first, reason: 'Replacement'}], /decision history/);
   reject([first, {...second, reviewer: first.reviewer}], /separate acceptor/);
+  reject([first, {...second, reviewer: session}], /acceptance requires an email/);
   reject([first, {...second, date: first.date}], /chronology/);
   reject([first, {...second, id: first.id}], /duplicate decision/);
   reject([first, {...second, previous: null}], /previous decision/);
@@ -909,4 +921,32 @@ test('synthetic atomic decisions in an isolated Git repository', () => {
   stageFixture([]);
   commit();
   verify(/recorded history must advance/);
+
+  // Exercise the first session decision against an email-only draft parent.
+  git('checkout', '-q', '--orphan', 'session-review', first.reviewedCommit);
+  const schemaPath = join(actions, 'schema.json');
+  const readmePath = join(actions, 'README.md');
+  const schema = readFileSync(schemaPath, 'utf8');
+  const readme = readFileSync(readmePath, 'utf8');
+  const legacy = JSON.parse(schema);
+  const fields = legacy.definitions.decision.properties;
+  fields.reviewer = fields.reviewer.oneOf[0];
+  writeFileSync(schemaPath, JSON.stringify(legacy));
+  writeFileSync(readmePath, readme.replace(' or [Codex session ID](../../README.md#review-policy)', ''));
+  const review = {...first, reviewer: session, reviewedCommit: commit()};
+  writeFileSync(schemaPath, schema);
+  writeFileSync(readmePath, readme);
+  stageFixture([review]);
+  verify();
+  writeFileSync(schemaPath, JSON.stringify({...JSON.parse(schema), title: 'Unreviewed'}));
+  verify(/reviewed content/);
+  writeFileSync(schemaPath, schema);
+  writeFileSync(readmePath, readme + 'Unreviewed');
+  verify(/reviewed content/);
+  writeFileSync(readmePath, readme);
+  const reviewedCommit = commit();
+  verify();
+  reject([{...review, reviewer: first.reviewer}], /reviewed content|decision history/);
+  stageFixture([review, {...second, reviewedCommit}]);
+  verify();
 });

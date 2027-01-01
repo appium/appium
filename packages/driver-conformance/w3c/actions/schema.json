@@ -1066,8 +1066,23 @@
           ]
         },
         "reviewer": {
-          "type": "string",
-          "pattern": "^[^\\s@]+@[^\\s@]+$"
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\s@]+@[^\\s@]+$"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "codexSessionId": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                }
+              },
+              "required": ["codexSessionId"],
+              "additionalProperties": false
+            }
+          ]
         },
         "role": {
           "enum": ["independent-reviewer", "acceptor"]

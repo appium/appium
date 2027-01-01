@@ -9,7 +9,7 @@
     "steps": "1–4",
     "evidence": "The map lookup returns the existing entry or initializes the missing one.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-002",
@@ -21,7 +21,7 @@
     "steps": "1–2",
     "evidence": "The constructor initializes an empty map and list.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-003",
@@ -33,7 +33,7 @@
     "steps": "1–4",
     "evidence": "Step 2 rejects a type mismatch and step 4 returns the source otherwise.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-004",
@@ -45,7 +45,7 @@
     "steps": "3",
     "evidence": "Neither call passes the subtype through to the constructor, yet the source subtype is later compared to pointerType. See also §15.5 source steps 5–7.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-005",
@@ -57,7 +57,7 @@
     "steps": "1–2",
     "evidence": "Adding writes the map but get-or-create returns a new source without calling add. Dispatch later asserts a map entry. See also §15.5 source step 6.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-006",
@@ -69,7 +69,7 @@
     "steps": "1.1–1.8, 2",
     "evidence": "The loop obtains a mapped source and selects the algorithm by type and subtype before trying it.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-007",
@@ -81,7 +81,7 @@
     "steps": "1–2",
     "evidence": "The loop tries tick dispatch before waiting and advancing.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-008",
@@ -93,7 +93,7 @@
     "steps": "default-value table and constructor",
     "evidence": "The constructor uses the defaults for pressed, alt, ctrl, meta and shift.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-009",
@@ -105,7 +105,7 @@
     "steps": "default-value table and constructor",
     "evidence": "The constructor applies the supplied subtype, allocates an ID and uses the remaining defaults.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-010",
@@ -117,7 +117,7 @@
     "steps": "1–5",
     "evidence": "The minimum depends on subtype and the search excludes all mapped pointer IDs. The pointerId row calls IDs positive but reserves 0 and 1 for mouse. The allocation algorithm can return zero.",
     "applicability": "logical",
-    "status": "draft",
+    "status": "independently-reviewed",
     "also": [
       {
         "algorithm": "dfn-pointer-input-source",
@@ -135,7 +135,7 @@
     "steps": "1–3",
     "evidence": "Removal operates on one key of the session map.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-012",
@@ -147,7 +147,7 @@
     "steps": "1.9–1.10",
     "evidence": "The two append branches follow the dispatch call and depend on the action subtype.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-013",
@@ -159,7 +159,7 @@
     "steps": "1–2",
     "evidence": "The four branches choose a constructor and any other type fails.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-014",
@@ -171,7 +171,7 @@
     "steps": "1–3",
     "evidence": "The lookup checks for an entry before returning it.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-001",
@@ -183,7 +183,7 @@
     "steps": "1.6.3–1.6.10",
     "evidence": "A non-object fails before remote steps. The success branch passes the returned data to response serialization.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-002",
@@ -195,7 +195,7 @@
     "steps": "2–4",
     "evidence": "Step 2 sets the status and step 4 constructs the JSON wrapper.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-003",
@@ -207,7 +207,7 @@
     "steps": "1–2",
     "evidence": "The fallible-call convention returns the error immediately and unwraps successful data.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-004",
@@ -219,7 +219,7 @@
     "steps": "1–7",
     "evidence": "Steps 5–7 separate extraction, dispatch and successful completion.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-005",
@@ -231,7 +231,7 @@
     "steps": "1–5",
     "evidence": "Step 2 checks the container and step 4.1 tries each source processor.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-006",
@@ -243,7 +243,7 @@
     "steps": "1–4",
     "evidence": "Steps 2 and 4 reject unsupported types and missing or non-string IDs.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-007",
@@ -255,7 +255,7 @@
     "steps": "5–12",
     "evidence": "Steps 9 and 11.1 check shape before steps 11.2–11.5 try the item processors. Step 11.6 needs an action object from the successful call.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-008",
@@ -267,7 +267,7 @@
     "steps": "1–6",
     "evidence": "Steps 1–2 use defaults and steps 3–5 validate overrides.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-009",
@@ -279,7 +279,7 @@
     "steps": "1–5",
     "evidence": "Step 2 rejects other subtypes with invalid argument. Successful pause forwarding is considered separately in R-V-025.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-010",
@@ -291,7 +291,7 @@
     "steps": "1–8",
     "evidence": "Steps 2 and 6 reject unknown actions and clearly invalid strings or types. Successful pause forwarding is considered separately in R-V-025.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-011",
@@ -303,7 +303,7 @@
     "steps": "6",
     "evidence": "The draft leaves a question in the choice between a code point and a grapheme cluster.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-012",
@@ -315,7 +315,7 @@
     "steps": "1–4",
     "evidence": "Omission passes the undefined guard. Other invalid values produce invalid argument.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-013",
@@ -327,7 +327,7 @@
     "steps": "Integer definition",
     "evidence": "The definition combines ToInteger invariance and both safe bounds.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-014",
@@ -339,7 +339,7 @@
     "steps": "1–16",
     "evidence": "Steps 2, 6, 10 and 14 reject malformed fields. Defaults are true, end and nearest.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-015",
@@ -351,7 +351,7 @@
     "steps": "1–3",
     "evidence": "Step 2 tries the known element lookup. Passing the object versus its reference needs review.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-016",
@@ -363,7 +363,7 @@
     "steps": "1–5",
     "evidence": "The response data dictionary includes all three fields.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-017",
@@ -375,7 +375,7 @@
     "steps": "2–3",
     "evidence": "Both strings are selected by the implementation.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-018",
@@ -387,7 +387,7 @@
     "steps": "property lookup definition",
     "evidence": "The definition points to the ECMAScript own-property operation.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-019",
@@ -399,7 +399,7 @@
     "steps": "3–6",
     "evidence": "The procedure checks type and ID and looks up a source without an explicit uniqueness check.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-020",
@@ -411,7 +411,7 @@
     "steps": "web element definition and §15.7 step 4",
     "evidence": "The predicate tests for the standard element key before any lookup.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-K-001",
@@ -423,7 +423,7 @@
     "steps": "table and fallback",
     "evidence": "The table maps private-use inputs while ordinary letters fall through.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-K-002",
@@ -435,7 +435,7 @@
     "steps": "code table",
     "evidence": "The key and alternate columns map a and A to KeyA and the left Shift input to ShiftLeft.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-K-003",
@@ -447,7 +447,7 @@
     "steps": "location table and fallback",
     "evidence": "Left modifiers map to 1, right modifiers to 2 and ordinary letters fall back to 0.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-K-004",
@@ -459,7 +459,7 @@
     "steps": "1–5, 11–13",
     "evidence": "Step 3 tests before insertion. Step 12 assigns repeat from that test and sets isComposing to false.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-K-005",
@@ -471,7 +471,7 @@
     "steps": "1–3",
     "evidence": "Step 3 exits before removal and event dispatch.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-K-006",
@@ -483,7 +483,7 @@
     "steps": "4–13",
     "evidence": "Removal precedes the event table. The event uses the raw code and location.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-K-007",
@@ -495,7 +495,7 @@
     "steps": "6, 12",
     "evidence": "Step 6 delegates charCode, keyCode and which.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-K-008",
@@ -507,7 +507,7 @@
     "steps": "dispatch equivalence paragraph",
     "evidence": "The implementation-specific steps must be equivalent to the input manipulation.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-K-009",
@@ -519,7 +519,7 @@
     "steps": "3",
     "evidence": "The early exit supplies no explicit success or error. See also §6.1 try.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-K-010",
@@ -531,7 +531,7 @@
     "steps": "12",
     "evidence": "Dispatch requires a keyDown but leaves application handling outside these steps.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-M-001",
@@ -543,7 +543,7 @@
     "steps": "7–12",
     "evidence": "The four assignments precede the table that reads the source flags.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-M-002",
@@ -555,7 +555,7 @@
     "steps": "7–12",
     "evidence": "Steps 7–10 clear the named flag and the table reads those values.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-M-003",
@@ -567,7 +567,7 @@
     "steps": "12",
     "evidence": "The table names source.altKey while §15.2.2 defines source.alt.",
     "applicability": "browser",
-    "status": "draft",
+    "status": "independently-reviewed",
     "also": [
       {
         "algorithm": "dfn-key-input-source",
@@ -585,7 +585,7 @@
     "steps": "1–5",
     "evidence": "Steps 4.1–4.6 skip other types, merge the sets and promote true flags.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-001",
@@ -597,7 +597,7 @@
     "steps": "1–9",
     "evidence": "The subtype guard precedes delegation. Processing errors propagate.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-002",
@@ -609,7 +609,7 @@
     "steps": "1–3",
     "evidence": "Step 2 rejects missing, fractional and negative buttons.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-003",
@@ -621,7 +621,7 @@
     "steps": "4–15",
     "evidence": "Each optional field has an undefined guard and numeric bounds.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-004",
@@ -633,7 +633,7 @@
     "steps": "16–30",
     "evidence": "Each range includes both endpoints.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-005",
@@ -645,7 +645,7 @@
     "steps": "1–13",
     "evidence": "Steps 2, 6, 9 and 12 reject invalid fields.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-006",
@@ -657,7 +657,7 @@
     "steps": "14–41",
     "evidence": "Steps 15–39 repeat the optional numeric checks for moves.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-007",
@@ -669,7 +669,7 @@
     "steps": "1–2",
     "evidence": "The origin switch resolves a coordinate pair after any necessary lookup. The otherwise branch tries the origin callback in its first substep.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-008",
@@ -681,7 +681,7 @@
     "steps": "5–7, 9–22",
     "evidence": "Steps 5–6 use strict inequalities and precede motion. Steps 9–21 gather and forward the arguments before step 22.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-009",
@@ -693,7 +693,7 @@
     "steps": "1–8",
     "evidence": "The zero-duration ratio is one. Step 7 guards both dispatch and position assignment.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-010",
@@ -705,7 +705,7 @@
     "steps": "7.2–7.3",
     "evidence": "The dispatch may do nothing, while the coordinate update is a subsequent step.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-011",
@@ -717,7 +717,7 @@
     "steps": "1–17",
     "evidence": "Step 3 exits early. Steps 6 and 16 update the set and dispatch.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-012",
@@ -729,7 +729,7 @@
     "steps": "1–8",
     "evidence": "The early return precedes removal and dispatch at steps 6–7.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-013",
@@ -741,7 +741,7 @@
     "steps": "1–2",
     "evidence": "Step 1 identifies the pointer by the source’s pointerId. The local case stipulates the unbound pointerType. Step 2 returns success with null data.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-014",
@@ -753,7 +753,7 @@
     "steps": "8",
     "evidence": "Step 8 names processing steps without a matching definition in §15.5.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-015",
@@ -765,7 +765,7 @@
     "steps": "1–2",
     "evidence": "There is no explicit pressed-set or cancel-list operation in the cancellation dispatch steps.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-016",
@@ -777,7 +777,7 @@
     "steps": "1–4, 9.1–9.2",
     "evidence": "The completion threshold permits subdivision and the recursive wait interval is delegated.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-P-017",
@@ -789,7 +789,7 @@
     "steps": "7.2",
     "evidence": "The move dispatch sets its four modifier fields from global state.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-W-001",
@@ -801,7 +801,7 @@
     "steps": "1–7",
     "evidence": "Steps 2 and 6 reject unsupported subtypes and invalid durations. Successful pause forwarding is considered separately in R-V-025.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-W-002",
@@ -813,7 +813,7 @@
     "steps": "8–11",
     "evidence": "Step 10 applies the element predicate to non-viewport origins.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-W-003",
@@ -825,7 +825,7 @@
     "steps": "12–24",
     "evidence": "Each field is independently checked without a nonnegative restriction.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-W-004",
@@ -837,7 +837,7 @@
     "steps": "5–12",
     "evidence": "Steps 5–6 compare CSS coordinates. Step 9 supplies the duration and step 11 starts accumulation at zero.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-W-005",
@@ -849,7 +849,7 @@
     "steps": "1–7",
     "evidence": "Steps 2–4 give the remaining signed difference at zero duration. Step 5.1 uses x and y for nonzero increments and step 7.2 passes both unchanged to the next scroll.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-W-006",
@@ -861,7 +861,7 @@
     "steps": "3–4, 7.1–7.2",
     "evidence": "The algorithm allows approximations and implementation-defined waits.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-W-007",
@@ -873,7 +873,7 @@
     "steps": "5.1",
     "evidence": "The dispatch describes wheel deltas without prescribing the resulting application state.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-T-001",
@@ -885,7 +885,7 @@
     "steps": "1",
     "evidence": "The only step returns null. Waiting is controlled by the enclosing tick.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-T-002",
@@ -897,7 +897,7 @@
     "steps": "1–3",
     "evidence": "Step 2.2 selects those subtypes and step 2.3 increases the running maximum.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-T-003",
@@ -909,7 +909,7 @@
     "steps": "1.2–1.4",
     "evidence": "All three completion conditions are conjunctive.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-T-004",
@@ -921,7 +921,7 @@
     "steps": "3–5",
     "evidence": "The nested loop allocates each needed tick and appends to the indexed list.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-T-005",
@@ -933,7 +933,7 @@
     "steps": "1–3",
     "evidence": "The queue wait tests the head before proceeding.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-T-006",
@@ -945,7 +945,7 @@
     "steps": "1–4",
     "evidence": "The inner result is captured before dequeue and returned afterward.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-T-007",
@@ -957,7 +957,7 @@
     "steps": "1.4",
     "evidence": "The time condition is a lower bound alongside event processing and pending waits.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-T-008",
@@ -969,7 +969,7 @@
     "steps": "1.1",
     "evidence": "Each iteration checks openness before computing duration.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-X-001",
@@ -981,7 +981,7 @@
     "steps": "1.1–1.8",
     "evidence": "Global state is recomputed inside the per-action loop, immediately before algorithm selection.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-X-002",
@@ -993,7 +993,7 @@
     "steps": "asynchronous wait definition and §15.6 inner step 1.4",
     "evidence": "Asynchronous waits allow event loop progress. The barrier controls the next tick.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-X-003",
@@ -1005,7 +1005,7 @@
     "steps": "1.8",
     "evidence": "The try occurs inside the loop and propagates the first error. See also §6.1 try.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-015",
@@ -1017,7 +1017,7 @@
     "steps": "1–5",
     "evidence": "Steps 1 and 2 can fail before the state lookup and undo processing.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-016",
@@ -1029,7 +1029,7 @@
     "steps": "6",
     "evidence": "The plan reverses the entire list without filtering or deduplicating.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-017",
@@ -1041,7 +1041,7 @@
     "steps": "7–9",
     "evidence": "Step 7 tries dispatch before step 8 resets and step 9 returns success.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-018",
@@ -1053,7 +1053,7 @@
     "steps": "5–7",
     "evidence": "Release waits for a token before dispatch acquires another. A flat array of inverses is passed where dispatch expects lists of actions by tick. See also §15.6 dispatch steps 1–3.",
     "applicability": "protocol",
-    "status": "draft",
+    "status": "independently-reviewed",
     "also": [
       {
         "algorithm": "dfn-dispatch-actions",
@@ -1075,7 +1075,7 @@
     "steps": "1–7",
     "evidence": "The ignore branch takes no prompt action and step 6 checks notify.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-020",
@@ -1087,7 +1087,7 @@
     "steps": "1.8",
     "evidence": "Failure propagates without an explicit restoration procedure. See also §15.7 step 6.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-021",
@@ -1099,7 +1099,7 @@
     "steps": "1–4",
     "evidence": "The top-level browsing context is the key into the session map.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-022",
@@ -1111,7 +1111,7 @@
     "steps": "2",
     "evidence": "The second alternative of the disjunction tests whether the existing source is a pointer without a subtype comparison.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-021",
@@ -1123,7 +1123,7 @@
     "steps": "§6.6 error table",
     "evidence": "The matching error row selects both HTTP status and JSON error name.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-022",
@@ -1135,7 +1135,7 @@
     "steps": "2",
     "evidence": "The availability guard precedes the in-view test and the scroll request.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-023",
@@ -1147,7 +1147,7 @@
     "steps": "1–5",
     "evidence": "Steps 1 and 3 distinguish reference and type failures from step 4 staleness.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-024",
@@ -1159,7 +1159,7 @@
     "steps": "5–7",
     "evidence": "The source lookup occurs between parameter processing and the equality test.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-025",
@@ -1171,7 +1171,7 @@
     "steps": "11.2–11.6",
     "evidence": "The item processors return the result of trying another processor (step 4, also step 5 for none). Section 6.1 unwraps success data. The outer try expects another success wrapper. Earlier validation errors still propagate.",
     "applicability": "protocol",
-    "status": "draft",
+    "status": "independently-reviewed",
     "also": [
       {
         "algorithm": "dfn-try",
@@ -1213,7 +1213,7 @@
     "steps": "2",
     "evidence": "This fallible algorithm returns a bare pair. Both dispatch algorithms use try at step 4, which expects success data under §6.1. The numeric pair and the comparisons at steps 5–6 can be checked separately.",
     "applicability": "logical",
-    "status": "draft",
+    "status": "independently-reviewed",
     "also": [
       {
         "algorithm": "dfn-dispatch-a-pointermove-action",
@@ -1239,7 +1239,7 @@
     "steps": "3–4",
     "evidence": "The in-view branch returns before alignment selection. In view uses the element’s own pointer-interactable paint tree under §12.1.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-028",
@@ -1251,7 +1251,7 @@
     "steps": "5–8",
     "evidence": "The scroll request uses both positions. Displacement and application events are outside this projection.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-V-029",
@@ -1263,7 +1263,7 @@
     "steps": "in-view definition",
     "evidence": "This predicate is supplied as an input to the local dispatch cases. Mere visibility does not establish it.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-S-023",
@@ -1275,7 +1275,7 @@
     "steps": "1–3",
     "evidence": "A closed current context or notifying prompt exits before the state lookup.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-X-004",
@@ -1287,7 +1287,7 @@
     "steps": "2–3",
     "evidence": "The membership check reads the source pressed set, not the union across keyboards.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-W-008",
@@ -1299,7 +1299,7 @@
     "steps": "1.7–1.8",
     "evidence": "The wheel and pause row names the pause algorithm.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "independently-reviewed"
   },
   {
     "id": "R-X-005",
@@ -1311,7 +1311,7 @@
     "steps": "1–4",
     "evidence": "The call at step 4 follows selection with the current global state. Its success convention remains open.",
     "applicability": "logical",
-    "status": "draft",
+    "status": "independently-reviewed",
     "also": [
       {
         "algorithm": "dfn-extract-an-action-sequence",

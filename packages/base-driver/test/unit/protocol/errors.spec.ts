@@ -230,7 +230,7 @@ describe('errorFromW3CJsonCode', function () {
     assert.strictEqual(errorFromW3CJsonCode('not a real error code', msg).error, 'unknown error');
   });
   it('should fall back to UnknownError for prototype property names and non-string codes', function () {
-    for (const signature of ['__proto__', 'constructor', 'toString', 500, {}, null]) {
+    for (const signature of ['__proto__', 'constructor', 'toString', 500, {}, {toString: null}, null]) {
       const err = errorFromW3CJsonCode(signature as any, 'boom');
       assert.strictEqual(isErrorType(err, errors.UnknownError), true);
       assert.strictEqual(err.error, 'unknown error');

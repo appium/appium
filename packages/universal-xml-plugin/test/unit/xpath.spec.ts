@@ -79,6 +79,29 @@ describe('xpath functions', function () {
       assert.equal(transformQuery('//View[3]/Button', xml, false), '/*[1]/*[3]/*[1]');
       assert.equal(transformQuery('//Button', xml, true), '/*[1]/*[2]/*[1] | /*[1]/*[3]/*[1]');
     });
+    it('should locate android nodes by their position when the device left out a hidden sibling', async function () {
+      const source = await readFixture(FIXTURES.XML_ANDROID_HIDDEN_SIBLINGS);
+      const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+      // the server leaves invisible children out of the source but keeps the accessibility index of
+      // the others, so Share (index 2) and OK (index 3) are the second and third nodes in the source
+      const share = transformQuery('//Button[2]', xml, false);
+      const ok = transformQuery('//Button[last()]', xml, false);
+      assert.equal(share, '/*[1]/*[1]/*[2]');
+      assert.equal(ok, '/*[1]/*[1]/*[3]');
+      // the driver runs the translated query against the same source, so it has to find the same node
+      assert.equal(runQuery(share!, source)[0].getAttribute('content-desc'), 'Share');
+      assert.equal(runQuery(ok!, source)[0].getAttribute('text'), 'OK');
+    });
+    it('should not count processing instructions as sibling nodes', async function () {
+      const source =
+        '<hierarchy index="0" class="hierarchy"><?pi target="x"?>' +
+        '<android.widget.Button index="0" class="android.widget.Button" text="A"/>' +
+        '<android.widget.Button index="1" class="android.widget.Button" text="B"/></hierarchy>';
+      const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+      const second = transformQuery('//Button[2]', xml, false);
+      assert.equal(second, '/*[1]/*[2]');
+      assert.equal(runQuery(second!, source)[0].getAttribute('text'), 'B');
+    });
     it('should resolve sibling axes in the ios device order', async function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_IOS_SIBLINGS), 'ios', {
         addIndexPath: true,
@@ -91,6 +114,19 @@ describe('xpath functions', function () {
         addIndexPath: true,
       });
       assert.equal(transformQuery('//blah', xml, false), null);
+    });
+    it('should skip non-element nodes returned by xpath queries', async function () {
+      const source =
+        '<hierarchy index="0" class="hierarchy">' +
+        '<android.widget.Button index="0" class="android.widget.Button" text="OK">OK</android.widget.Button>' +
+        '</hierarchy>';
+      const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+      assert.equal(transformQuery('//Button/@text', xml, false), null);
+      assert.equal(transformQuery('//Button/@text', xml, true), null);
+      assert.equal(transformQuery('//Button/text()', xml, false), null);
+      assert.equal(transformQuery('/', xml, false), null);
+      assert.equal(transformQuery('//Button/@text | //Button', xml, true), '/*[1]/*[1]');
+      assert.equal(transformQuery('//node()', xml, true), '/*[1] | /*[1]/*[1]');
     });
   });
   describe('getNodeAttrVal', function () {

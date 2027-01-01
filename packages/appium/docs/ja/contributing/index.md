@@ -95,6 +95,7 @@ Run various tests:
 ```sh
 npm run lint
 npm run test:unit
+npm run test:coverage # unit with a coverage summary
 npm run test:types
 npm run test:smoke
 npm run test:e2e
@@ -108,6 +109,22 @@ You can also run tests for specific workspaces, e.g.:
 export APPIUM_WORKSPACE=@appium/base-driver
 npm run test:unit -w $APPIUM_WORKSPACE
 ```
+
+### Optional: CodeGraph for local code navigation
+
+If you want a local semantic index for this repository, you can install [CodeGraph](https://github.com/colbymchenry/codegraph) locally and initialize it in the repo:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/1dd70eb2f9987e2110f8962557f467f6107a94ae/install.sh | CODEGRAPH_VERSION=v1.6.7 sh
+export PATH="$HOME/.local/bin:$PATH" # add this to your shell profile too
+cd "<project folder>"
+codegraph init
+codegraph --version # expected: 1.6.7
+```
+
+CodeGraph builds a local knowledge graph of symbols and call paths so AI coding agents can answer questions and navigate the codebase faster with fewer file reads and reduced token consumption.
+
+The repository already ships the agent configuration, so `codegraph install` is not needed. If your agent does not pick it up, run `codegraph install --print-config <agent-id>` and add the printed snippet to your user config. This writes no files, and an unknown ID lists the supported ones.
 
 ### Architecture Check
 

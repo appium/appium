@@ -66,9 +66,10 @@ export class Storage {
   }
 
   async delete(name: string): Promise<boolean> {
-    if (name.toLowerCase().endsWith(TMP_EXT)) {
+    if (typeof name === 'string' && name.toLowerCase().endsWith(TMP_EXT)) {
       return false;
     }
+    validateStorageItemName(name);
     const destinationPath = path.join(this._root, name);
     if (!(await fs.exists(destinationPath))) {
       return false;
@@ -155,6 +156,7 @@ export class Storage {
       });
       await this._finalizeItem(opts, timer, fullPath, await fs.hash(fullPath));
     } catch (e) {
+      await closeWriteStream(destination);
       await fs.rimraf(fullPath);
       throw e;
     }
@@ -199,6 +201,7 @@ export class Storage {
       });
       await this._finalizeItem(opts, timer, fullPath, recentDigest ?? sha1sum.digest('hex'));
     } catch (e) {
+      await closeWriteStream(destination);
       await fs.rimraf(fullPath);
       throw e;
     }
@@ -271,4 +274,14 @@ export function validateStorageItemName(name: string): void {
 
 function toTempName(origName: string): string {
   return `${origName}${TMP_EXT}`;
+}
+
+async function closeWriteStream(stream: nativeFs.WriteStream): Promise<void> {
+  if (stream.closed) {
+    return;
+  }
+  await new Promise<void>((resolve) => {
+    stream.once('close', () => resolve());
+    stream.destroy();
+  });
 }

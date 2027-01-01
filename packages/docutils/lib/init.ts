@@ -6,11 +6,10 @@
 
 import type {Simplify} from '@appium/types';
 import {exec} from 'teen_process';
-import * as YAML from 'yaml';
 
 import {NAME_MKDOCS_YML, PIP_ENV_VARS, REQUIREMENTS_TXT_PATH} from './constants.js';
 import {DocutilsError} from './error.js';
-import {requirePython, stringifyYaml} from './fs.js';
+import {parseMkDocsYaml, requirePython, stringifyYaml} from './fs.js';
 import {getLogger} from './logger.js';
 import type {MkDocsYml} from './model.js';
 import {createScaffoldTask} from './scaffold.js';
@@ -36,7 +35,7 @@ export const initMkDocs: ScaffoldTask<InitMkDocsOptions, MkDocsYml> = createScaf
   BASE_MKDOCS_YML,
   'MkDocs configuration',
   {
-    deserialize: YAML.parse,
+    deserialize: parseMkDocsYaml,
     serialize: stringifyYaml,
     transform: (content, opts, pkg) => {
       let siteName = opts.siteName ?? content.site_name;
@@ -160,7 +159,7 @@ export async function initPython({pythonPath, dryRun = false, upgrade = false}: 
     log.debug('Executing command: %s %s (environment variables: %s)', foundPythonPath, args.join(' '), PIP_ENV_VARS);
     log.info('Installing Python dependencies...');
     try {
-      const result = await exec(foundPythonPath, args, {env: PIP_ENV_VARS, shell: true});
+      const result = await exec(foundPythonPath, args, {env: {...process.env, ...PIP_ENV_VARS}});
       const {code, stdout} = result;
       if (code !== 0) {
         throw new DocutilsError(`Could not install Python dependencies. Reason: ${stdout}`);

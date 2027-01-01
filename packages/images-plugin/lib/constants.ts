@@ -29,4 +29,5 @@ export const DEFAULT_SETTINGS = node.deepFreeze({
   autoUpdateImageElementPosition: false,
   imageElementTapStrategy: IMAGE_EL_TAP_STRATEGY_W3C,
   getMatchedImageResult: false,
+  elementsCacheOverflowPolicy: 'truncate',
 }) as ImageSettings;

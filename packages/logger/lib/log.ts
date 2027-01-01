@@ -219,15 +219,16 @@ export class Log extends EventEmitter implements Logger {
     for (const arg of [message, ...args]) {
       const result = this._formatLogArgument(arg);
       if (result.stack) {
-        stack = result.stack;
+        stack = stack ? `${stack}\n${result.stack}` : result.stack;
       } else {
         messageArguments.push(result.arg);
       }
     }
+    // Format only the caller's arguments so format specifiers in stacks stay literal.
+    let formattedMessage = util.format(...messageArguments);
     if (stack) {
-      messageArguments.unshift(`${stack}\n`);
+      formattedMessage = messageArguments.length ? `${stack}\n ${formattedMessage}` : `${stack}\n`;
     }
-    const formattedMessage = util.format(...messageArguments);
 
     const m: MessageObject = {
       id: this._id++,
@@ -385,11 +386,6 @@ export class Log extends EventEmitter implements Logger {
     // resolve stack traces to a plain string
     if (result.arg instanceof Error && result.arg.stack) {
       result.stack = result.arg.stack + '';
-      Object.defineProperty(result.arg, 'stack', {
-        value: result.stack,
-        enumerable: true,
-        writable: true,
-      });
     }
 
     return result;

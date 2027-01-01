@@ -3,11 +3,11 @@ on:
   push:
     branches:
       - master
-      - appium4
     # this list of paths could potentially impact the build
     paths:
       - '**/tsconfig*.json'
       - 'packages/base-driver/test-fixtures/**/*'
+      - 'packages/docutils/requirements.txt'
       - 'packages/*/test/**'
       - 'packages/*/bin'
       - 'packages/**/*.js'
@@ -17,9 +17,10 @@ on:
       - 'packages/**/*.json'
       - 'packages/*/architecture/**'
       - 'package*.json'
-      - 'lerna.json'
+      - 'releaser.config.json'
       - '.npmrc'
       - '.github/workflows/build.yml' # this file
+      - 'scripts/run-unit-coverage.mjs'
       - 'oxlint.config.mjs'
       - 'oxfmt.config.mjs'
       - '!**/sample-code/**'
@@ -27,10 +28,10 @@ on:
   pull_request:
     branches:
       - master
-      - appium4
     paths:
       - '**/tsconfig*.json'
       - 'packages/base-driver/test-fixtures/**/*'
+      - 'packages/docutils/requirements.txt'
       - 'packages/*/test/**'
       - 'packages/*/bin'
       - 'packages/**/*.js'
@@ -40,9 +41,10 @@ on:
       - 'packages/**/*.json'
       - 'packages/*/architecture/**'
       - 'package*.json'
-      - 'lerna.json'
+      - 'releaser.config.json'
       - '.npmrc'
       - '.github/workflows/build.yml' # this file
+      - 'scripts/run-unit-coverage.mjs'
       - 'oxlint.config.mjs'
       - 'oxfmt.config.mjs'
       - '!**/sample-code/**'
@@ -151,8 +153,19 @@ jobs:
           node-version: ${{ matrix.node-version }}
           install-command: npm ci --foreground-scripts
           run-build: 'true'
+      # The job with the newest Node.js version also reports the coverage. Node.js 22 is not suitable, because
+      # it applies --test-timeout to whole spec files, and the slowest one can exceed it with coverage enabled.
       - name: Run unit tests
-        run: npm run test:unit
+        env:
+          NODE_VERSION: ${{ matrix.node-version }}
+          NODE_VERSIONS: ${{ needs.prepare_matrix.outputs.versions }}
+        run: |
+          newest=$(jq 'map(tostring | tonumber) | max' <<< "$NODE_VERSIONS")
+          if [[ "$NODE_VERSION" == "$newest" ]]; then
+            npm run test:coverage
+          else
+            npm run test:unit
+          fi
 
   test-types:
     needs:
@@ -196,6 +209,16 @@ jobs:
           install-command: npm ci --foreground-scripts
           run-build: 'true'
           socket-firewall: 'false'
+      - name: Set up Python for docutils
+        if: matrix.target.package_dir == 'docutils'
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.15'
+          cache: pip
+          cache-dependency-path: packages/docutils/requirements.txt
+      - name: Install MkDocs for docutils
+        if: matrix.target.package_dir == 'docutils'
+        run: python -m pip install -r packages/docutils/requirements.txt
       - name: Run E2E tests for ${{ matrix.target.name }}
         run: |
           set -o pipefail
@@ -219,5 +242,3 @@ jobs:
         run: npm run arch:check
       - name: Format check
         run: npm run format:check
-      - name: Verify changelog generation
-        run: npm run verify:changelog-generation

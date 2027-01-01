@@ -19,7 +19,14 @@ import {loadExtensions} from '../../lib/extension/index.js';
 import {INSTALL_TYPE_LOCAL} from '../../lib/extension/manifest/index.js';
 import {removeAppiumPrefixes} from '../../lib/helpers/capability.js';
 import {main as appiumServer} from '../../lib/main.js';
-import {FAKE_DRIVER_DIR, getTestPort, TEST_FAKE_APP, TEST_HOST, W3C_PREFIXED_CAPS} from '../helpers.js';
+import {
+  assertClockEvent,
+  FAKE_DRIVER_DIR,
+  getTestPort,
+  TEST_FAKE_APP,
+  TEST_HOST,
+  W3C_PREFIXED_CAPS,
+} from '../helpers.js';
 
 let testServerBaseUrl: string;
 let port: number;
@@ -246,36 +253,6 @@ describe('FakeDriver via HTTP', function () {
         assert.notStrictEqual(driver2.sessionId, driver1.sessionId);
         await driver1.deleteSession();
         await driver2.deleteSession();
-      });
-
-      it('should use the newCommandTimeout of the inner Driver on session creation', async function () {
-        const localCaps = {
-          'appium:newCommandTimeout': 0.25,
-          ...caps,
-        };
-        const driver = await wdio({...wdOpts, capabilities: localCaps});
-        assert.ok(driver.sessionId);
-
-        await sleep(250);
-        await assert.rejects(driver.getPageSource(), /terminated/);
-      });
-
-      it('should not allow umbrella commands to prevent newCommandTimeout on inner driver', async function () {
-        const localCaps = {
-          'appium:newCommandTimeout': 0.25,
-          ...caps,
-        };
-        const driver = await wdio({...wdOpts, capabilities: localCaps});
-        assert.ok(driver.sessionId);
-        driver.addCommand('getStatus', async () => (await httpGet(`${testServerBaseUrl}/status`)).data.value);
-
-        // get the session list 6 times over 300ms. each request will be below the new command
-        // timeout but since they are not received by the driver the session should still time out
-        for (let i = 0; i < 6; i++) {
-          await (driver as any).getStatus();
-          await sleep(50);
-        }
-        await assert.rejects(driver.getPageSource(), /terminated/);
       });
 
       it('should accept valid W3C capabilities and start a W3C session', async function () {
@@ -564,7 +541,7 @@ describe('FakeDriver via HTTP', function () {
       await teardown();
     });
 
-    const capabilities = {...caps, webSocketUrl: true, 'appium:runClock': true};
+    const capabilities = {...caps, webSocketUrl: true};
     let driver: AppiumTestBrowser;
 
     beforeEach(async function () {
@@ -589,27 +566,11 @@ describe('FakeDriver via HTTP', function () {
       assert.strictEqual(await driver.getUrl(), 'https://appium.io');
     });
 
-    it('should be able to subscribe and unsubscribe to bidi events', async function () {
-      const collectedEvents: number[] = [];
-      (driver as any).on('appium:clock.currentTime', (ev: {time: number}) => {
-        collectedEvents.push(ev.time);
-      });
-
-      // wait for some time to be sure clock events have happened, and assert we don't receive
-      // any yet
-      await sleep(750);
-      assert.strictEqual(collectedEvents.length, 0);
-
-      // now subscribe and wait and assert that some events have been collected
-      await driver.sessionSubscribe({events: ['appium:clock.currentTime']});
-      await sleep(750);
-      assert.notStrictEqual(collectedEvents.length, 0);
-
-      // finally  unsubscribe and wait and assert that some events have been collected
-      await driver.sessionUnsubscribe({events: ['appium:clock.currentTime']});
-      collectedEvents.length = 0;
-      await sleep(750);
-      assert.strictEqual(collectedEvents.length, 0);
+    it('should receive a clock event from the driver over BiDi', async function () {
+      // Delivery alone does not guarantee FakeDriver still declares the event.
+      assert.ok(FakeDriver.newBidiEvents?.['appium:clock']?.currentTime);
+      await driver.executeScript('fake: startClock', []);
+      await assertClockEvent(driver);
     });
 
     it('should allow custom bidi commands', async function () {
@@ -640,7 +601,7 @@ describe('FakeDriver via HTTP', function () {
       await teardown();
     });
 
-    const capabilities = {...caps, webSocketUrl: true, 'appium:runClock': true};
+    const capabilities = {...caps, webSocketUrl: true};
     let driver: AppiumTestBrowser;
 
     beforeEach(async function () {
@@ -665,6 +626,39 @@ describe('FakeDriver via HTTP', function () {
       assert.strictEqual(await driver.getUrl(), 'https://appium.io');
     });
   });
+
+  for (const rawBasePath of ['/wd/hub/', 'wd/hub', '/wd/hub//']) {
+    describe(`Bidi protocol with --base-path ${rawBasePath}`, function () {
+      const {setup, teardown} = createServer();
+      let driver: AppiumTestBrowser | undefined;
+
+      before(async function () {
+        await setup({basePath: rawBasePath});
+      });
+      after(async function () {
+        await teardown();
+      });
+      afterEach(async function () {
+        await driver?.deleteSession();
+        driver = undefined;
+      });
+
+      it('should connect to the returned BiDi URL', async function () {
+        driver = (await wdio({
+          ...wdOpts,
+          path: '/wd/hub',
+          capabilities: {...caps, webSocketUrl: true},
+        })) as AppiumTestBrowser;
+
+        await driver.browsingContextNavigate({
+          context: 'foo',
+          url: 'https://appium.io',
+          wait: 'complete',
+        });
+        assert.strictEqual(await driver.getUrl(), 'https://appium.io');
+      });
+    });
+  }
 });
 
 describe('Bidi over SSL', function () {

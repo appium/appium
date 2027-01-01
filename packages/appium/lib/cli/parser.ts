@@ -7,6 +7,7 @@ import type {SubArgumentParserOptions, SubparsersAction} from 'argparse';
 
 import {
   DRIVER_TYPE,
+  EXT_SEARCH_ROOT_ARG,
   EXT_SUBCOMMAND_DOCTOR,
   EXT_SUBCOMMAND_INSTALL,
   EXT_SUBCOMMAND_LIST,
@@ -20,8 +21,9 @@ import {
 import {APPIUM_VER} from '../helpers/build.js';
 import type {ArgumentDefinitions} from '../schema/index.js';
 import {finalizeSchema, getAllArgSpecs, getArgSpec, hasArgSpec} from '../schema/index.js';
+import type {DeferredLogMessage} from '../utils/deferred-log.js';
 import {setPath} from '../utils/index.js';
-import {getExtensionArgs, getServerArgs} from './args.js';
+import {extSearchRootArg, getExtensionArgs, getServerArgs} from './args.js';
 import {
   DEFAULT_PLUGINS,
   determinePlatformName,
@@ -42,6 +44,8 @@ const NON_SERVER_ARGS = Object.freeze(
   new Set([SETUP_SUBCOMMAND, DRIVER_TYPE, PLUGIN_TYPE, SERVER_SUBCOMMAND, '-h', '--help', '-v', '--version']),
 );
 
+const LIST_ALIASES = ['ls'];
+
 type LooseArgsMap = {[key: string]: any};
 type TransformedArgsMap = LooseArgsMap & {[EXTRA_ARGS]: string[]};
 
@@ -58,6 +62,8 @@ export class ArgParser {
   readonly parser: ArgumentParser;
   readonly rawArgs: ArgumentDefinitions;
   readonly parse_args: ArgParser['parseArgs'];
+  // set only while a parse runs; argparse calls the type functions synchronously
+  private pendingMessages?: DeferredLogMessage[];
 
   /**
    * @param debug - if true, throw instead of exiting on parse errors
@@ -90,7 +96,7 @@ export class ArgParser {
     // add the 'server' subcommand, and store the raw arguments on the parser
     // object as a way for other parts of the code to work with the arguments
     // conceptually rather than just through argparse
-    const serverArgs = ArgParser._addServerToParser(subParsers);
+    const serverArgs = ArgParser._addServerToParser(subParsers, (message) => this.pendingMessages?.push(message));
 
     this.rawArgs = serverArgs;
 
@@ -158,7 +164,10 @@ export class ArgParser {
   /**
    * Adds the `server` subcommand parser and returns its argument definitions.
    */
-  private static _addServerToParser(subParser: SubparsersAction): ArgumentDefinitions {
+  private static _addServerToParser(
+    subParser: SubparsersAction,
+    onWarning: (message: DeferredLogMessage) => void,
+  ): ArgumentDefinitions {
     const serverParser = subParser.add_parser('server', {
       add_help: true,
       help: 'Start an Appium server',
@@ -167,7 +176,7 @@ export class ArgParser {
 
     ArgParser._patchExit(serverParser);
 
-    const serverArgs = getServerArgs();
+    const serverArgs = getServerArgs(onWarning);
     for (const [flagsOrNames, opts] of serverArgs) {
       // @ts-ignore TS doesn't like the spread operator here.
       serverParser.add_argument(...flagsOrNames, {...opts});
@@ -203,7 +212,7 @@ export class ArgParser {
           command: EXT_SUBCOMMAND_LIST,
           args: extensionArgs[type].list,
           help: `List available and installed ${type}s`,
-          aliases: ['ls'],
+          aliases: LIST_ALIASES,
         },
         {
           command: EXT_SUBCOMMAND_INSTALL,
@@ -305,8 +314,32 @@ export class ArgParser {
    *
    * If no explicit subcommand is provided, this injects `server`.
    * `parse_args` is a backwards-compatible alias of this method.
+   * Warnings produced while parsing are discarded. {@link ArgParser.parseArgsWithWarnings} returns them.
    */
   parseArgs(args: string[] = process.argv.slice(2)): TransformedArgsMap {
+    return this.parseArgsWithWarnings(args).args;
+  }
+
+  /**
+   * Same as {@link ArgParser.parseArgs}, but also returns the log lines this parse produced,
+   * so the caller can log them once logging is set up.
+   *
+   * @returns The parsed arguments and the log lines this parse produced
+   */
+  parseArgsWithWarnings(args: string[] = process.argv.slice(2)): {
+    args: TransformedArgsMap;
+    warnings: DeferredLogMessage[];
+  } {
+    const warnings: DeferredLogMessage[] = [];
+    this.pendingMessages = warnings;
+    try {
+      return {args: this._parseArgs(args), warnings};
+    } finally {
+      this.pendingMessages = undefined;
+    }
+  }
+
+  private _parseArgs(args: string[]): TransformedArgsMap {
     if (!NON_SERVER_ARGS.has(args[0])) {
       args.unshift(SERVER_SUBCOMMAND);
     }
@@ -316,10 +349,10 @@ export class ArgParser {
       const [knownArgs, unknownArgs] = parsed;
       // XXX: you'd think that argparse, when given an alias for a subcommand,
       // would set this value to the original subcommand name, but it doesn't.
-      if (knownArgs?.driverCommand === 'ls') {
-        knownArgs.driverCommand = 'list';
-      } else if (knownArgs?.pluginCommand === 'ls') {
-        knownArgs.pluginCommand = 'list';
+      if (LIST_ALIASES.includes(knownArgs?.driverCommand)) {
+        knownArgs.driverCommand = EXT_SUBCOMMAND_LIST;
+      } else if (LIST_ALIASES.includes(knownArgs?.pluginCommand)) {
+        knownArgs.pluginCommand = EXT_SUBCOMMAND_LIST;
       }
       if (unknownArgs?.length && (knownArgs.driverCommand === 'run' || knownArgs.pluginCommand === 'run')) {
         return ArgParser._transformParsedArgs(knownArgs, unknownArgs);
@@ -359,4 +392,37 @@ export async function getParser(debug = false): Promise<ArgParser> {
   await finalizeSchema();
 
   return new ArgParser(debug);
+}
+
+/**
+ * Reads `--ext-search-root` on its own, because the full parser needs the schemas of all extensions, including the
+ * ones this argument adds.
+ *
+ * Commands without this argument and invalid values yield `undefined`. The full parser reports them later.
+ */
+export function parseExtSearchRoot(args: string[] = process.argv.slice(2)): string | undefined {
+  const opts = {add_help: false, exit_on_error: false};
+  const parser = new ArgumentParser(opts);
+  const subParsers = parser.add_subparsers();
+  const [argOptions] = extSearchRootArg.values();
+
+  subParsers.add_parser(SERVER_SUBCOMMAND, opts).add_argument(EXT_SEARCH_ROOT_ARG, {...argOptions});
+  for (const [type, commands] of Object.entries(getExtensionArgs())) {
+    const extSubParsers = subParsers.add_parser(type, opts).add_subparsers();
+    for (const [command, definitions] of Object.entries(commands)) {
+      if ([...definitions.keys()].some(([flag]) => flag === EXT_SEARCH_ROOT_ARG)) {
+        const aliases = command === EXT_SUBCOMMAND_LIST ? LIST_ALIASES : [];
+        extSubParsers.add_parser(command, {...opts, aliases}).add_argument(EXT_SEARCH_ROOT_ARG, {...argOptions});
+      }
+    }
+  }
+
+  try {
+    const [{extSearchRoot}] = parser.parse_known_args(
+      NON_SERVER_ARGS.has(args[0]) ? args : [SERVER_SUBCOMMAND, ...args],
+    );
+    return extSearchRoot;
+  } catch {
+    return undefined;
+  }
 }

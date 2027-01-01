@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import {describe, it, afterEach, beforeEach} from 'node:test';
+import {mkdir, mkdtemp, realpath, rm, writeFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {describe, it, afterEach, beforeEach, mock} from 'node:test';
 
 import {util} from '@appium/support';
 
@@ -199,6 +202,153 @@ describe('config file behavior', function () {
             assert.deepStrictEqual(result.errors, []);
           });
         });
+      });
+    });
+  });
+
+  describe('when the config file is in a temporary directory', function () {
+    const CONFIG = {server: {port: 31337}};
+    const JSON_CONTENT = JSON.stringify(CONFIG);
+    const YAML_CONTENT = 'server:\n  port: 31337\n';
+    const CJS_CONTENT = `module.exports = ${JSON_CONTENT};\n`;
+    const ESM_CONTENT = `export default ${JSON_CONTENT};\n`;
+    // the files listed in the config guide as automatically discovered, in the order of precedence
+    const DISCOVERED_FILES: [filename: string, content: string][] = [
+      ['package.json', JSON.stringify({appiumConfig: CONFIG})],
+      ['.appiumrc.json', JSON_CONTENT],
+      ['.appiumrc.js', CJS_CONTENT],
+      ['.appiumrc.cjs', CJS_CONTENT],
+      ['.appiumrc.mjs', ESM_CONTENT],
+      ['.config/appiumrc', JSON_CONTENT],
+      ['.config/appiumrc.json', JSON_CONTENT],
+      ['.config/appiumrc.js', CJS_CONTENT],
+      ['.config/appiumrc.cjs', CJS_CONTENT],
+      ['.config/appiumrc.mjs', ESM_CONTENT],
+      ['appium.config.js', CJS_CONTENT],
+      ['appium.config.cjs', CJS_CONTENT],
+      ['appium.config.mjs', ESM_CONTENT],
+      ['.appiumrc.yaml', YAML_CONTENT],
+      ['.appiumrc.yml', YAML_CONTENT],
+      ['.appiumrc', JSON_CONTENT],
+    ];
+    // files which have some content, but no config in it
+    const NO_CONFIG_FILES: [filename: string, content: string][] = [
+      ['.appiumrc.yaml', '# server:\n#   port: 31337\n'],
+      ['.appiumrc.yml', '# server:\n#   port: 31337\n'],
+      ['.appiumrc', 'null\n'],
+      ['.appiumrc.mjs', `export const config = ${JSON_CONTENT};\n`],
+      ['package.json', JSON.stringify({name: 'foo'})],
+    ];
+
+    let prevCwd: string;
+    let homeDir: string;
+    let projectDir: string;
+
+    async function writeConfig(dir: string, filename: string, content: string): Promise<string> {
+      const filepath = path.join(dir, filename);
+      await mkdir(path.dirname(filepath), {recursive: true});
+      await writeFile(filepath, content, 'utf8');
+      return filepath;
+    }
+
+    beforeEach(async function () {
+      prevCwd = process.cwd();
+      homeDir = await realpath(await mkdtemp(path.join(os.tmpdir(), 'appium-config-search-')));
+      projectDir = path.join(homeDir, 'project');
+      await mkdir(projectDir);
+      // the search stops there, so files outside of the temporary directory do not matter
+      mock.method(os, 'homedir', () => homeDir);
+      process.chdir(projectDir);
+    });
+
+    afterEach(async function () {
+      process.chdir(prevCwd);
+      mock.restoreAll();
+      await rm(homeDir, {recursive: true, force: true});
+    });
+
+    describe('when not provided a path to a config file', function () {
+      for (const [filename, content] of DISCOVERED_FILES) {
+        it(`should discover ${filename} in the current working directory`, async function () {
+          const filepath = await writeConfig(projectDir, filename, content);
+          assert.deepStrictEqual(await readConfigFile(), {config: CONFIG, filepath, errors: []});
+        });
+      }
+
+      it('should prefer the discovered files in the documented order', async function () {
+        for (const [filename, content] of DISCOVERED_FILES) {
+          await writeConfig(projectDir, filename, content);
+        }
+        const found: string[] = [];
+        for (let i = 0; i < DISCOVERED_FILES.length; i++) {
+          const {filepath} = await readConfigFile();
+          assert.ok(filepath);
+          found.push(path.relative(projectDir, filepath).replaceAll(path.sep, '/'));
+          await rm(filepath);
+        }
+        assert.deepStrictEqual(
+          found,
+          DISCOVERED_FILES.map(([filename]) => filename),
+        );
+      });
+
+      it('should prefer a file in a nearer directory', async function () {
+        await writeConfig(homeDir, '.appiumrc.json', JSON_CONTENT);
+        const filepath = await writeConfig(projectDir, '.appiumrc', JSON_CONTENT);
+        assert.strictEqual((await readConfigFile()).filepath, filepath);
+      });
+
+      it('should not search above the home directory', async function () {
+        await writeConfig(homeDir, '.appiumrc.json', JSON_CONTENT);
+        mock.method(os, 'homedir', () => projectDir);
+        assert.deepStrictEqual(await readConfigFile(), {});
+      });
+
+      for (const [filename, content] of [...NO_CONFIG_FILES, ['.appiumrc.json', ' \n']]) {
+        describe(`when ${filename} has ${content.trim() ? 'no config in it' : 'no content'}`, function () {
+          beforeEach(async function () {
+            await writeConfig(projectDir, filename, content);
+          });
+
+          it('should not load anything if there are no other files', async function () {
+            assert.deepStrictEqual(await readConfigFile(), {});
+          });
+
+          it('should go on to the parent directory', async function () {
+            const filepath = await writeConfig(homeDir, '.appiumrc.json', JSON_CONTENT);
+            assert.deepStrictEqual(await readConfigFile(), {config: CONFIG, filepath, errors: []});
+          });
+        });
+      }
+
+      it('should go on to the next file in the same directory if a file has no config in it', async function () {
+        await writeConfig(projectDir, '.appiumrc.yaml', '# server:\n#   port: 31337\n');
+        const filepath = await writeConfig(projectDir, '.appiumrc.yml', YAML_CONTENT);
+        assert.deepStrictEqual(await readConfigFile(), {config: CONFIG, filepath, errors: []});
+      });
+
+      it('should return errors if a section has no data', async function () {
+        const filepath = await writeConfig(projectDir, '.appiumrc.yaml', 'server:\n  # port: 31337\n');
+        const result = await readConfigFile();
+        assert.strictEqual(result.filepath, filepath);
+        assert.deepStrictEqual(result.config, {server: null});
+        assert.strictEqual(result.errors?.[0]?.instancePath, '/server');
+      });
+    });
+
+    describe('when provided a path to a config file', function () {
+      for (const [filename, content] of NO_CONFIG_FILES) {
+        it(`should reject if ${filename} has no config in it`, async function () {
+          const filepath = await writeConfig(projectDir, filename, content);
+          await assert.rejects(readConfigFile(filepath), {
+            message: `Config file at user-provided path ${filepath} does not contain any Appium configuration`,
+          });
+        });
+      }
+
+      it('should treat a blank file as empty', async function () {
+        const filepath = await writeConfig(projectDir, '.appiumrc.yaml', '\n');
+        assert.deepStrictEqual(await readConfigFile(filepath), {config: undefined, filepath, isEmpty: true});
       });
     });
   });

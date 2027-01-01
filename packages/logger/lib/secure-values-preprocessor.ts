@@ -129,6 +129,22 @@ export class SecureValuesPreprocessor {
 }
 
 /**
+ * Applies log filtering rules to the given strings without installing them on any logger.
+ *
+ * @param filters One or more log filtering rules
+ * @param texts The strings to mask
+ * @returns The issues found while parsing the rules, and the masked strings in the same order
+ */
+export async function maskSecureValues(
+  filters: string | string[] | LogFiltersConfig,
+  texts: string[],
+): Promise<{issues: string[]; texts: string[]}> {
+  const preprocessor = new SecureValuesPreprocessor();
+  const issues = await preprocessor.loadRules(filters);
+  return {issues, texts: texts.map((text) => preprocessor.preprocess(text))};
+}
+
+/**
  * Type guard for log filter type
  * @param {object} value
  * @returns {value is LogFilterRegex}

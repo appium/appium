@@ -106,10 +106,17 @@ function curry3<A, B, C, R>(
   };
 }
 
+interface AppiumRunOptions {
+  env?: Record<string, string>;
+  FORCE_COLOR?: string;
+  timeout?: number;
+  killSignal?: NodeJS.Signals;
+}
+
 async function run(
   appiumHome: string,
   args: CliExtArgs | CliArgs,
-  opts: {env?: Record<string, string>; FORCE_COLOR?: string} = {},
+  opts: AppiumRunOptions = {},
 ): Promise<{stdout: string; stderr: string}> {
   const cwd = APPIUM_ROOT;
   const env: Record<string, string | undefined> = {...opts.env};
@@ -140,7 +147,8 @@ async function run(
       cwd,
       stdout,
       stderr,
-      code: execErr.code ?? 1,
+      // Keep signal termination and timeouts distinct from a non-zero exit.
+      code: execErr.code ?? null,
     }) as unknown as AppiumRunError;
     throw runErr;
   }
@@ -156,7 +164,7 @@ export const runAppium = curry2(_runAppium);
 async function _runAppiumRaw(
   appiumHome: string,
   args: CliExtArgs | CliArgs,
-  opts: {env?: Record<string, string>},
+  opts: AppiumRunOptions,
 ): Promise<{stdout: string; stderr: string} | AppiumRunError> {
   try {
     return await run(appiumHome, args, opts);
@@ -172,9 +180,14 @@ type RunAppiumJsonCurried = {
   (appiumHome: string, args: CliExtArgs | CliArgs): Promise<unknown>;
 };
 
-async function _runAppiumJson(appiumHome: string, args: CliExtArgs | CliArgs): Promise<unknown> {
+/** Runs the JSON CLI with optional environment overrides for the child process. */
+export async function runAppiumJsonWithEnv(
+  appiumHome: string,
+  args: CliExtArgs | CliArgs,
+  env?: Record<string, string>,
+): Promise<unknown> {
   const a = args.includes('--json') ? args : ([...args, '--json'] as CliExtArgs | CliArgs);
-  const stdout = await runAppium(appiumHome, a);
+  const {stdout} = await run(appiumHome, a, {env});
   try {
     return JSON.parse(stdout);
   } catch (err) {
@@ -182,7 +195,25 @@ async function _runAppiumJson(appiumHome: string, args: CliExtArgs | CliArgs): P
     throw err;
   }
 }
-export const runAppiumJson: RunAppiumJsonCurried = curry2(_runAppiumJson) as RunAppiumJsonCurried;
+export const runAppiumJson: RunAppiumJsonCurried = curry2(runAppiumJsonWithEnv) as RunAppiumJsonCurried;
+
+/**
+ * Populate an empty Appium home with workspace extensions for tests of discovery,
+ * without invoking the installer or resolving packages over the network.
+ */
+export async function linkExtensions(appiumHome: string, packageDirs: string[]): Promise<void> {
+  const dependencies: Record<string, string> = {};
+  for (const dir of packageDirs) {
+    const {name, version}: {name: string; version: string} = JSON.parse(
+      await fs.readFile(path.join(dir, 'package.json'), 'utf8'),
+    );
+    const link = path.join(appiumHome, 'node_modules', name);
+    await fs.mkdirp(path.dirname(link));
+    await fs.symlink(dir, link, 'junction');
+    dependencies[name] = version;
+  }
+  await fs.writeFile(path.join(appiumHome, 'package.json'), JSON.stringify({name: 'test-home', dependencies}));
+}
 
 export async function installLocalExtension<ExtType extends DriverType | PluginType>(
   appiumHome: string,

@@ -417,7 +417,7 @@ describe('AppiumDriver', function () {
           it(`should return a valid BiDi URL for ${address} with TLS=${secure}`, async function () {
             appium.args.address = address;
             appium.args.port = 4723;
-            appium.args.basePath = '/wd/hub';
+            appium.basePath = '/wd/hub';
             appium.server = {isSecure: () => secure} as any;
             mockFakeDriver
               .expects('createSession')
@@ -433,6 +433,36 @@ describe('AppiumDriver', function () {
             mockFakeDriver.verify();
           });
         }
+      }
+
+      for (const [rawBasePath, basePath] of [
+        ['/wd/hub/', '/wd/hub'],
+        ['wd/hub', '/wd/hub'],
+        ['/', ''],
+      ]) {
+        it(`should use the base path of the server routes when --base-path is ${rawBasePath}`, async function () {
+          const port = await getTestPort();
+          Object.assign(appium.args, {address: TEST_HOST, port, basePath: rawBasePath});
+          appium.server = await server({
+            routeConfiguringFunction: routeConfiguringFunction(appium),
+            port,
+            basePath: rawBasePath,
+          });
+          try {
+            mockFakeDriver
+              .expects('createSession')
+              .once()
+              .returns([SESSION_ID, {...BASE_CAPS, webSocketUrl: true}]);
+
+            const {value, error} = await appium.createSession(W3C_CAPS);
+
+            assert.equal(error, undefined);
+            assert.equal(value![1].webSocketUrl, `ws://${TEST_HOST}:${port}${basePath}/bidi/${SESSION_ID}`);
+            assert.equal(fakeDriver.serverPath, basePath);
+          } finally {
+            await appium.server.close();
+          }
+        });
       }
 
       it(`should call inner driver's createSession with desired capabilities`, async function () {
@@ -549,6 +579,61 @@ describe('AppiumDriver', function () {
         }
       });
     });
+
+    describe('newCommandTimeout', function () {
+      let appium: InstanceType<typeof AppiumModule.AppiumDriver>;
+
+      beforeEach(function () {
+        [appium] = getDriverAndFakeDriver();
+        // FakeDriver publishes a clock lifecycle message on a timer during IPC setup.
+        sandbox.stub(fakeDriver, 'onIpcInit').resolves();
+      });
+
+      async function startSession() {
+        const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+        const {value, error} = await appium.executeCommand('createSession', {
+          ...W3C_CAPS,
+          alwaysMatch: {...W3C_CAPS.alwaysMatch, 'appium:newCommandTimeout': 0.25},
+        });
+        assert.ifError(error);
+        assert.ok(Array.isArray(value));
+        const [sessionId] = value;
+        assert.equal(typeof sessionId, 'string');
+        return {clock, sessionId};
+      }
+
+      it('should expire the inner session at its original deadline despite umbrella status requests', async function () {
+        const {clock, sessionId} = await startSession();
+
+        await clock.tickAsync(125);
+        const status = await appium.executeCommand('getStatus');
+        assert.partialDeepStrictEqual(status.value, {ready: true});
+        await clock.tickAsync(124);
+        assert.ok(appium.sessionExists(sessionId));
+        await clock.tickAsync(1);
+        assert.ok(!appium.driverForSession(sessionId));
+      });
+
+      it('should restart the inner timeout when a plugin handles a command without calling next', async function () {
+        class SourcePlugin extends BasePlugin {
+          /** Return the source without forwarding the command to the driver. */
+          async getPageSource() {
+            return '<plugin/>';
+          }
+        }
+        setPluginClassesForTest(appium, new Map([[SourcePlugin, 'source']]));
+        const {clock, sessionId} = await startSession();
+
+        await clock.tickAsync(125);
+        const source = await appium.executeCommand('getPageSource', sessionId);
+        assert.equal(source.value, '<plugin/>');
+        await clock.tickAsync(249);
+        assert.ok(appium.sessionExists(sessionId));
+        await clock.tickAsync(1);
+        assert.ok(!appium.driverForSession(sessionId));
+      });
+    });
+
     describe('deleteSession', function () {
       let appium: InstanceType<typeof AppiumModule.AppiumDriver>;
       let mockFakeDriver: SinonMock;
@@ -669,6 +754,22 @@ describe('AppiumDriver', function () {
         await shutdown;
         assert.strictEqual((await deletion).error, undefined);
         assert.strictEqual(innerDeleteSession.callCount, 1);
+      });
+    });
+    describe('shutdown', function () {
+      it('should wait for the other sessions if a driver fails to end its session', async function () {
+        const [appium] = getDriverAndFakeDriver();
+        const teardown = Promise.withResolvers<void>();
+        const slowDriver = new FakeDriver();
+        const failingDriver = new FakeDriver();
+        sandbox.stub(slowDriver, 'startUnexpectedShutdown').returns(teardown.promise);
+        sandbox.stub(failingDriver, 'startUnexpectedShutdown').rejects(new Error('teardown failed'));
+        Object.assign(appium.sessions, {slow: slowDriver, failing: failingDriver});
+        const shutdown = appium.shutdown();
+        // Node.js reports an unhandled rejection after the microtasks, which ends the server process
+        await new Promise((resolve) => setImmediate(resolve));
+        teardown.resolve();
+        await shutdown;
       });
     });
     describe('executeCommand', function () {

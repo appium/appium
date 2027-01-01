@@ -2,6 +2,7 @@ import {util} from '@appium/support';
 import {type ArgumentOptions, ArgumentTypeError} from 'argparse';
 import type {JSONSchema7, JSONSchema7TypeName} from 'json-schema';
 
+import type {DeferredLogMessage} from '../utils/deferred-log.js';
 import {kebabCase} from '../utils/index.js';
 import type {ArgSpec} from './arg-spec.js';
 import {
@@ -33,10 +34,14 @@ const SHORT_ARG_CUTOFF = 3;
 /**
  * Converts the finalized, flattened schema representation into
  * `ArgumentDefinitions` for handoff to `argparse`.
+ *
+ * @param onWarning - Called with the log line when `parseInt` or `parseFloat` drops the rest of a numeric value
  */
-export function toParserArgs(): ArgumentDefinitions {
+export function toParserArgs(onWarning?: (message: DeferredLogMessage) => void): ArgumentDefinitions {
   const flattened = flattenSchema().filter(({schema}) => !schema.appiumCliIgnored);
-  return new Map(flattened.map(({schema, argSpec}) => subSchemaToArgDef(schema as AppiumJSONSchema, argSpec)));
+  return new Map(
+    flattened.map(({schema, argSpec}) => subSchemaToArgDef(schema as AppiumJSONSchema, argSpec, onWarning)),
+  );
 }
 
 /**
@@ -78,6 +83,33 @@ function getSchemaValidator<Coerced>(
   };
 }
 
+// A long value, or one that could forge or reorder a log line, is withheld. Escaping it
+// would change what a filter matches. The parsed digits are a prefix of the value.
+// oxlint-disable-next-line no-control-regex
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/;
+
+function cliNumberMessage(value: string, flag: string): DeferredLogMessage {
+  const fallback = `The value of ${flag} was coerced`;
+  if (value.length > 100 || CONTROL_CHARACTER.test(value)) {
+    return {text: fallback, fallback};
+  }
+  return {text: `The value '${value}' of ${flag} was coerced`, fallback};
+}
+
+// parseInt('4723abc') and parseFloat('7abc') drop the rest of the token without an error
+function parseCliNumber(
+  value: string,
+  parse: (value: string) => number,
+  flag: string,
+  onWarning?: (message: DeferredLogMessage) => void,
+): number {
+  const parsed = parse(value);
+  if (!Number.isNaN(parsed) && Number(value) !== parsed) {
+    onWarning?.(cliNumberMessage(value, flag));
+  }
+  return parsed;
+}
+
 function makeDescription(schema: AppiumJSONSchema): string {
   const {appiumCliDescription, description = '', appiumDeprecated} = schema;
   let desc = appiumCliDescription ?? description;
@@ -87,7 +119,11 @@ function makeDescription(schema: AppiumJSONSchema): string {
   return desc;
 }
 
-function subSchemaToArgDef(subSchema: AppiumJSONSchema, argSpec: ArgSpec): ArgDef {
+function subSchemaToArgDef(
+  subSchema: AppiumJSONSchema,
+  argSpec: ArgSpec,
+  onWarning?: (message: DeferredLogMessage) => void,
+): ArgDef {
   const {type, appiumCliAliases, appiumCliTransformer, enum: enumValues} = subSchema;
   const {name, arg} = argSpec;
 
@@ -130,11 +166,13 @@ function subSchemaToArgDef(subSchema: AppiumJSONSchema, argSpec: ArgSpec): ArgDe
       break;
     }
     case TYPENAMES.NUMBER: {
-      argTypeFunction = getSchemaValidator(argSpec, parseFloat);
+      argTypeFunction = getSchemaValidator(argSpec, (v) => parseCliNumber(v, parseFloat, aliases[0], onWarning));
       break;
     }
     case TYPENAMES.INTEGER: {
-      argTypeFunction = getSchemaValidator(argSpec, (v) => parseInt(v, 10));
+      argTypeFunction = getSchemaValidator(argSpec, (v) =>
+        parseCliNumber(v, (s) => parseInt(s, 10), aliases[0], onWarning),
+      );
       break;
     }
     case TYPENAMES.STRING: {

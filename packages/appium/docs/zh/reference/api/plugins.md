@@ -20,6 +20,8 @@ POST /session/:sessionId/appium/execute_driver
 
 Executes a driver script in a child process.
 
+When the server uses TLS (`--ssl-cert-path` and `--ssl-key-path`) on a loopback or wildcard address, the child process does not check the certificate chain or hostname, but only accepts the exact certificate the server loaded at startup. In this case the script driver does not connect to WebDriver BiDi. On any other `--address` the child verifies the certificate, so the certificate must be trusted by Node.js (for example through `NODE_EXTRA_CA_CERTS`) and match that address.
+
 #### Parameters
 
 | Name       | Description                                                         | Type   | Default       |
@@ -196,11 +198,11 @@ Adds a new file to the storage.
 
 `AddRequestResult` - an object with the following properties:
 
-| Name        | Description                                                                                                                           | Type   |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| `ttlMs`     | Timeout (in milliseconds) for both web sockets to remain active, or for a file payload to be successfully uploaded | number |
-| `ws.events` | Path for the events web socket used to notify about upload success or failure                                                         | string |
-| `ws.stream` | Path for the streaming web socket used to upload the file content                                                                     | string |
+| Name        | Description                                                                                                                                                                                                                             | Type   |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `ttlMs`     | Idle timeout (in milliseconds) after which both web sockets are closed. It restarts each time a complete message is received by the streaming web socket, so it does not limit the total upload time | number |
+| `ws.events` | Path for the events web socket used to notify about upload success or failure                                                                                                                                                           | string |
+| `ws.stream` | Path for the streaming web socket used to upload the file content                                                                                                                                                                       | string |
 
 Example:
 

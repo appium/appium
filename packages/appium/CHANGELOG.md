@@ -3,6 +3,33 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.2.0](https://github.com/appium/appium/compare/appium@4.1.0...appium@4.2.0) (2026-12-29)
+
+### Features
+
+* **appium:** add --ext-search-root to find extensions of a monorepo package ([#23411](https://github.com/appium/appium/issues/23411)) ([cac605b](https://github.com/appium/appium/commit/cac605b2573e94fafa2bb1a730b0938efe84f0ed))
+* **appium:** add the linux driver to the official drivers ([#23361](https://github.com/appium/appium/issues/23361)) ([f41f4e7](https://github.com/appium/appium/commit/f41f4e7e441ff8b5e7d60e41d94a6082659553fc))
+* **appium:** apply the install script policy declared by an extension ([#23319](https://github.com/appium/appium/issues/23319)) ([caf7d5f](https://github.com/appium/appium/commit/caf7d5f10488be8555fefe9de9433ebe1a9c85d1))
+* **appium:** expose initial settings to drivers before session creation ([#23336](https://github.com/appium/appium/issues/23336)) ([4c52232](https://github.com/appium/appium/commit/4c5223284c1fc6f0be4c722366545c95131ea7e5))
+* **http-server:** add opt-in deny-foreign-hosts Host header validation ([#23131](https://github.com/appium/appium/issues/23131)) ([4bf57cb](https://github.com/appium/appium/commit/4bf57cb9cf5ef01614b7c80f762d09afbacb3ba1))
+
+### Bug Fixes
+
+* **appium:** discover the YAML and bare .appiumrc config files ([#23415](https://github.com/appium/appium/issues/23415)) ([92ff2d1](https://github.com/appium/appium/commit/92ff2d18c927a27e609013dbe1887e6f9cf3258f))
+* **appium:** do not crash on null entries in extensions.yaml ([#23363](https://github.com/appium/appium/issues/23363)) ([9366bf9](https://github.com/appium/appium/commit/9366bf9217335d199bce0eca09973c2df96b3c8f))
+* **appium:** isolate extension schemas across programmatic initializations ([#23417](https://github.com/appium/appium/issues/23417)) ([a2c85d6](https://github.com/appium/appium/commit/a2c85d6e2ebfaaafc8912fcbcd843b8677cc6a5d))
+* **appium:** keep log prefix colors within the 256-color range ([#23295](https://github.com/appium/appium/issues/23295)) ([61d1c26](https://github.com/appium/appium/commit/61d1c26ed1c85f21a33ee735d82ab025e4d7a736))
+* **appium:** name extension args from a config file like CLI args ([#23317](https://github.com/appium/appium/issues/23317)) ([f4900fa](https://github.com/appium/appium/commit/f4900fafacff00eb39536ca29cbf3448aec680c3))
+* **appium:** respect the npm release age and before settings when checking for extension updates ([#23337](https://github.com/appium/appium/issues/23337)) ([bbe0660](https://github.com/appium/appium/commit/bbe0660f43ae661291a5405be5b4f1f48e225bfa))
+* **appium:** use the normalized base path for BiDi and serverPath ([#23414](https://github.com/appium/appium/issues/23414)) ([ac8fa50](https://github.com/appium/appium/commit/ac8fa501f208fb66f7349cfde5c6860fdd205a33))
+* **appium:** wait for all sessions, but not for idle connections, on shutdown ([#23434](https://github.com/appium/appium/issues/23434)) ([a46e9a7](https://github.com/appium/appium/commit/a46e9a7d8d28c82e3117c897312404423a6e0a8c))
+* **appium:** warn when a numeric CLI arg is coerced ([#23175](https://github.com/appium/appium/issues/23175)) ([226dec1](https://github.com/appium/appium/commit/226dec10013aac1bf04b97042990b91e5ecc7731))
+* **base-driver:** cap the newCommandTimeout timer delay ([#23382](https://github.com/appium/appium/issues/23382)) ([31d8c93](https://github.com/appium/appium/commit/31d8c93faf6d077a8d55f462f6e029a0b9881aab))
+* **execute-driver-plugin:** use https when the server listens over TLS ([#23246](https://github.com/appium/appium/issues/23246)) ([5c95032](https://github.com/appium/appium/commit/5c950328bcd1abb31b25799d1ccaa0c5b5325d51))
+* **http-server:** close the open connections instead of exiting without a shutdown timeout ([#23306](https://github.com/appium/appium/issues/23306)) ([93146d1](https://github.com/appium/appium/commit/93146d13a84439499464074bfff1d4c23bb48c82))
+* **storage-plugin:** do not drop uploads which take more than five minutes ([#23401](https://github.com/appium/appium/issues/23401)) ([a8331dc](https://github.com/appium/appium/commit/a8331dc4ac8b6b31c01b2ca4f331cc2dfadd9446))
+
+
 ## [4.1.0](https://github.com/appium/appium/compare/appium@4.0.2...appium@4.1.0) (2026-12-09)
 
 ### Features

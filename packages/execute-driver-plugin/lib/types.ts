@@ -2,11 +2,13 @@ export interface DriverScriptMessageEvent {
   driverOpts: any;
   script: string;
   timeoutMs: number;
+  /** SHA-256 fingerprint of the server certificate, set when the child skips TLS checks */
+  certFingerprint?: string;
 }
 
 export interface ScriptResultError {
-  message: any;
-  stack: any;
+  message: string;
+  stack?: string;
 }
 
 export interface ScriptResult {

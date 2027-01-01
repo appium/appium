@@ -131,16 +131,13 @@ export class Validator {
       return `must be contained by ${JSON.stringify(optionsArr)}`;
     },
     presence: (value: any, options?: any): string | null => {
-      if (value === undefined && options) {
+      if (!options) {
+        return null;
+      }
+      if (value === undefined) {
         return 'is required to be present';
       }
-      if (
-        !options?.allowEmpty &&
-        ((value !== undefined && util.isEmpty(value)) || (typeof value === 'string' && !value.trim()))
-      ) {
-        return 'must not be empty or blank';
-      }
-      return null;
+      return options.allowEmpty || !isBlank(value) ? null : 'must not be empty or blank';
     },
   };
 
@@ -191,3 +188,11 @@ export class Validator {
 }
 
 export const validator = new Validator();
+
+/** Unlike `util.isEmpty`, never treats a number or a boolean as blank */
+function isBlank(value: unknown): boolean {
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return false;
+  }
+  return util.isEmpty(typeof value === 'string' ? value.trim() : value);
+}

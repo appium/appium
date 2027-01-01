@@ -46,6 +46,7 @@ export const MOBILE_DRIVERS = Object.freeze({
 
 export const DESKTOP_DRIVERS = Object.freeze({
   mac2: 'appium-mac2-driver',
+  linux: '@appium/linux-driver',
   wincore: 'appium-wincore-driver',
 } as const);
 
@@ -86,6 +87,11 @@ export const EXT_SUBCOMMAND_UNINSTALL = 'uninstall';
 export const EXT_SUBCOMMAND_UPDATE = 'update';
 export const EXT_SUBCOMMAND_RUN = 'run';
 export const EXT_SUBCOMMAND_DOCTOR = 'doctor';
+
+/**
+ * The argument with a project whose dependencies are searched for more extensions
+ */
+export const EXT_SEARCH_ROOT_ARG = '--ext-search-root';
 
 /**
  * Current revision of the manifest (`extensions.yaml`) schema

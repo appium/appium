@@ -83,20 +83,16 @@ The required subfields are:
   this list for your driver to handle the session. These names should generally include the
   operating systems your driver is targeting - for example, a driver targeting iOS would include
   `iOS`, while a driver targeting the Chrome browser on Windows would include `Windows`.
-* `mainClass`: this is a named export (in CommonJS style) from your `main` field. It must be a
-  class which extends Appium's `BaseDriver` (see below).
+* `mainClass`: the name of the driver class exported as a named export from the module
+  specified by `main`. This class must extend Appium's `BaseDriver` (see below).
 
 ### Extend Appium's `BaseDriver` class
 
-Ultimately, your driver is much easier to write because most of the hard work of implementing the
-WebDriver protocol and handling certain common logic is taken care of already by Appium. This is
-all encoded up as a class which Appium exports for you to use, called `BaseDriver`. It is exported
-from `appium/driver`, so you can use one of these styles to import it and create your *own* class
-that extends it:
+`BaseDriver` implements much of the WebDriver protocol. Import it from
+`appium/driver.js` using ESM syntax and export your own subclass:
 
 ```js
-import {BaseDriver} from 'appium/driver';
-// or: const {BaseDriver} = require('appium/driver');
+import {BaseDriver} from 'appium/driver.js';
 
 export class MyDriver extends BaseDriver {
 }
@@ -346,10 +342,10 @@ And you need to return one of the following:
 - a single W3C element (an object as described above)
 - an array of W3C elements
 
-Note that you can import that W3C web element identifier from `appium/support`:
+Note that you can import that W3C web element identifier from `appium/support.js`:
 
 ```js
-import {util} from 'appium/support';
+import {util} from 'appium/support.js';
 const { W3C_WEB_ELEMENT_IDENTIFIER } = util;
 ```
 
@@ -380,10 +376,10 @@ The WebDriver spec defines a [set of error
 codes](https://github.com/jlipps/simple-wd-spec#error-codes) to accompany command responses if an
 error occurred. Appium has created error classes for each of these codes, so you can throw the
 appropriate error from inside a command, and it will do the right thing in terms of the protocol
-response to the user. To get access to these error classes, import them from `appium/driver`:
+response to the user. To get access to these error classes, import them from `appium/driver.js`:
 
 ```
-import {errors} from 'appium/driver';
+import {errors} from 'appium/driver.js';
 
 throw new errors.NoSuchElementError();
 ```
@@ -396,8 +392,8 @@ levels). If you want to create an Appium logger outside of a driver context (say
 helper file), you can always construct your own too:
 
 ```js
-import {logging} from 'appium/support';
-const log = logging.getLogger('MyDriver');
+import {logger} from 'appium/support.js';
+const log = logger.getLogger('MyDriver');
 ```
 
 ## Further possibilities for Appium drivers
@@ -418,7 +414,9 @@ a) be a schema itself, or b) be a path to a schema file.
 The rules for these schemas:
 
 - Schemas must conform to [JSON Schema Draft-07](https://ajv.js.org/json-schema.html#draft-07).
-- If the `schema` property is a path to a schema file, the file must be in JSON or JS (CommonJS) format.
+- If `schema` is a file path, use JSON (`.json`), an ES module (`.js`), or a CommonJS module
+  (`.js` or `.cjs`). In an ES module, export the schema with `export default`. In a CommonJS
+  module, assign it to `module.exports`.
 - Custom `$id` values are unsupported. To use `$ref`, provide a value relative to the schema root, e.g., `/properties/foo`.
 - Known values of the `format` keyword are likely supported, but various other keywords may be unsupported. If you find a keyword that is unsupported which you need to use, please [ask for support](https://github.com/appium/appium/issues/new) or send a PR!
 - The schema must be of type `object` (`{"type": "object"}`), containing the arguments in a `properties` keyword. Nested properties are unsupported.
@@ -549,7 +547,7 @@ Appium called `WebDriverProxy`. You'll want to create a `WebDriverProxy` object 
 required to connect to the remote server:
 
 ```js
-// import {WebDriverProxy} from 'appium/driver';
+// import {WebDriverProxy} from 'appium/driver.js';
 
 const proxy = new WebDriverProxy({
     server: 'remote.server',
@@ -813,7 +811,7 @@ To support settings in your own driver, first of all define `this.settings` to b
 the appropriate class, in your constructor:
 
 ```js
-// import {DeviceSettings} from 'appium/driver';
+// import {DeviceSettings} from 'appium/driver.js';
 
 this.settings = new DeviceSettings();
 ```

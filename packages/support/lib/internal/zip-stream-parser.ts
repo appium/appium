@@ -392,19 +392,24 @@ async function readLocalHeader(reader: ByteReader, opts: ZipStreamOptions): Prom
 }
 
 async function extractEntry(context: EntryContext, header: LocalHeader): Promise<WrittenEntry> {
-  const {reader, writer} = context;
+  const {reader, writer, queue} = context;
   const {fileName, flags, method} = header;
   assertSupportedEntry(fileName, flags, method);
 
   const hasDescriptor = Boolean(flags & FLAG_DESCRIPTOR);
   const isDir = fileName.endsWith('/');
   const ignored = isIgnoredEntry(fileName);
+  // A file that is still being written must not be turned into a folder by an entry below it
+  const beforeFolder = async (key: string) => await queue.waitForKey(key);
   if (isDir && !ignored) {
     // Unix mode is only stored in the central directory
-    await writer.write({fileName, mode: 0, isDir: true, isSymlink: false, openBody: async () => noContent()});
+    await writer.write(
+      {fileName, mode: 0, isDir: true, isSymlink: false, openBody: async () => noContent()},
+      beforeFolder,
+    );
   }
   // The content of folders and ignored entries is still read and verified
-  const prepared = isDir || ignored ? null : await writer.prepareFile(fileName);
+  const prepared = isDir || ignored ? null : await writer.prepareFile(fileName, 0, beforeFolder);
   // Entries that reach the same path through folder links must replace each other
   let key = writer.pathKey(fileName);
   if (prepared) {

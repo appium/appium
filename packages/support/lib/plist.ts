@@ -1,7 +1,7 @@
 import {build as plistBuild, buildBinary, parse as plistParse, parseBinary, type PlistValue} from 'plist';
 
 import {fs} from './fs.js';
-import {toBufferDeep, toBufferIfBinaryLike} from './internal/index.js';
+import {fromCfUidDeep, toBufferDeep, toBufferIfBinaryLike, toCfUidDeep} from './internal/index.js';
 import log from './logger.js';
 import {truncateString} from './util.js';
 
@@ -9,6 +9,8 @@ const BPLIST_IDENTIFIER = {
   BUFFER: Buffer.from('bplist00'),
   TEXT: 'bplist00',
 };
+// Integers beyond 2^53 would otherwise be parsed as bigint
+const PARSE_OPTIONS = {bigint: false} as const;
 
 /**
  * Parses a file in xml or binary format of plist
@@ -72,7 +74,7 @@ export async function updatePlistFile(
     throw new Error(`Could not update plist: ${(err as Error).message}`, {cause: err});
   }
   Object.assign(obj as Record<string, unknown>, updatedFields);
-  const newPlist = binary ? createBinaryPlist(obj) : plistBuild(obj as PlistValue);
+  const newPlist = binary ? createBinaryPlist(obj) : createXmlPlist(obj);
   try {
     await fs.writeFile(plist, newPlist);
   } catch (err) {
@@ -90,7 +92,7 @@ export async function updatePlistFile(
  * @returns Plist in the form of a binary buffer
  */
 export function createBinaryPlist(data: object): Buffer {
-  return Buffer.from(buildBinary(data as PlistValue));
+  return Buffer.from(buildBinary(toCfUidDeep(data) as PlistValue));
 }
 
 /**
@@ -100,7 +102,7 @@ export function createBinaryPlist(data: object): Buffer {
  * @returns Array of parsed root objects (typically one element)
  */
 export function parseBinaryPlist(data: Buffer): object[] {
-  return [toBufferDeep(parseBinary(data)) as object];
+  return [toBufferDeep(fromCfUidDeep(parseBinary(data, PARSE_OPTIONS))) as object];
 }
 
 /**
@@ -113,7 +115,7 @@ export function parseBinaryPlist(data: Buffer): object[] {
 export function createPlist(object: object, binary: true): Buffer;
 export function createPlist(object: object, binary?: false): string;
 export function createPlist(object: object, binary = false): Buffer | string {
-  return binary ? createBinaryPlist(object) : plistBuild(object as PlistValue);
+  return binary ? createBinaryPlist(object) : createXmlPlist(object);
 }
 
 /**
@@ -125,19 +127,29 @@ export function createPlist(object: object, binary = false): Buffer | string {
  */
 export function parsePlist(data: string | Buffer | Uint8Array | ArrayBuffer): object {
   if (typeof data === 'string') {
-    return data.startsWith(BPLIST_IDENTIFIER.TEXT)
-      ? parseBinaryPlistRoot(Buffer.from(data))
-      : (toBufferDeep(plistParse(data)) as object);
+    return data.startsWith(BPLIST_IDENTIFIER.TEXT) ? parseBinaryPlistRoot(Buffer.from(data)) : parseTextPlist(data);
   }
 
   const binaryLikeData = toBufferIfBinaryLike(data);
   if (binaryLikeData) {
     return BPLIST_IDENTIFIER.BUFFER.compare(binaryLikeData, 0, BPLIST_IDENTIFIER.BUFFER.length) === 0
       ? parseBinaryPlistRoot(binaryLikeData)
-      : (toBufferDeep(plistParse(binaryLikeData.toString())) as object);
+      : parseTextPlist(binaryLikeData.toString());
   }
 
   throw new Error(`Unknown type of plist, data: ${truncateString(String(data as unknown), {length: 200})}`);
+}
+
+function createXmlPlist(data: object): string {
+  return plistBuild(toCfUidDeep(data) as PlistValue);
+}
+
+function parseTextPlist(data: string): object {
+  // Only XML and OpenStep dicts/arrays: plist also reads words, `.strings` and comments
+  if (!/^\s*[<{(]/.test(data)) {
+    throw new Error(`Not a plist, data: ${truncateString(data, {length: 200})}`);
+  }
+  return toBufferDeep(plistParse(data, PARSE_OPTIONS)) as object;
 }
 
 function parseBinaryPlistRoot(data: Buffer): object {

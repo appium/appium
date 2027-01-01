@@ -3,6 +3,7 @@ import {inspect as dump, type InspectOptions} from 'node:util';
 import {routeConfiguringFunction as makeRouter} from '@appium/base-driver';
 import {normalizeBasePath, server as baseServer} from '@appium/http-server';
 import type {ServerOpts} from '@appium/http-server';
+import {maskSecureValues} from '@appium/logger';
 import {console as supportConsole, util} from '@appium/support';
 import type {AppiumServer, Driver, MethodMap, UpdateServerCallback} from '@appium/types';
 import type {Args, CliCommandServer, ParsedArgs} from 'appium/types/index.js';
@@ -14,6 +15,7 @@ import type {DriverNameMap, PluginNameMap} from '../extension/index.js';
 import {APPIUM_VER, getBuildInfo, getGitRev, updateBuildInfo} from '../helpers/build.js';
 import {log as logger} from '../logger.js';
 import {validate as validateSchema} from '../schema/schema.js';
+import type {DeferredLogMessage} from '../utils/deferred-log.js';
 import {checkNodeOk, requireDir} from './node-helpers.js';
 import {getNonDefaultServerArgs} from './startup-config.js';
 
@@ -55,6 +57,44 @@ export function determineAppiumHomeSource(appiumHomeFromArgs?: string | null): s
     return 'APPIUM_HOME environment variable';
   }
   return 'autodetected Appium home path';
+}
+
+/**
+ * Logs lines produced before the log sink existed.
+ * Applies the rules to those lines only, so rules already on the shared logger stay put.
+ * A bad rule logs each line's fallback.
+ *
+ * @param messages - Lines to log
+ * @param logFilters - Rules to apply. When omitted, the lines are logged as they are
+ */
+export async function emitDeferredLogWarnings(
+  messages: readonly DeferredLogMessage[],
+  logFilters?: ParsedArgs<CliCommandServer>['logFilters'],
+): Promise<void> {
+  if (!messages.length) {
+    return;
+  }
+  if (!logFilters) {
+    for (const message of messages) {
+      logger.warn(message.text);
+    }
+    return;
+  }
+  const {issues, texts} = await maskSecureValues(
+    logFilters,
+    messages.map((message) => message.text),
+  );
+  if (!util.isEmpty(issues)) {
+    // the issue text quotes the rules, which may hold the secret
+    logger.warn('The log filtering rules could not be loaded');
+    for (const message of messages) {
+      logger.warn(message.fallback);
+    }
+    return;
+  }
+  for (const text of texts) {
+    logger.warn(text);
+  }
 }
 
 /**

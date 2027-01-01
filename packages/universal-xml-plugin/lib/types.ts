@@ -26,6 +26,8 @@ export interface TransformSourceXmlOptions {
 
 export interface TransformNodeOptions extends TransformSourceXmlOptions {
   parentPath?: string;
+  /** position of the node among its parent's child nodes, counting element nodes only */
+  siblingIndex?: number;
 }
 
 /**

@@ -49,6 +49,11 @@ export interface AppiumServerExtension {
   getWebSocketHandlers(this: AppiumServer, keysFilter?: string | null): Promise<Record<string, WSServer>>;
   /** Returns true if the server operates via HTTPS protocol */
   isSecure(): boolean;
+  /**
+   * SHA-256 fingerprint of the certificate passed to the TLS server when it was created.
+   * Absent when the server does not use TLS.
+   */
+  tlsCertificateFingerprint?: string;
 }
 
 export type {WSServer};

@@ -3,6 +3,20 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.1.0](https://github.com/appium/appium/compare/@appium/http-server@1.0.3...@appium/http-server@1.1.0) (2026-12-29)
+
+### Features
+
+* **http-server:** add opt-in deny-foreign-hosts Host header validation ([#23131](https://github.com/appium/appium/issues/23131)) ([4bf57cb](https://github.com/appium/appium/commit/4bf57cb9cf5ef01614b7c80f762d09afbacb3ba1))
+
+### Bug Fixes
+
+* **appium:** use the normalized base path for BiDi and serverPath ([#23414](https://github.com/appium/appium/issues/23414)) ([ac8fa50](https://github.com/appium/appium/commit/ac8fa501f208fb66f7349cfde5c6860fdd205a33))
+* **appium:** wait for all sessions, but not for idle connections, on shutdown ([#23434](https://github.com/appium/appium/issues/23434)) ([a46e9a7](https://github.com/appium/appium/commit/a46e9a7d8d28c82e3117c897312404423a6e0a8c))
+* **execute-driver-plugin:** use https when the server listens over TLS ([#23246](https://github.com/appium/appium/issues/23246)) ([5c95032](https://github.com/appium/appium/commit/5c950328bcd1abb31b25799d1ccaa0c5b5325d51))
+* **http-server:** close the open connections instead of exiting without a shutdown timeout ([#23306](https://github.com/appium/appium/issues/23306)) ([93146d1](https://github.com/appium/appium/commit/93146d13a84439499464074bfff1d4c23bb48c82))
+
+
 ## [1.0.3](https://github.com/appium/appium/compare/@appium/http-server@1.0.2...@appium/http-server@1.0.3) (2026-12-09)
 
 **Note:** Version bump only for package @appium/http-server

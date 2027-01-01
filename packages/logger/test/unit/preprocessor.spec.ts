@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {describe, it, beforeEach} from 'node:test';
 
-import {SecureValuesPreprocessor} from '../../lib/secure-values-preprocessor.js';
+import {log, type MessageObject} from '../../lib/index.js';
+import {maskSecureValues, SecureValuesPreprocessor} from '../../lib/secure-values-preprocessor.js';
 
 describe('Log Internals', function () {
   let preprocessor: SecureValuesPreprocessor;
@@ -90,5 +91,30 @@ describe('Log Internals', function () {
     assert.strictEqual(issues.length, 3);
     assert.strictEqual(preprocessor.rules.length, 0);
     assert.strictEqual(preprocessor.preprocess(':yolo" yo Yolo yyolo'), ':yolo" yo Yolo yyolo');
+  });
+});
+
+describe('maskSecureValues', function () {
+  it('should mask each string without changing the rules of the global logger', async function () {
+    const messages: string[] = [];
+    const onLog = ({message}: MessageObject) => messages.push(message);
+    await log.loadSecureValuesPreprocessingRules([{text: 'kept', replacer: '###'}]);
+    log.on('log', onLog);
+    try {
+      const {issues, texts} = await maskSecureValues([{text: 'yolo', replacer: '***'}], ['a yolo', 'yolo kept']);
+      assert.deepStrictEqual(issues, []);
+      assert.deepStrictEqual(texts, ['a ***', '*** kept']);
+      log.silent('', 'kept yolo');
+      assert.deepStrictEqual(messages, ['### yolo']);
+    } finally {
+      log.off('log', onLog);
+      await log.loadSecureValuesPreprocessingRules([]);
+    }
+  });
+
+  it('should report rule issues', async function () {
+    const {issues, texts} = await maskSecureValues([{pattern: '^:('}], ['a']);
+    assert.strictEqual(issues.length, 1);
+    assert.deepStrictEqual(texts, ['a']);
   });
 });

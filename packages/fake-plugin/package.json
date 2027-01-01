@@ -1,7 +1,6 @@
 {
   "name": "@appium/fake-plugin",
-  "version": "5.1.0",
-  "gitHead": "f7b20335eab4022e5cbbb627ec86866a994444f8",
+  "version": "5.1.1",
   "description": "A fake Appium plugin",
   "keywords": [
     "android",
@@ -44,12 +43,12 @@
     "test:unit": "node --test --enable-source-maps --test-timeout=20000 \"./build/test/unit/**/*.spec.js\""
   },
   "dependencies": {
-    "@appium/base-plugin": "4.0.3",
-    "@appium/support": "8.0.3",
+    "@appium/base-plugin": "^4.0.4",
+    "@appium/support": "^8.1.0",
     "asyncbox": "7.1.0"
   },
   "devDependencies": {
-    "@appium/types": "3.1.0",
+    "@appium/types": "^3.2.0",
     "@types/express": "5.0.6"
   },
   "peerDependencies": {

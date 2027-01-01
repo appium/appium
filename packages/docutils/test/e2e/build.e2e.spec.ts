@@ -5,7 +5,7 @@
 
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {describe, it, before, after, type TestContext} from 'node:test';
+import {describe, it, before, after} from 'node:test';
 
 import {fs, tempDir} from '@appium/support';
 import * as YAML from 'yaml';
@@ -15,7 +15,7 @@ import {buildSite} from '../../lib/builder/index.js';
 import {build as buildCommand, init as initCommand, validate as validateCommand} from '../../lib/cli/command/index.js';
 import {DEFAULT_SITE_DIR, NAME_BIN, NAME_MKDOCS_YML, NAME_PACKAGE_JSON} from '../../lib/constants.js';
 import {stringifyYaml} from '../../lib/fs.js';
-import {init, initPython} from '../../lib/init.js';
+import {init} from '../../lib/init.js';
 import type {MkDocsYml} from '../../lib/model.js';
 
 /**
@@ -42,18 +42,6 @@ async function createDocsFile(projectDir: string, filename: string, content: str
   const docsDir = path.join(projectDir, 'docs');
   await fs.mkdirp(docsDir);
   await fs.writeFile(path.join(docsDir, filename), content, 'utf8');
-}
-
-/**
- * Helper function to ensure Python dependencies are installed
- */
-async function ensurePythonDeps(projectDir: string): Promise<boolean> {
-  try {
-    await initPython({cwd: projectDir});
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -96,7 +84,7 @@ describe('@appium/docutils build e2e', function () {
   });
 
   describe('buildSite', function () {
-    it('should build a site with mkdocs', async function (ctx: TestContext) {
+    it('should build a site with mkdocs', async function () {
       const projectDir = await createProjectDir(testDir, 'test1', {
         name: 'test-docs',
         version: '1.0.0',
@@ -116,9 +104,6 @@ describe('@appium/docutils build e2e', function () {
       });
 
       await createDocsFile(projectDir, 'index.md', '# Test Documentation\n\nThis is a test page.\n');
-      if (!(await ensurePythonDeps(projectDir))) {
-        return ctx.skip();
-      }
 
       // Build the site
       await buildSite({
@@ -130,7 +115,7 @@ describe('@appium/docutils build e2e', function () {
       await verifySiteBuilt(path.join(projectDir, DEFAULT_SITE_DIR), 'Test Documentation');
     });
 
-    it('should build a site with custom site-dir', async function (ctx: TestContext) {
+    it('should override the configured site_dir with the requested output directory', async function () {
       const customSiteDir = 'custom-site';
       const projectDir = await createProjectDir(testDir, 'test2', {
         name: 'test-docs-2',
@@ -143,7 +128,7 @@ describe('@appium/docutils build e2e', function () {
       await createMkdocsYml(projectDir, {
         site_name: 'Test Docs 2',
         docs_dir: 'docs',
-        site_dir: customSiteDir,
+        site_dir: DEFAULT_SITE_DIR,
         theme: {
           name: 'material',
         },
@@ -151,9 +136,6 @@ describe('@appium/docutils build e2e', function () {
       });
 
       await createDocsFile(projectDir, 'index.md', '# Test Documentation 2\n\nThis is another test page.\n');
-      if (!(await ensurePythonDeps(projectDir))) {
-        return ctx.skip();
-      }
 
       // Build the site with custom site-dir
       const customSiteDirPath = path.join(projectDir, customSiteDir);
@@ -165,6 +147,7 @@ describe('@appium/docutils build e2e', function () {
 
       // Verify the site was built in the custom directory
       await verifySiteBuilt(customSiteDirPath, 'Test Documentation 2');
+      assert.strictEqual(await fs.exists(path.join(projectDir, DEFAULT_SITE_DIR)), false);
     });
   });
 

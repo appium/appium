@@ -1,9 +1,11 @@
 import {util} from '@appium/support';
 import type {ExtensionType} from '@appium/types';
 import type {CliExtensionSubcommand} from 'appium/types/index.js';
+import {ArgumentTypeError} from 'argparse';
 
 import {
   DRIVER_TYPE,
+  EXT_SEARCH_ROOT_ARG,
   EXT_SUBCOMMAND_DOCTOR,
   EXT_SUBCOMMAND_INSTALL,
   EXT_SUBCOMMAND_LIST,
@@ -13,8 +15,9 @@ import {
   PLUGIN_TYPE,
 } from '../constants.js';
 import {INSTALL_TYPES} from '../extension/manifest/index.js';
-import {toParserArgs} from '../schema/cli-args.js';
-import type {ArgumentDefinitions} from '../schema/cli-args.js';
+import {type ArgumentDefinitions, toParserArgs} from '../schema/cli-args.js';
+import type {DeferredLogMessage} from '../utils/deferred-log.js';
+
 const DRIVER_EXAMPLE = 'xcuitest';
 const PLUGIN_EXAMPLE = 'images';
 
@@ -23,6 +26,24 @@ const PLUGIN_EXAMPLE = 'images';
  * Bad `argparse`! Bad!
  */
 const INSTALL_TYPES_ARRAY = [...INSTALL_TYPES];
+
+/** Also read by `parseExtSearchRoot`, before the parser with all arguments can be created. */
+export const extSearchRootArg: ArgumentDefinitions = new Map([
+  [
+    [EXT_SEARCH_ROOT_ARG],
+    {
+      dest: 'extSearchRoot',
+      type: (value: string) => {
+        if (!value) {
+          throw new ArgumentTypeError('the path must not be empty');
+        }
+        return value;
+      },
+      required: false,
+      help: 'Path to a Node.js project whose dependencies are searched for more drivers and plugins',
+    },
+  ],
+]);
 
 const EXTENSION_TYPES = new Set<ExtensionType>([DRIVER_TYPE, PLUGIN_TYPE]);
 
@@ -68,9 +89,11 @@ export const getExtensionArgs = util.memoize(function getExtensionArgs(): Record
  *
  * This includes schema-derived options and additional CLI-only options which
  * are intentionally disallowed in config files.
+ *
+ * @param onWarning - Called with the log line when a numeric server argument is coerced
  */
-export function getServerArgs(): ArgumentDefinitions {
-  return new Map([...toParserArgs(), ...serverArgsDisallowedInConfig]);
+export function getServerArgs(onWarning?: (message: DeferredLogMessage) => void): ArgumentDefinitions {
+  return new Map([...toParserArgs(onWarning), ...serverArgsDisallowedInConfig]);
 }
 
 /**
@@ -79,6 +102,7 @@ export function getServerArgs(): ArgumentDefinitions {
 function makeListArgs(type: ExtensionType): ArgumentDefinitions {
   return new Map([
     ...globalExtensionArgs,
+    ...extSearchRootArg,
     [
       ['--installed'],
       {
@@ -249,6 +273,7 @@ function makeRunArgs(type: ExtensionType): ArgumentDefinitions {
  * These don't make sense in the context of a config file for obvious reasons.
  */
 const serverArgsDisallowedInConfig: ArgumentDefinitions = new Map([
+  ...extSearchRootArg,
   [
     ['--show-build-info'],
     {

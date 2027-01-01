@@ -5,12 +5,35 @@ import {fs, tempDir} from '@appium/support';
 
 import {stripColorCodes} from '../../lib/logsink.js';
 import {
+  type AppiumRunError,
   formatAppiumArgErrorOutput,
   readAppiumArgErrorFixture,
   runAppiumRaw,
   SERVER_START_TEST_TIMEOUT_MS,
   startAppiumServer,
 } from './e2e-helpers.js';
+
+// An unexpectedly accepted argument may start a server; bound the child process lifetime.
+const INVALID_ARGUMENT_EXEC_OPTS = {timeout: 30000, killSignal: 'SIGKILL'} as const;
+
+/** Require a non-zero exit and a diagnostic identifying the rejected argument and value. */
+function assertArgumentError(
+  result: {stdout: string; stderr: string} | AppiumRunError,
+  errorFragment: string,
+  value: string,
+): string {
+  assert.ok(result instanceof Error, 'invalid argument must reject');
+  assert.ok(
+    typeof result.code === 'number' && result.code > 0,
+    `expected a positive exit code: ${result.originalMessage}`,
+  );
+  const diagnostic = stripColorCodes(result.stderr);
+  const errorStart = diagnostic.indexOf(errorFragment);
+  assert.ok(errorStart >= 0, `expected diagnostic containing ${errorFragment}`);
+  // The numeric argument diagnostic renders its rejected value in a multiline code frame.
+  assert.ok(diagnostic.slice(errorStart + errorFragment.length).includes(value), `expected rejected value ${value}`);
+  return result.stderr;
+}
 
 describe('argument parsing', function () {
   let appiumHome: string;
@@ -53,17 +76,18 @@ describe('argument parsing', function () {
     describe('when color output is supported', function () {
       it('should output a fancy error message', async function () {
         const result = await runAppiumRaw(appiumHome, ['--port=sheep'], {
+          ...INVALID_ARGUMENT_EXEC_OPTS,
           env: {FORCE_COLOR: '1'},
         });
-        const actual = 'stderr' in result ? result.stderr : '';
+        const actual = assertArgumentError(result, 'argument --port/-p:', 'sheep');
         assert.notStrictEqual(stripColorCodes(actual), actual);
       });
     });
 
     describe('when color output is unsupported', function () {
       it('should output a colorless yet fancy error message', async function () {
-        const result = await runAppiumRaw(appiumHome, ['--port=sheep'], {});
-        const actual = 'stderr' in result ? result.stderr : '';
+        const result = await runAppiumRaw(appiumHome, ['--port=sheep'], INVALID_ARGUMENT_EXEC_OPTS);
+        const actual = assertArgumentError(result, 'argument --port/-p:', 'sheep');
         assert.strictEqual(stripColorCodes(actual), actual);
       });
     });
@@ -72,10 +96,10 @@ describe('argument parsing', function () {
   describe('when the user provides a value for a boolean argument', function () {
     it('should output a basic error message', async function () {
       const [runResult, expected] = await Promise.all([
-        runAppiumRaw(appiumHome, ['--relaxed-security=sheep'], {}),
+        runAppiumRaw(appiumHome, ['--relaxed-security=sheep'], INVALID_ARGUMENT_EXEC_OPTS),
         readAppiumArgErrorFixture('cli/cli-error-output-boolean.txt'),
       ]);
-      const actual = 'stderr' in runResult ? runResult.stderr : '';
+      const actual = assertArgumentError(runResult, 'argument --relaxed-security:', 'sheep');
       assert.strictEqual(formatAppiumArgErrorOutput(actual), expected);
     });
   });
@@ -83,10 +107,10 @@ describe('argument parsing', function () {
   describe('when the user provides an unknown argument', function () {
     it('should output a basic error message', async function () {
       const [runResult, expected] = await Promise.all([
-        runAppiumRaw(appiumHome, ['--pigs=sheep'], {}),
+        runAppiumRaw(appiumHome, ['--pigs=sheep'], INVALID_ARGUMENT_EXEC_OPTS),
         readAppiumArgErrorFixture('cli/cli-error-output-unknown.txt'),
       ]);
-      const actual = 'stderr' in runResult ? runResult.stderr : '';
+      const actual = assertArgumentError(runResult, 'Unrecognized arguments: --pigs=', 'sheep');
       assert.strictEqual(formatAppiumArgErrorOutput(actual), expected);
     });
   });

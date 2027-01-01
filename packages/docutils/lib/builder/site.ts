@@ -9,7 +9,14 @@ import path from 'node:path';
 
 import type {TeenProcessExecOptions} from 'teen_process';
 
-import {DEFAULT_SITE_DIR, NAME_BIN, NAME_MKDOCS, NAME_MKDOCS_YML} from '../constants.js';
+import {
+  DEFAULT_SERVE_HOST,
+  DEFAULT_SERVE_PORT,
+  DEFAULT_SITE_DIR,
+  NAME_BIN,
+  NAME_MKDOCS,
+  NAME_MKDOCS_YML,
+} from '../constants.js';
 import {DocutilsError} from '../error.js';
 import {findMkDocsYml, isMkDocsInstalled, readMkDocsYml, requirePython} from '../fs.js';
 import {getLogger} from '../logger.js';
@@ -28,7 +35,9 @@ export interface BuildMkDocsOpts {
   mkdocsYml?: string;
 
   /**
-   * Path to output directory
+   * Path to output directory. MkDocs resolves a relative path against the directory of `mkdocs.yml`.
+   *
+   * Ignored when `serve` is `true`, since `mkdocs serve` has no such option.
    */
   siteDir?: string;
 
@@ -57,6 +66,22 @@ export interface BuildMkDocsOpts {
   serve?: boolean;
 
   /**
+   * Port for `mkdocs serve`
+   *
+   * If neither `port` nor `host` is given, MkDocs uses `dev_addr` from `mkdocs.yml` or its own default.
+   * @defaultValue 8000 if only `host` is given
+   */
+  port?: number;
+
+  /**
+   * IP address (IPv4 or IPv6) or `localhost` for `mkdocs serve`; MkDocs rejects other host names
+   *
+   * If neither `port` nor `host` is given, MkDocs uses `dev_addr` from `mkdocs.yml` or its own default.
+   * @defaultValue localhost if only `port` is given
+   */
+  host?: string;
+
+  /**
    * Extra options for {@linkcode teen_process.exec}
    */
   execOpts?: TeenProcessExecOptions;
@@ -76,6 +101,8 @@ export async function buildSite({
   siteDir,
   cwd = process.cwd(),
   serve = false,
+  port,
+  host,
   serveOpts,
   execOpts,
 }: BuildMkDocsOpts = {}) {
@@ -93,28 +120,32 @@ export async function buildSite({
     throw new DocutilsError(`Could not find ${NAME_MKDOCS_YML} from ${cwd}; please run "${NAME_BIN} init"`);
   }
   const mkdocsArgs = ['-f', mkDocsYmlPath];
-  if (siteDir) {
-    mkdocsArgs.push('-d', siteDir);
-  }
   if (serve) {
+    if (siteDir) {
+      log.warn('Ignoring site dir %s: mkdocs serve builds into a temporary directory', siteDir);
+    }
+    if (port !== undefined || host !== undefined) {
+      mkdocsArgs.push('-a', `${host ?? DEFAULT_SERVE_HOST}:${port ?? DEFAULT_SERVE_PORT}`);
+    }
     // unsure about how SIGHUP is handled here
     await doServe(pythonPath, mkdocsArgs, serveOpts);
   } else {
+    if (siteDir) {
+      mkdocsArgs.push('-d', siteDir);
+    }
     log.info('Building site...');
     await doBuild(pythonPath, mkdocsArgs, execOpts);
-    let relSiteDir;
-    if (siteDir) {
-      relSiteDir = relative(cwd, siteDir);
-    } else {
+    if (!siteDir) {
       ({site_dir: siteDir} = await readMkDocsYml(mkDocsYmlPath));
       if (siteDir) {
         log.debug('Found site_dir %s', siteDir);
-        relSiteDir = relative(path.dirname(mkDocsYmlPath), siteDir);
       } else {
         log.warn('No site_dir specified in args or %s; using default site_dir: %s', NAME_MKDOCS_YML, DEFAULT_SITE_DIR);
-        relSiteDir = relative(cwd, DEFAULT_SITE_DIR);
+        siteDir = DEFAULT_SITE_DIR;
       }
     }
+    // MkDocs resolves a relative site dir against the directory of mkdocs.yml
+    const relSiteDir = relative(cwd, path.resolve(path.dirname(mkDocsYmlPath), siteDir));
     log.success('Finished building site into %s (%dms)', relSiteDir, stop());
   }
 }

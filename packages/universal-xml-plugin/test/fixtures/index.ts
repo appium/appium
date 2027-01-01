@@ -23,6 +23,7 @@ export const FIXTURES = {
   XML_ANDROID_SIBLINGS_TRANSFORMED: 'android-siblings-transformed.xml',
   XML_ANDROID_NESTED: 'android-nested.xml',
   XML_ANDROID_NESTED_TRANSFORMED: 'android-nested-transformed.xml',
+  XML_ANDROID_HIDDEN_SIBLINGS: 'android-hidden-siblings.xml',
   XML_WEBVIEW: 'web-view.xml',
 } as const;
 

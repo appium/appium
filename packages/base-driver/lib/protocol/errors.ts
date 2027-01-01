@@ -907,7 +907,9 @@ export function errorFromW3CJsonCode(
 /**
  * Convert an Appium error to proper W3C HTTP response
  *
- * @param err The error that needs to be translated
+ * @param err The error that needs to be translated. A `ProxyRequestError` is unwrapped, so the
+ * response contains the downstream error, or `unknown error` if the downstream response is not
+ * a valid W3C error
  */
 export function getResponseForW3CError(err: any): [number, {value: W3CError}] {
   const protocolErrorToResponse: (e: ProtocolError) => [number, {value: W3CError}] = (e: ProtocolError) => [
@@ -922,15 +924,16 @@ export function getResponseForW3CError(err: any): [number, {value: W3CError}] {
     },
   ];
 
-  // err is ProtocolError
-  if (['error', 'w3cStatus'].every((prop) => Object.hasOwn(err, prop))) {
+  // err is ProtocolError. Anything can be thrown, including null and undefined
+  if (['error', 'w3cStatus'].every((prop) => Object.hasOwn(err ?? {}, prop))) {
     return protocolErrorToResponse(err);
   }
 
-  // err is ProxyRequestError
-  if (Object.hasOwn(err, 'getActualError') && typeof err.getActualError === 'function') {
+  // err is ProxyRequestError. getActualError comes from the class prototype, so it is never an
+  // own property of the error
+  if (typeof err?.getActualError === 'function') {
     return protocolErrorToResponse(err.getActualError());
   }
 
-  return protocolErrorToResponse(new UnknownError(err.message, err));
+  return protocolErrorToResponse(new UnknownError(err?.message, err));
 }

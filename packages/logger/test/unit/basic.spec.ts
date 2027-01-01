@@ -219,6 +219,36 @@ describe('basic', function () {
       });
     });
 
+    it('keeps every error stack in argument order', function () {
+      const first = new Error('operation failed');
+      const second = new Error('cleanup failed');
+      log.error('worker', first, 'during shutdown', second);
+
+      assert.strictEqual(log.record.at(-1)?.message, `${first.stack}\n${second.stack}\n during shutdown`);
+    });
+
+    it('treats format specifiers in an error stack as literal text', function () {
+      const err = new Error('unknown token %s');
+      log.error('worker', err, 'while parsing');
+
+      assert.strictEqual(log.record.at(-1)?.message, `${err.stack}\n while parsing`);
+    });
+
+    it('formats the caller message when an error is also logged', function () {
+      const err = new Error('unknown token %s');
+      log.error('worker', 'failed to stop %s', 'session', err);
+
+      assert.strictEqual(log.record.at(-1)?.message, `${err.stack}\n failed to stop session`);
+    });
+
+    it('logs the stack of a frozen error', function () {
+      const err = Object.freeze(new Error('read only'));
+      log.log('verbose', 'oops', err);
+
+      assert.ok(err.stack);
+      assert.strictEqual(log.record.at(-1)?.message, `${err.stack}\n`);
+    });
+
     it('replaces sensitive messages', async function () {
       log.updateAsyncStorage({isSensitive: true}, true);
       log.log('verbose', 'test', markSensitive('log 1'));

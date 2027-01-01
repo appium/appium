@@ -16,6 +16,8 @@ import {BASEDRIVER_VER} from './version.js';
 
 const CACHED_APPS_MAX_AGE_MS = 1000 * 60 * toNaturalNumber(60 * 24, 'APPIUM_APPS_CACHE_MAX_AGE');
 const MAX_CACHED_APPS = toNaturalNumber(1024, 'APPIUM_APPS_CACHE_MAX_ITEMS');
+// The time a session has to install an app after another session has replaced it in the cache
+const REPLACED_APPS_MAX_AGE_MS = Math.min(CACHED_APPS_MAX_AGE_MS, 1000 * 60 * 10);
 const HTTP_STATUS_NOT_MODIFIED = 304;
 const DEFAULT_REQ_HEADERS: RawAxiosRequestHeaders = Object.freeze({
   'user-agent': `Appium (BaseDriver v${BASEDRIVER_VER})`,
@@ -25,7 +27,13 @@ const APPLICATIONS_CACHE = new LRUCache<string, CachedAppInfoEntry>({
   max: MAX_CACHED_APPS,
   ttl: CACHED_APPS_MAX_AGE_MS, // expire after 24 hours
   updateAgeOnGet: true,
-  dispose: ({fullPath}, app) => {
+  dispose: ({fullPath}, app, reason) => {
+    if (reason === 'delete') {
+      if (fullPath) {
+        scheduleReplacedAppRemoval(fullPath, app);
+      }
+      return;
+    }
     logger.info(`The application '${app}' cached at '${fullPath}' has ` + `expired after ${CACHED_APPS_MAX_AGE_MS}ms`);
     if (fullPath) {
       void fs.rimraf(fullPath);
@@ -34,6 +42,8 @@ const APPLICATIONS_CACHE = new LRUCache<string, CachedAppInfoEntry>({
   noDisposeOnSet: true,
 });
 const APPLICATIONS_CACHE_GUARD = new AsyncLock();
+/** Local paths of the apps, which are not in the cache anymore, and the timers to delete them. */
+const REPLACED_APPS = new Map<string, NodeJS.Timeout>();
 const SANITIZE_REPLACEMENT = '-';
 const DEFAULT_BASENAME = 'appium-app';
 const APP_DOWNLOAD_TIMEOUT_MS = 120 * 1000;
@@ -46,11 +56,11 @@ const SURROUNDING_QUOTES_PATTERN = /^["']|["']$/g;
 const ESCAPED_CHAR_PATTERN = /\\(.)/g;
 
 process.on('exit', () => {
-  if (APPLICATIONS_CACHE.size === 0) {
+  const appPaths = [...[...APPLICATIONS_CACHE.values()].map(({fullPath}) => fullPath), ...REPLACED_APPS.keys()];
+  if (appPaths.length === 0) {
     return;
   }
 
-  const appPaths = [...APPLICATIONS_CACHE.values()].map(({fullPath}) => fullPath);
   logger.debug(`Performing cleanup of ${util.pluralize('cached application', appPaths.length, true)}`);
   for (const appPath of appPaths) {
     if (!appPath) {
@@ -150,7 +160,7 @@ export async function configureApp(
   const appCacheKey = toCacheKey(app);
 
   return await APPLICATIONS_CACHE_GUARD.acquire(appCacheKey, async () => {
-    const cachedAppInfo = APPLICATIONS_CACHE.get(appCacheKey);
+    let cachedAppInfo = APPLICATIONS_CACHE.get(appCacheKey);
     if (cachedAppInfo) {
       logger.debug(`Cached app data: ${JSON.stringify(cachedAppInfo, null, 2)}`);
     }
@@ -200,6 +210,8 @@ export async function configureApp(
               `or its integrity has been damaged. Deleting it from the internal cache`,
           );
           APPLICATIONS_CACHE.delete(appCacheKey);
+          // The damaged file still exists, so onPostProcess must not get it as a cached one
+          cachedAppInfo = undefined;
 
           if (!stream.closed) {
             stream.destroy();
@@ -250,17 +262,11 @@ export async function configureApp(
       packageHash = await calculateFileIntegrity(newApp);
     }
 
-    const storeAppInCache = async (appPathToCache: string): Promise<string> => {
-      const cachedFullPath = cachedAppInfo?.fullPath;
-      if (cachedFullPath && cachedFullPath !== appPathToCache) {
-        await fs.rimraf(cachedFullPath);
-      }
-      const integrity: {file?: string; folder?: number} = {};
-      if ((await fs.stat(appPathToCache)).isDirectory()) {
-        integrity.folder = await calculateFolderIntegrity(appPathToCache);
-      } else {
-        integrity.file = await calculateFileIntegrity(appPathToCache);
-      }
+    const storeAppInCache = async (
+      appPathToCache: string,
+      knownIntegrity?: CachedAppInfoEntry['integrity'],
+    ): Promise<string> => {
+      const integrity = knownIntegrity ?? (await calculateIntegrity(appPathToCache));
       APPLICATIONS_CACHE.set(appCacheKey, {
         ...remoteAppProps,
         timestamp: Date.now(),
@@ -268,6 +274,11 @@ export async function configureApp(
         integrity,
         fullPath: appPathToCache,
       });
+      cancelReplacedAppRemoval(appPathToCache);
+      const replacedPath = cachedAppInfo?.fullPath;
+      if (replacedPath && replacedPath !== appPathToCache) {
+        scheduleReplacedAppRemoval(replacedPath, appCacheKey);
+      }
       return appPathToCache;
     };
 
@@ -278,6 +289,7 @@ export async function configureApp(
         originalAppLink,
         headers: structuredClone(headers) as HTTPHeaders,
         appPath: newApp,
+        packageHash,
       };
       const result = await onPostProcess(postProcessArg);
       return !result?.appPath || app === result?.appPath || !(await fs.exists(result?.appPath))
@@ -286,13 +298,52 @@ export async function configureApp(
     }
 
     verifyAppExtension(newApp, supportedAppExtensions);
+    if (isUrl && cachedAppInfo?.fullPath && (await isSameDownload(cachedAppInfo, newApp, packageHash))) {
+      logger.info(`The downloaded application is the same as the cached one. Reusing '${cachedAppInfo.fullPath}'`);
+      const cachedPath = await storeAppInCache(cachedAppInfo.fullPath, cachedAppInfo.integrity);
+      await fs.rimraf(newApp);
+      return cachedPath;
+    }
     return appCacheKey !== toCacheKey(newApp) && (packageHash || Object.values(remoteAppProps).some(Boolean))
-      ? await storeAppInCache(newApp)
+      ? await storeAppInCache(newApp, packageHash ? {file: packageHash} : undefined)
       : newApp;
   });
 }
 
 // #region Private helpers
+
+/**
+ * Deletes the local copy of an app, which is not in the cache anymore. It does not happen immediately,
+ * because `configureApp` has already returned this path to other sessions, and they might still
+ * be about to install the app.
+ */
+function scheduleReplacedAppRemoval(appPath: string, appCacheKey: string): void {
+  if (REPLACED_APPS.has(appPath)) {
+    return;
+  }
+  const timer = setTimeout(async () => {
+    try {
+      await APPLICATIONS_CACHE_GUARD.acquire(appCacheKey, async () => {
+        // A session might have returned the app to the cache while this call was waiting for the lock
+        if (REPLACED_APPS.get(appPath) === timer) {
+          await fs.rimraf(appPath);
+          REPLACED_APPS.delete(appPath);
+        }
+      });
+    } catch (e) {
+      // There is one more attempt when the process exits
+      logger.warn(`Cannot delete the replaced application at '${appPath}': ${(e as Error).message}`);
+    }
+  }, REPLACED_APPS_MAX_AGE_MS);
+  timer.unref();
+  REPLACED_APPS.set(appPath, timer);
+}
+
+/** Keeps an app whose path has been returned to the cache, for example after a rollback to the previous build. */
+function cancelReplacedAppRemoval(appPath: string): void {
+  clearTimeout(REPLACED_APPS.get(appPath));
+  REPLACED_APPS.delete(appPath);
+}
 
 function parseAppLink(appLink: string): URL | null {
   try {
@@ -478,6 +529,12 @@ function verifyAppExtension(app: string, supportedAppExtensions: string[]): stri
   );
 }
 
+async function calculateIntegrity(appPath: string): Promise<{file?: string; folder?: number}> {
+  return (await fs.stat(appPath)).isDirectory()
+    ? {folder: await calculateFolderIntegrity(appPath)}
+    : {file: await calculateFileIntegrity(appPath)};
+}
+
 async function calculateFolderIntegrity(folderPath: string): Promise<number> {
   let count = 0;
   for await (const _entry of fs.glob('**/*', {cwd: folderPath, lazy: true})) {
@@ -488,6 +545,28 @@ async function calculateFolderIntegrity(folderPath: string): Promise<number> {
 
 async function calculateFileIntegrity(filePath: string): Promise<string> {
   return await fs.hash(filePath);
+}
+
+/**
+ * Whether the downloaded file is a copy of the undamaged cached one. It happens if the web server
+ * does not support conditional requests.
+ */
+async function isSameDownload(
+  {fullPath, integrity}: CachedAppInfoEntry,
+  downloadedPath: string,
+  downloadedHash: string | null,
+): Promise<boolean> {
+  return (
+    !!fullPath &&
+    !!downloadedHash &&
+    // `packageHash` is not enough here, because onPostProcess might have changed the cached file
+    !!integrity &&
+    'file' in integrity &&
+    downloadedHash === integrity.file &&
+    downloadedPath !== fullPath &&
+    path.basename(downloadedPath) === path.basename(fullPath) &&
+    (await isAppIntegrityOk(fullPath, integrity))
+  );
 }
 
 async function isAppIntegrityOk(

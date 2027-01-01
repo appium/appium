@@ -93,13 +93,14 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
 
     // Only track actual strings — `undefined` would make every automationName-less entry a "duplicate".
     if (typeof automationName === 'string') {
-      if (this.knownAutomationNames.has(automationName)) {
+      const normalizedName = automationName.toLowerCase();
+      if (this.knownAutomationNames.has(normalizedName)) {
         problems.push({
           err: 'Multiple drivers claim support for the same automationName',
           val: automationName,
         });
       }
-      this.knownAutomationNames.add(automationName);
+      this.knownAutomationNames.add(normalizedName);
     }
 
     return problems;

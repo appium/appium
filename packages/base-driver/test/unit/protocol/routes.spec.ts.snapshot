@@ -567,7 +567,8 @@ exports[`Routes > ensure protocol consistency > should not change protocol betwe
   },
   "/session/:sessionId/appium/device/system_time": {
     "GET": {
-      "command": "getDeviceTime"
+      "command": "getDeviceTime",
+      "payloadParams": {}
     },
     "POST": {
       "command": "getDeviceTime",

@@ -54,4 +54,5 @@ export type {
   ZipEntry,
   ZipOptions,
   ZipSourceOptions,
+  ZipStreamSource,
 } from './zip.js';

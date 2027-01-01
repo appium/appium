@@ -12,9 +12,9 @@ import type {
 import {AppiumDriver, type AppiumDriverConstraints} from '../appium.js';
 import {injectAppiumSymlinks} from '../cli/extension-command.js';
 import {listExtensionData, runExtensionCommand} from '../cli/extension.js';
-import {ArgParser, getParser} from '../cli/parser.js';
+import {ArgParser, getParser, parseExtSearchRoot} from '../cli/parser.js';
 import {runSetupCommand} from '../cli/setup-command.js';
-import {SERVER_SUBCOMMAND} from '../constants.js';
+import {EXT_SEARCH_ROOT_ARG, EXT_SUBCOMMAND_LIST, SERVER_SUBCOMMAND} from '../constants.js';
 import {type ExtensionConfigs, loadExtensions} from '../extension/index.js';
 import {log as logger} from '../logger.js';
 import {init as logsinkInit} from '../logsink.js';
@@ -27,10 +27,11 @@ import {
   isSetupCommandArgs,
 } from '../schema/cli-args-guards.js';
 import {getDefaultsForSchema} from '../schema/schema.js';
+import type {DeferredLogMessage} from '../utils/deferred-log.js';
 import {defaultsDeep, resolveAppiumHome} from '../utils/index.js';
 import {readConfigFile} from './config-file.js';
 import type {InitResult, PreConfigArgs} from './init-types.js';
-import {determineAppiumHomeSource, preflightChecks} from './main-helpers.js';
+import {determineAppiumHomeSource, emitDeferredLogWarnings, preflightChecks} from './main-helpers.js';
 import {adjustNodePath, requireDir, showDebugInfo} from './node-helpers.js';
 import {getNonDefaultServerArgs, showConfig} from './startup-config.js';
 
@@ -58,10 +59,14 @@ export class AppiumInitializer {
 
     adjustNodePath();
 
-    const {driverConfig, pluginConfig} = await loadExtensions(appiumHome, listExtensionData);
+    const extSearchRoot = args ? this.getProgrammaticExtSearchRoot(args as PreConfigArgs) : parseExtSearchRoot();
+    const {driverConfig, pluginConfig} = await loadExtensions(appiumHome, listExtensionData, extSearchRoot);
 
-    const {preConfigArgs, throwInsteadOfExit} = await this.parsePreConfigArgs(args);
+    const {preConfigArgs, throwInsteadOfExit, warnings} = await this.parsePreConfigArgs(args);
     this.throwInsteadOfExit = throwInsteadOfExit;
+    if (driverConfig.manifest.loadError) {
+      throw driverConfig.manifest.loadError;
+    }
 
     const configResult = await readConfigFile(preConfigArgs.configFile);
     this.assertConfigFileOk(configResult);
@@ -74,6 +79,7 @@ export class AppiumInitializer {
         pluginConfig,
         appiumHome,
         appiumHomeSourceName,
+        warnings,
       );
     }
 
@@ -91,7 +97,9 @@ export class AppiumInitializer {
   private async parsePreConfigArgs<
     Cmd extends CliCommand,
     SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void,
-  >(args?: Args<Cmd, SubCmd>): Promise<{preConfigArgs: PreConfigArgs; throwInsteadOfExit: boolean}> {
+  >(
+    args?: Args<Cmd, SubCmd>,
+  ): Promise<{preConfigArgs: PreConfigArgs; throwInsteadOfExit: boolean; warnings: DeferredLogMessage[]}> {
     const parser = await getParser();
     let throwInsteadOfExit = false;
 
@@ -105,10 +113,25 @@ export class AppiumInitializer {
         subcommand: args.subcommand ?? SERVER_SUBCOMMAND,
       } as PreConfigArgs;
       ArgParser.normalizeServerArgs(preConfigArgs);
-      return {preConfigArgs, throwInsteadOfExit};
+      return {preConfigArgs, throwInsteadOfExit, warnings: []};
     }
 
-    return {preConfigArgs: parser.parseArgs() as PreConfigArgs, throwInsteadOfExit};
+    const {args: preConfigArgs, warnings} = parser.parseArgsWithWarnings();
+    return {preConfigArgs: preConfigArgs as PreConfigArgs, throwInsteadOfExit, warnings};
+  }
+
+  private getProgrammaticExtSearchRoot(args: PreConfigArgs): string | undefined {
+    if (args.extSearchRoot === undefined) {
+      return undefined;
+    }
+    const command =
+      (isDriverCommandArgs(args) && args.driverCommand) ||
+      (isPluginCommandArgs(args) && args.pluginCommand) ||
+      (args.subcommand ?? SERVER_SUBCOMMAND);
+    if (command !== SERVER_SUBCOMMAND && command !== EXT_SUBCOMMAND_LIST) {
+      throw new TypeError(`The '${EXT_SEARCH_ROOT_ARG}' argument is not supported by the '${command}' command`);
+    }
+    return args.extSearchRoot;
   }
 
   private assertConfigFileOk(configResult: Awaited<ReturnType<typeof readConfigFile>>): void {
@@ -133,6 +156,7 @@ export class AppiumInitializer {
     pluginConfig: ExtensionConfigs['pluginConfig'],
     appiumHome: string,
     appiumHomeSourceName: string,
+    warnings: DeferredLogMessage[],
   ): Promise<InitResult<Cmd>> {
     const defaults = getDefaultsForSchema(false);
     const serverArgs = defaultsDeep(
@@ -145,6 +169,7 @@ export class AppiumInitializer {
     if (preConfigArgs.showConfig) {
       showConfig(getNonDefaultServerArgs(preConfigArgs as Args), configResult, defaults, serverArgs);
       this.printValidationSummaries(driverConfig, pluginConfig);
+      await emitDeferredLogWarnings(warnings, serverArgs.logFilters);
       return {} as InitResult<Cmd>;
     }
 
@@ -155,6 +180,7 @@ export class AppiumInitializer {
         appiumHome,
       });
       this.printValidationSummaries(driverConfig, pluginConfig);
+      await emitDeferredLogWarnings(warnings, serverArgs.logFilters);
       return {} as InitResult<Cmd>;
     }
 
@@ -162,6 +188,8 @@ export class AppiumInitializer {
     // Deferred from loadExtensions() so these render through the now-active (Winston-backed) logger.
     this.printValidationSummaries(driverConfig, pluginConfig);
     await this.applyLogFilters(serverArgs);
+    // Filters are already loaded. Passing them again would swallow a bad rule.
+    await emitDeferredLogWarnings(warnings);
 
     if (!serverArgs.noPermsCheck) {
       await requireDir(appiumHome, true, appiumHomeSourceName);
@@ -180,11 +208,14 @@ export class AppiumInitializer {
     } as InitResult<Cmd>;
   }
 
-  /** Renders each config's pending `loadExtensions()`-time validation summary via the raw logger. */
+  /** Renders the messages which `loadExtensions()` left pending in the manifest and each config via the raw logger. */
   private printValidationSummaries(
     driverConfig: ExtensionConfigs['driverConfig'],
     pluginConfig: ExtensionConfigs['pluginConfig'],
   ): void {
+    for (const warning of driverConfig.manifest.loadWarnings) {
+      logger.warn(warning);
+    }
     driverConfig.printValidationSummary(logger);
     pluginConfig.printValidationSummary(logger);
   }

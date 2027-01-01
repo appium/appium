@@ -1,81 +1,48 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {describe, it, before, after, beforeEach} from 'node:test';
+import {describe, it} from 'node:test';
 
 import {fs, tempDir} from '@appium/support';
-import type {AnyManifestDataVersion} from 'appium/types/index.js';
 import * as YAML from 'yaml';
 
-import {
-  CACHE_DIR_RELATIVE_PATH,
-  CURRENT_SCHEMA_REV,
-  DRIVER_TYPE,
-  EXT_SUBCOMMAND_LIST as LIST,
-} from '../../lib/constants.js';
-import {FAKE_DRIVER_DIR} from '../helpers.js';
-import {installLocalExtension, runAppiumJson} from './e2e-helpers.js';
+import {CURRENT_SCHEMA_REV, DRIVER_TYPE, EXT_SUBCOMMAND_LIST as LIST} from '../../lib/constants.js';
+import {MANIFEST_RELATIVE_PATH} from '../../lib/utils/index.js';
+import {FAKE_DRIVER_DIR, FAKE_PLUGIN_DIR} from '../helpers.js';
+import {linkExtensions, runAppiumJson} from './e2e-helpers.js';
+
+interface FixtureManifest {
+  schemaRev: number;
+  drivers: {fake: {installPath?: string}};
+  plugins: {fake: {installPath?: string}};
+}
 
 describe('manifest handling', function () {
-  let appiumHome: string;
-  let manifestPath: string;
-  let runList: (args?: string[]) => Promise<Record<string, unknown>>;
+  it('restores both driver and plugin paths when upgrading a revision 2 manifest', async function (t) {
+    const home = await tempDir.openDir();
+    t.after(() => fs.rimraf(home));
+    await linkExtensions(home, [FAKE_DRIVER_DIR, FAKE_PLUGIN_DIR]);
+    const manifestPath = path.join(home, MANIFEST_RELATIVE_PATH);
+    const readManifest = async (): Promise<FixtureManifest> => YAML.parse(await fs.readFile(manifestPath, 'utf8'));
+    const list = () => runAppiumJson(home, [DRIVER_TYPE, LIST, '--installed']);
 
-  async function resetAppiumHome() {
-    await fs.rimraf(appiumHome);
-    await fs.mkdirp(appiumHome);
-  }
+    await list();
+    const original = await readManifest();
+    const driverPath = original.drivers.fake.installPath;
+    const pluginPath = original.plugins.fake.installPath;
+    assert.ok(driverPath);
+    assert.ok(pluginPath);
 
-  before(async function () {
-    appiumHome = await tempDir.openDir();
-    manifestPath = path.join(appiumHome, CACHE_DIR_RELATIVE_PATH, 'extensions.yaml');
-    const run = runAppiumJson(appiumHome);
-    runList = async (args = []) => run([DRIVER_TYPE, LIST, ...args]) as Promise<Record<string, unknown>>;
-  });
+    // Keep the installed packages intact and downgrade only the cached manifest.
+    original.schemaRev = 2;
+    delete original.drivers.fake.installPath;
+    delete original.plugins.fake.installPath;
+    await fs.writeFile(manifestPath, YAML.stringify(original));
 
-  async function readManifest(): Promise<AnyManifestDataVersion> {
-    return YAML.parse(await fs.readFile(manifestPath, 'utf8')) as AnyManifestDataVersion;
-  }
-
-  after(async function () {
-    await fs.rimraf(appiumHome);
-  });
-
-  describe('migration', function () {
-    beforeEach(async function () {
-      await resetAppiumHome();
-      await fs.mkdirp(path.dirname(manifestPath));
-    });
-
-    describe('from schema rev 2', function () {
-      let manifest: AnyManifestDataVersion;
-
-      before(async function () {
-        await installLocalExtension(appiumHome, DRIVER_TYPE, FAKE_DRIVER_DIR);
-        const list = await runList();
-        assert.ok(list.fake);
-
-        let tmpManifest = await readManifest();
-        tmpManifest.schemaRev = 2;
-        const drivers = tmpManifest.drivers as Record<string, {installPath?: string}>;
-        if (drivers?.fake) {
-          delete drivers.fake.installPath;
-        }
-        await fs.writeFile(manifestPath, YAML.stringify(tmpManifest));
-        tmpManifest = await readManifest();
-        assert.strictEqual(tmpManifest.schemaRev, 2);
-        assert.ok(!(tmpManifest.drivers as Record<string, {installPath?: string}>)?.fake?.installPath);
-        await runList();
-        manifest = await readManifest();
-      });
-
-      it('should add an "installPath" field to each extension', function () {
-        const drivers = manifest.drivers as Record<string, {installPath?: string}>;
-        assert.strictEqual(typeof drivers?.fake?.installPath, 'string');
-      });
-
-      it('should update the manifest file to the latest schema revision', function () {
-        assert.strictEqual(manifest.schemaRev, CURRENT_SCHEMA_REV);
-      });
-    });
+    const installed = await list();
+    assert.ok(installed && typeof installed === 'object' && 'fake' in installed);
+    const upgraded = await readManifest();
+    assert.strictEqual(upgraded.schemaRev, CURRENT_SCHEMA_REV);
+    assert.strictEqual(upgraded.drivers.fake.installPath, driverPath);
+    assert.strictEqual(upgraded.plugins.fake.installPath, pluginPath);
   });
 });

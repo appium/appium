@@ -33,6 +33,8 @@ const DRIVERS_ONLY_MACOS = ['xcuitest', 'safari', 'mac2'];
 
 const DRIVERS_ONLY_WINDOWS = ['wincore'];
 
+const DRIVERS_ONLY_LINUX = ['linux'];
+
 /**
  * Plugin names listed in KNOWN_PLUGINS to install by default.
  */
@@ -53,6 +55,10 @@ export function getPresetDrivers(presetName: Exclude<CliCommandSetupSubcommand, 
 
     if (DRIVERS_ONLY_WINDOWS.includes(driver)) {
       return system.isWindows();
+    }
+
+    if (DRIVERS_ONLY_LINUX.includes(driver)) {
+      return system.isLinux();
     }
 
     return true;

@@ -146,6 +146,9 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   /** Inner driver teardowns that are still running */
   private readonly pendingTeardowns = new Set<Promise<unknown>>();
 
+  /** Counts new session requests in the order of their arrival */
+  private lastSessionRequestId = 0;
+
   /** The newest `--session-override` request, which replaces the sessions of all earlier ones */
   private lastOverrideId = 0;
 
@@ -314,7 +317,10 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
     const protocol = PROTOCOLS.W3C;
     let innerSessionId: string;
     let registeredSessionId: string | undefined;
+    let createdDriver: ExternalDriver | undefined;
     let dCaps: DriverCapsWithBidiUrl;
+    // The driver lookup below may finish in a different order than the requests have arrived
+    const requestId = ++this.lastSessionRequestId;
     try {
       // Parse the caps into a format that the InnerDriver will accept
       const parsedCaps = parseCapsForInnerDriver<AppiumDriverConstraints>(
@@ -337,21 +343,26 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       } = await this.driverConfig.findMatchingDriver(desiredCaps);
       this.printNewSessionAnnouncement(InnerDriver.name, driverVersion, InnerDriver.baseVersion);
 
-      const overrideId = this.args.sessionOverride ? ++this.lastOverrideId : this.lastOverrideId;
       const assertStillNeeded = () => {
         if (this._isShuttingDown) {
           throw new errors.SessionNotCreatedError('The server is shutting down');
         }
-        if (overrideId !== this.lastOverrideId) {
+        if (this.args.sessionOverride && requestId < this.lastOverrideId) {
           throw new errors.SessionNotCreatedError('A newer session request has overridden this one');
         }
+        if (registeredSessionId && this.sessions[registeredSessionId] !== createdDriver) {
+          throw new errors.SessionNotCreatedError('The session has ended while it was being initialized');
+        }
       };
-      if (this.args.sessionOverride) {
-        await this.deleteAllSessions();
-      }
       assertStillNeeded();
+      if (this.args.sessionOverride) {
+        this.lastOverrideId = requestId;
+        await this.deleteAllSessions();
+        assertStillNeeded();
+      }
 
       const driverInstance = new InnerDriver(this.args, true) as unknown as ExternalDriver;
+      createdDriver = driverInstance;
 
       this.configureDriverFeatures(driverInstance, driverName);
 
@@ -401,6 +412,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       });
       const extDriver = driverInstance as unknown as IpcAssignable;
       await extDriver.assignIpc(this.sessionIpcs[innerSessionId]);
+      assertStillNeeded();
 
       this.log.info(
         `New ${InnerDriver.name} session created successfully, session ` +
@@ -435,9 +447,13 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       assertStillNeeded();
       // The session becomes idle only after all initialization has completed.
       await driverInstance.startNewCommandTimeout();
+      assertStillNeeded();
     } catch (error: unknown) {
-      if (registeredSessionId && this.sessions[registeredSessionId]) {
+      if (registeredSessionId && this.sessions[registeredSessionId] === createdDriver) {
         await this.cleanupFailedSession(registeredSessionId);
+      } else if (registeredSessionId) {
+        // The session has been ended by someone else, but its idle timer may have started after that
+        await createdDriver?.clearNewCommandTimeout();
       }
       return markResponseEnvelope({
         protocol,
@@ -748,6 +764,15 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         res.error ??= new Error('A createSession plugin did not return a session ID');
         return res;
       }
+      // The session may have ended while a plugin was still working on it
+      const endedSessionResult = () =>
+        markResponseEnvelope({
+          protocol: PROTOCOLS.W3C,
+          error: new errors.SessionNotCreatedError('The session has ended while it was being initialized'),
+        });
+      if (!this.sessions[newSessionId]) {
+        return endedSessionResult();
+      }
       this.log.info(`Attaching ${newSessionPlugins.length} plugins to session ID ${newSessionId}`);
       this.sessionPlugins[newSessionId] = newSessionPlugins;
       for (const p of newSessionPlugins as (Plugin & ExtensionCore)[]) {
@@ -757,6 +782,10 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         // we also want to assign the IPC channel for this session to the plugins
         const extPlugin = p as unknown as IpcAssignable;
         await extPlugin.assignIpc(this.sessionIpcs[newSessionId]);
+      }
+      if (!this.sessions[newSessionId]) {
+        delete this.sessionPlugins[newSessionId];
+        return endedSessionResult();
       }
     }
 

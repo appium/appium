@@ -142,12 +142,13 @@ appium {driver|plugin} list
 
 #### Options
 
-| <div style="width:7em">Argument</div> | Description                                                                                                                                                            | Type    |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `--installed`                         | Only list all installed extensions                                                                                                                                     | boolean |
-| `--json`                              | Return the result in JSON format                                                                                                                                       | boolean |
-| `--updates`                           | List all extensions along with information on whether newer versions are available. Only supported for extensions installed via `npm`. | boolean |
-| `--verbose`                           | Show additional details for each extension                                                                                                                             | boolean |
+| <div style="width:7em">Argument</div> | Description                                                                                                                                                                              | Type    |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `--ext-search-root`                   | Path to a Node.js project whose dependencies are searched for more extensions. See [Monorepos](../../guides/managing-exts.md#monorepos). | string  |
+| `--installed`                         | Only list all installed extensions                                                                                                                                                       | boolean |
+| `--json`                              | Return the result in JSON format                                                                                                                                                         | boolean |
+| `--updates`                           | List all extensions along with information on whether newer versions are available. Only supported for extensions installed via `npm`.                   | boolean |
+| `--verbose`                           | Show additional details for each extension                                                                                                                                               | boolean |
 
 #### Example
 

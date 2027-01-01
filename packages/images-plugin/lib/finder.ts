@@ -571,7 +571,8 @@ export class ImageElementFinder {
           template = await this.fixImageTemplateScale(prepared, {
             defaultImageTemplateScale: settings.defaultImageTemplateScale,
             ignoreDefaultImageTemplateScale,
-            fixImageTemplateScale: settings.fixImageTemplateScale,
+            // the template of an already found element is scaled to the screenshot
+            fixImageTemplateScale: settings.fixImageTemplateScale && !ignoreDefaultImageTemplateScale,
             ...scale,
           });
           templateSize = await imageSize(template);

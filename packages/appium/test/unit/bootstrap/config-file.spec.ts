@@ -329,6 +329,24 @@ describe('bootstrap/config-file', function () {
       assert.deepStrictEqual(config, {server: {driver: {fake: {sillyWebServerPort: 1234}}}});
     });
 
+    it('should normalize a server section with a custom prototype', function () {
+      const server = Object.assign(Object.create({port: 4723}), {'base-path': '/wd/hub'});
+      assert.deepStrictEqual(normalizeConfig({server} as any), {server: {basePath: '/wd/hub'}});
+    });
+
+    it('should normalize a server section that is a class instance', function () {
+      class ServerConfig {
+        'base-path' = '/wd/hub';
+      }
+      assert.deepStrictEqual(normalizeConfig({server: new ServerConfig()} as any), {server: {basePath: '/wd/hub'}});
+    });
+
+    for (const server of [null, [], 'text', 5]) {
+      it(`should leave a server section of ${JSON.stringify(server)} as it is`, function () {
+        assert.deepStrictEqual(normalizeConfig({server} as any), {server});
+      });
+    }
+
     it('should rename plugin args', function () {
       const config = normalizeConfig({server: {plugin: {fake: {'silly-web-server-port': 1234}}}} as any);
       assert.deepStrictEqual(config, {server: {plugin: {fake: {sillyWebServerPort: 1234}}}});

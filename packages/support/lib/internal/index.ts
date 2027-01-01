@@ -19,7 +19,7 @@ export {MoveOperation, type MvOptions} from './move-operation.js';
 export {acquireLockFile, LOCK_EPERM_RETRIES, LOCK_EPERM_RETRY_DELAY_MS} from './lock-file.js';
 export {isPlainObject} from './plain-object.js';
 export {isWindows} from './platform.js';
-export {toBufferDeep, toBufferIfBinaryLike} from './plist-buffers.js';
+export {fromCfUidDeep, toBufferDeep, toBufferIfBinaryLike, toCfUidDeep} from './plist-values.js';
 export {pluralize, type PluralizeOptions} from './pluralize.js';
 export {sizeOf} from './sizeof.js';
 export {isSubPath} from './sub-path.js';

@@ -75,8 +75,8 @@ export interface FindByImageOptions {
   shouldCheckStaleness?: boolean;
   /** Whether we are finding one element or multiple */
   multiple?: boolean;
-  /** Whether we ignore defaultImageTemplateScale. It can be used when you would like to
-   * scale template with defaultImageTemplateScale setting. */
+  /** Whether the template is already scaled. If so, neither defaultImageTemplateScale
+   * nor fixImageTemplateScale is applied to it. */
   ignoreDefaultImageTemplateScale?: boolean;
   /** The bounding rectangle to limit the search in (screenshot coordinates) */
   containerRect?: Rect | null;

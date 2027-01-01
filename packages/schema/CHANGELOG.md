@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [2.1.0](https://github.com/appium/appium/compare/@appium/schema@2.0.0...@appium/schema@2.1.0) (2026-12-29)
+
+### Features
+
+* **http-server:** add opt-in deny-foreign-hosts Host header validation ([#23131](https://github.com/appium/appium/issues/23131)) ([4bf57cb](https://github.com/appium/appium/commit/4bf57cb9cf5ef01614b7c80f762d09afbacb3ba1))
+
+
 ## [2.0.0](https://github.com/appium/appium/compare/@appium/schema@1.3.0...@appium/schema@2.0.0) (2026-11-15)
 
 ### ⚠ BREAKING CHANGES

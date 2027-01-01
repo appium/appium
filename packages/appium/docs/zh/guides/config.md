@@ -15,12 +15,7 @@ You can store your config data in the following kinds of files:
 - YAML
 - JS (a JavaScript file exporting a JS object)
 - CJS (the same as above; the extension is for common JS)
-
-!!! warning
-
-```
-Note: Configuration files in ESM format are not currently supported.
-```
+- MJS (a JavaScript file in ESM format whose default export is a JS object)
 
 ## Supported Config File Locations
 
@@ -28,23 +23,37 @@ Configuration files can be named anything, but the following filenames will be a
 discovered and loaded by Appium:
 
 - `.appiumrc.json` (recommended)
-- `.appiumrc.yaml`
-- `.appiumrc.yml`
 - `.appiumrc.js`
 - `.appiumrc.cjs`
+- `.appiumrc.mjs`
+- `.config/appiumrc` (which is considered to be JSON)
+- `.config/appiumrc.json`
+- `.config/appiumrc.js`
+- `.config/appiumrc.cjs`
+- `.config/appiumrc.mjs`
 - `appium.config.js`
 - `appium.config.cjs`
+- `appium.config.mjs`
+- `.appiumrc.yaml`
+- `.appiumrc.yml`
 - `.appiumrc` (which is considered to be JSON)
 
 Further, _if your project uses Node.js,_ you can store the configuration inside an `appiumConfig`
 property in your `package.json` and it will be automatically discovered.
 
+Only one config file is loaded. If a directory contains more than one, the `appiumConfig` property
+in `package.json` is preferred, followed by the files in the order listed above. For example,
+`appium.config.js` is loaded in preference to `.appiumrc.yaml` in the same directory.
+
 ### Config File Search
 
 Appium will search _up_ the directory tree from the current working directory for one of these
 files. If it reaches the current user's home directory or filesystem root, it will stop looking.
+A config file in a nearer directory is preferred to one further up the tree. A file with no data in
+it, such as a blank file or a YAML file with only comments, is skipped.
 
 To specify a _custom_ location for your config file, use `appium --config /path/to/config/file`.
+Appium will not start if that file has content, but no configuration in it.
 
 #### Configuration File Format
 

@@ -41,15 +41,16 @@ title: 开发插件
 必需的子字段如下：
 
 - `pluginName`：你的插件的简短名称。
-- `mainClass`：从 `main` 字段具名导出（CommonJS 风格）的类。它必须是继承自 Appium 的  `BasePlugin` 的类（见下文）。
+- `mainClass`: the name of the plugin class exported as a named export from the module
+  specified by `main`. This class must extend Appium's `BasePlugin` (see below).
 
 ### 继承 Appium 的 `BasePlugin` 类
 
-归根结底，你的插件之所以好写，是因为定义"重写命令"的各种模式所需的繁重工作已经替你完成了。这一切都封装在一个 Appium 导出的类中，名为 `BasePlugin`。它从 `appium/plugin` 导出，你可以用下面任一方式导入它，并创建继承它&#x7684;_&#x4F60;自己&#x7684;_&#x7C7B;：
+`BasePlugin` provides methods for overriding Appium commands. Import it from
+`appium/plugin.js` using ESM syntax and export your own subclass:
 
 ```js
-import {BasePlugin} from 'appium/plugin';
-// or: const {BasePlugin} = require('appium/plugin');
+import {BasePlugin} from 'appium/plugin.js';
 
 export class MyPlugin extends BasePlugin {
   // class methods here
@@ -130,8 +131,9 @@ belong to a session, such as `getStatus`, are handled by another instance which 
 
 ### 拦截并处理特定的 Appium 命令
 
-这是 Appium 插件最常见的用法——修改或替换本应由当前驱动处理的一个或多个命令的执行。要覆盖默认的命令处理逻辑，你需要在类中实现与所要处理的 Appium 命令同名的 `async` 方法（和[驱动本身的实现方式](./build-drivers.md#implement-webdriver-classic-commands)完全一致）。想知道都有哪些命令名？它们定义在 Appium base driver 的
-[routes.js](https://github.com/appium/appium-base-driver/blob/master/lib/protocol/routes.js) 文件中，当然你还可以按下一节介绍的方式添加更多命令。
+这是 Appium 插件最常见的用法——修改或替换本应由当前驱动处理的一个或多个命令的执行。要覆盖默认的命令处理逻辑，你需要在类中实现与所要处理的 Appium 命令同名的 `async` 方法（和[驱动本身的实现方式](./build-drivers.md#implement-webdriver-classic-commands)完全一致）。想知道都有哪些命令名？ They are defined in the Appium base driver's
+[routes/index.ts](https://github.com/appium/appium/blob/master/packages/base-driver/lib/protocol/routes/index.ts#L21-L35) file,
+and of course you can add more as defined in the next section.
 
 每个命令方法都会收到以下参数：
 
@@ -185,10 +187,10 @@ async handle(next, driver, cmdName, ...args) {
 
 ### 抛出 WebDriver 专用错误
 
-WebDriver 规范定义了一组错误代码，以便在发生错误时随命令响应一并返回。 Appium 为每个错误码都创建了对应的错误类，因此你可以在命令内部抛出相应的错误，Appium 会按照协议规范把它正确地响应给用户。要获得这些错误类，从 `appium/driver` 导入即可：
+WebDriver 规范定义了一组错误代码，以便在发生错误时随命令响应一并返回。 Appium 为每个错误码都创建了对应的错误类，因此你可以在命令内部抛出相应的错误，Appium 会按照协议规范把它正确地响应给用户。 To get access to these error classes, import them from `appium/driver.js`:
 
 ```js
-import {errors} from 'appium/driver';
+import {errors} from 'appium/driver.js';
 
 throw new errors.NoSuchElementError();
 ```
@@ -200,8 +202,8 @@ You can always use `console.log`, of course, but Appium provides a nice logger f
 levels). 如果你想在插件上下文之外（比如脚本或辅助文件中）创建 Appium 日志器，也可以自行构造：
 
 ```js
-import {logging} from 'appium/support';
-const log = logging.getLogger('MyPlugin');
+import {logger} from 'appium/support.js';
+const log = logger.getLogger('MyPlugin');
 ```
 
 ## Appium 插件的进阶能力

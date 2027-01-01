@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.0.1](https://github.com/appium/appium/compare/@appium/logger@3.0.0...@appium/logger@3.0.1) (2026-12-29)
+
+### Bug Fixes
+
+* **appium:** warn when a numeric CLI arg is coerced ([#23175](https://github.com/appium/appium/issues/23175)) ([226dec1](https://github.com/appium/appium/commit/226dec10013aac1bf04b97042990b91e5ecc7731))
+
+
 ## [3.0.0](https://github.com/appium/appium/compare/@appium/logger@2.0.12...@appium/logger@3.0.0) (2026-11-15)
 
 ### ⚠ BREAKING CHANGES

@@ -1,3 +1,4 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
 import path from 'node:path';
 
 import {AppiumConfigJsonSchema} from '@appium/schema';
@@ -46,19 +47,20 @@ export const ALLOWED_SCHEMA_EXTENSIONS = Object.freeze(new Set<AllowedSchemaExte
 
 const SCHEMA_KEY = '$schema';
 
+interface SchemaState {
+  argSpecs: RoachHotelMap<string, ArgSpec>;
+  registeredSchemas: Record<ExtensionType, Map<string, SchemaObject>>;
+  ajv: AjvInstance;
+  finalizedSchemas: Record<string, StrictSchemaObject> | null;
+}
+
 class AppiumSchema {
   static #instance: AppiumSchema;
-  #argSpecs = new RoachHotelMap<string, ArgSpec>();
-  #registeredSchemas: Record<ExtensionType, Map<string, SchemaObject>> = {
-    [DRIVER_TYPE]: new Map(),
-    [PLUGIN_TYPE]: new Map(),
-  };
-  #ajv: AjvInstance;
-  #finalizedSchemas: Record<string, StrictSchemaObject> | null = null;
+  readonly #context = new AsyncLocalStorage<{state?: SchemaState}>();
+  #activeStartups = 0;
+  #standalone = AppiumSchema.createState();
 
-  private constructor() {
-    this.#ajv = AppiumSchema._instantiateAjv();
-  }
+  private constructor() {}
 
   /**
    * Returns a singleton instance.
@@ -68,6 +70,9 @@ class AppiumSchema {
       const instance = new AppiumSchema();
       AppiumSchema.#instance = instance;
       bindAll(instance, [
+        'withNewSchema',
+        'forStandaloneSchema',
+        'captureExtensionDefaults',
         'finalize',
         'flatten',
         'getAllArgSpecs',
@@ -100,52 +105,68 @@ class AppiumSchema {
     return util.isPlainObject(schema) && (schema as any).$async !== true;
   }
 
-  /**
-   * Configures and creates an Ajv instance.
-   */
-  private static _instantiateAjv(): AjvInstance {
-    const ajv = addFormats(
-      new Ajv({
-        // without this not much validation actually happens
-        allErrors: true,
-      }),
-    );
-    for (const keyword of Object.values(keywords)) {
-      ajv.addKeyword(keyword);
+  /** Runs startup with independent schemas while preserving the first finalized standalone schema. */
+  async withNewSchema<T>(initialize: () => Promise<T>): Promise<T> {
+    const scope: {state?: SchemaState} = {state: AppiumSchema.createState()};
+    this.#activeStartups++;
+    try {
+      return await this.#context.run(scope, initialize);
+    } finally {
+      // HTTP listeners inherit this scope and can outlive startup. Release the temporary
+      // state so public schema helpers in their callbacks use the standalone schema.
+      delete scope.state;
+      // On Node 22, leaving the store enabled keeps promise hooks active across the process.
+      // Wait for overlapping initializations to finish before releasing this store.
+      this.#activeStartups--;
+      if (!this.#activeStartups) {
+        this.#context.disable();
+      }
     }
-    return ajv;
+  }
+
+  /** Keeps the public API independent of the startup context inherited by extension code. */
+  forStandaloneSchema<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+    return (...args) =>
+      this.#state === this.#standalone ? fn(...args) : this.#context.run({state: this.#standalone}, fn, ...args);
+  }
+
+  /** Keeps session-time lookups tied to the server that loaded the extension. */
+  captureExtensionDefaults(): AppiumSchema['getDefaultsForExtension'] {
+    const state = this.#state;
+    return (type, name) => AppiumSchema.extensionDefaults(state, type, name);
   }
 
   /**
    * Returns `true` if a schema has been registered for extension type/name.
    */
   hasRegisteredSchema(extType: ExtensionType, extName: string): boolean {
-    return this.#registeredSchemas[extType].has(extName);
+    return this.#state.registeredSchemas[extType].has(extName);
   }
 
   /**
    * Returns `true` if this instance has been finalized.
    */
   isFinalized(): boolean {
-    return Boolean(this.#finalizedSchemas);
+    return Boolean(this.#state.finalizedSchemas);
   }
 
   /**
    * Returns map of known argument specs.
    */
   getAllArgSpecs(): ReadonlyMap<string, ArgSpec> {
-    return this.#argSpecs;
+    return this.#state.argSpecs;
   }
 
   /**
    * Finalizes all registered schemas into Ajv and generates arg-spec lookups.
    */
   async finalize(): Promise<Readonly<Record<string, StrictSchemaObject>>> {
-    if (this.isFinalized()) {
-      return this.#finalizedSchemas as Record<string, StrictSchemaObject>;
+    const state = this.#state;
+    if (state.finalizedSchemas) {
+      return state.finalizedSchemas;
     }
 
-    const ajv = this.#ajv;
+    const {ajv, argSpecs, registeredSchemas} = state;
     const baseSchema = structuredClone(AppiumConfigJsonSchema) as any;
 
     const addArgSpecs = (schema: Record<string, any>, extType?: ExtensionType, extName?: string): void => {
@@ -156,7 +177,7 @@ class AppiumSchema {
           extType,
           extName,
         });
-        this.#argSpecs.set(argSpec.arg, argSpec);
+        argSpecs.set(argSpec.arg, argSpec);
       }
     };
 
@@ -164,7 +185,7 @@ class AppiumSchema {
 
     const finalizedSchemas: Record<string, StrictSchemaObject> = {};
 
-    for (const [extType, extensionSchemas] of Object.entries(this.#registeredSchemas) as Array<
+    for (const [extType, extensionSchemas] of Object.entries(registeredSchemas) as Array<
       [ExtensionType, Map<string, SchemaObject>]
     >) {
       for (const [extName, schema] of extensionSchemas.entries()) {
@@ -194,7 +215,11 @@ class AppiumSchema {
     ajv.addSchema(finalSchema, APPIUM_CONFIG_SCHEMA_ID);
     finalizedSchemas[APPIUM_CONFIG_SCHEMA_ID] = finalSchema;
     await ajv.validateSchema(finalSchema, true);
-    this.#finalizedSchemas = finalizedSchemas;
+    state.finalizedSchemas = finalizedSchemas;
+    // Config validation runs after finalization. Callers need this schema to diagnose a failed init().
+    if (!this.#standalone.finalizedSchemas) {
+      this.#standalone = state;
+    }
     return Object.freeze(finalizedSchemas);
   }
 
@@ -202,13 +227,7 @@ class AppiumSchema {
    * Resets this instance to initial state.
    */
   reset(): void {
-    for (const schemaId of Object.keys(this.#finalizedSchemas ?? {})) {
-      this.#ajv.removeSchema(schemaId);
-    }
-    this.#argSpecs = new RoachHotelMap();
-    this.#registeredSchemas = {[DRIVER_TYPE]: new Map(), [PLUGIN_TYPE]: new Map()};
-    this.#finalizedSchemas = null;
-    this.#ajv = AppiumSchema._instantiateAjv();
+    Object.assign(this.#state, AppiumSchema.createState());
   }
 
   /**
@@ -221,29 +240,30 @@ class AppiumSchema {
     if (!AppiumSchema.isSupportedSchemaType(schema)) {
       throw new SchemaUnsupportedSchemaError(schema, extType, extName);
     }
+    const {ajv, registeredSchemas} = this.#state;
     const normalizedExtName = kebabCase(extName);
     if (this.hasRegisteredSchema(extType, normalizedExtName)) {
-      if (util.isEqual(this.#registeredSchemas[extType].get(normalizedExtName), schema)) {
+      if (util.isEqual(registeredSchemas[extType].get(normalizedExtName), schema)) {
         return;
       }
       throw new SchemaNameConflictError(extType, extName);
     }
-    await this.#ajv.validateSchema(schema, true);
-    this.#registeredSchemas[extType].set(normalizedExtName, schema);
+    await ajv.validateSchema(schema, true);
+    registeredSchemas[extType].set(normalizedExtName, schema);
   }
 
   /**
    * Returns an `ArgSpec` for argument name/ext context, if present.
    */
   getArgSpec(name: string, extType?: ExtensionType, extName?: string): ArgSpec | undefined {
-    return this.#argSpecs.get(ArgSpec.toArg(name, extType, extName));
+    return this.#state.argSpecs.get(ArgSpec.toArg(name, extType, extName));
   }
 
   /**
    * Returns `true` if an `ArgSpec` exists for argument name/ext context.
    */
   hasArgSpec(name: string, extType?: ExtensionType, extName?: string): boolean {
-    return this.#argSpecs.has(ArgSpec.toArg(name, extType, extName));
+    return this.#state.argSpecs.has(ArgSpec.toArg(name, extType, extName));
   }
 
   /**
@@ -269,26 +289,14 @@ class AppiumSchema {
         };
 
     const retval = {} as DefaultValues<Flattened>;
-    return [...this.#argSpecs.values()].reduce(reducer, retval);
+    return [...this.#state.argSpecs.values()].reduce(reducer, retval);
   }
 
   /**
    * Returns flattened defaults for a specific extension.
    */
   getDefaultsForExtension(extType: ExtensionType, extName: string): Record<string, ArgSpecDefaultValue> {
-    if (!this.isFinalized()) {
-      throw new SchemaFinalizationError();
-    }
-    const specs = [...this.#argSpecs.values()].filter((spec) => spec.extType === extType && spec.extName === extName);
-    return specs.reduce(
-      (defaults, {defaultValue, rawDest}) => {
-        if (defaultValue !== undefined) {
-          defaults[rawDest] = defaultValue;
-        }
-        return defaults;
-      },
-      {} as Record<string, ArgSpecDefaultValue>,
-    );
+    return AppiumSchema.extensionDefaults(this.#state, extType, extName);
   }
 
   /**
@@ -353,11 +361,45 @@ class AppiumSchema {
     return !validator(value) && Array.isArray(validator.errors) ? [...validator.errors] : [];
   }
 
+  get #state(): SchemaState {
+    return this.#context.getStore()?.state ?? this.#standalone;
+  }
+
+  private static extensionDefaults(
+    state: SchemaState,
+    extType: ExtensionType,
+    extName: string,
+  ): Record<string, ArgSpecDefaultValue> {
+    if (!state.finalizedSchemas) {
+      throw new SchemaFinalizationError();
+    }
+    const defaults: Record<string, ArgSpecDefaultValue> = {};
+    for (const spec of state.argSpecs.values()) {
+      if (spec.extType === extType && spec.extName === extName && spec.defaultValue !== undefined) {
+        defaults[spec.rawDest] = spec.defaultValue;
+      }
+    }
+    return defaults;
+  }
+
+  private static createState(): SchemaState {
+    const ajv = addFormats(new Ajv({allErrors: true}));
+    for (const keyword of Object.values(keywords)) {
+      ajv.addKeyword(keyword);
+    }
+    return {
+      argSpecs: new RoachHotelMap(),
+      registeredSchemas: {[DRIVER_TYPE]: new Map(), [PLUGIN_TYPE]: new Map()},
+      ajv,
+      finalizedSchemas: null,
+    };
+  }
+
   /**
    * Retrieves schema validator function from Ajv.
    */
   private _getValidator(id = APPIUM_CONFIG_SCHEMA_ID): ValidateFunction {
-    const validator = this.#ajv.getSchema(id);
+    const validator = this.#state.ajv.getSchema(id);
     if (!validator) {
       if (id === APPIUM_CONFIG_SCHEMA_ID) {
         throw new SchemaFinalizationError();
@@ -433,6 +475,9 @@ export class SchemaUnsupportedSchemaError extends TypeError {
 const appiumSchema = AppiumSchema.create();
 
 export const {
+  withNewSchema,
+  forStandaloneSchema,
+  captureExtensionDefaults,
   registerSchema,
   getAllArgSpecs,
   getArgSpec,

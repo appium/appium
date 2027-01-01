@@ -13,16 +13,24 @@ import type {
 
 import {AppiumInitializer} from './bootstrap/appium-initializer.js';
 import {AppiumMainRunner} from './bootstrap/appium-main-runner.js';
+import {readConfigFile as readConfig} from './bootstrap/config-file.js';
 import type {ExtCommandInitResult, InitResult, ServerInitData} from './bootstrap/init-types.js';
+import {
+  finalizeSchema as finalize,
+  forStandaloneSchema,
+  getSchema as lookup,
+  validate as validateConfig,
+  withNewSchema,
+} from './schema/schema.js';
 import {resolveAppiumHome as resolveAppiumHomeUtil} from './utils/index.js';
 
-const initializer = new AppiumInitializer();
 const mainRunner = new AppiumMainRunner();
 
 /**
  * Initializes Appium, but does not start the server.
  *
- * Use this to get at the configuration schema.
+ * Each call builds its own configuration schema. Standalone schema helpers retain
+ * the first finalized schema, even after another server starts in the same process.
  *
  * If `args` contains a non-empty `subcommand` which is not `server`, this function will return an empty object.
  */
@@ -30,7 +38,7 @@ export async function init<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 >(args?: Args<Cmd, SubCmd>): Promise<InitResult<Cmd>> {
-  return initializer.init(args);
+  return withNewSchema(() => new AppiumInitializer().init(args));
 }
 
 /**
@@ -41,8 +49,10 @@ export async function main<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 >(args?: Args<Cmd, SubCmd>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
-  const initResult = await init(args);
-  return mainRunner.run(initResult, args);
+  return withNewSchema(async () => {
+    const initResult = await new AppiumInitializer().init(args);
+    return mainRunner.run(initResult, args);
+  });
 }
 
 // NOTE: backwards compat for scripts referencing `build/lib/main.js` directly.
@@ -54,8 +64,14 @@ if (import.meta.main) {
 // Re-export helpers from the same package so `import { … } from 'appium'` stays a supported
 // programmatic API (this file is the package `types` entry). The monorepo does not import these
 // from `'appium'`; consumers use local paths or `@appium/support`. Dropping them is semver-major.
-export {readConfigFile} from './bootstrap/config-file.js';
-export {finalizeSchema, getSchema, validate} from './schema/schema.js';
+/** Reads and validates a config file against the standalone schema. */
+export const readConfigFile: typeof readConfig = forStandaloneSchema(readConfig);
+/** Finalizes the standalone configuration schema. */
+export const finalizeSchema: typeof finalize = forStandaloneSchema(finalize);
+/** Returns the standalone schema for the requested ID. */
+export const getSchema: typeof lookup = forStandaloneSchema(lookup);
+/** Validates a value against the standalone schema. */
+export const validate: typeof validateConfig = forStandaloneSchema(validateConfig);
 export const resolveAppiumHome = resolveAppiumHomeUtil;
 
 export type {ExtCommandInitResult, InitResult, ServerInitData};

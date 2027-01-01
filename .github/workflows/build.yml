@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - master
-      - appium4
     # this list of paths could potentially impact the build
     paths:
       - '**/tsconfig*.json'
@@ -18,9 +17,10 @@ on:
       - 'packages/**/*.json'
       - 'packages/*/architecture/**'
       - 'package*.json'
-      - 'lerna.json'
+      - 'releaser.config.json'
       - '.npmrc'
       - '.github/workflows/build.yml' # this file
+      - 'scripts/run-unit-coverage.mjs'
       - 'oxlint.config.mjs'
       - 'oxfmt.config.mjs'
       - '!**/sample-code/**'
@@ -28,7 +28,6 @@ on:
   pull_request:
     branches:
       - master
-      - appium4
     paths:
       - '**/tsconfig*.json'
       - 'packages/base-driver/test-fixtures/**/*'
@@ -42,9 +41,10 @@ on:
       - 'packages/**/*.json'
       - 'packages/*/architecture/**'
       - 'package*.json'
-      - 'lerna.json'
+      - 'releaser.config.json'
       - '.npmrc'
       - '.github/workflows/build.yml' # this file
+      - 'scripts/run-unit-coverage.mjs'
       - 'oxlint.config.mjs'
       - 'oxfmt.config.mjs'
       - '!**/sample-code/**'
@@ -153,8 +153,19 @@ jobs:
           node-version: ${{ matrix.node-version }}
           install-command: npm ci --foreground-scripts
           run-build: 'true'
+      # The job with the newest Node.js version also reports the coverage. Node.js 22 is not suitable, because
+      # it applies --test-timeout to whole spec files, and the slowest one can exceed it with coverage enabled.
       - name: Run unit tests
-        run: npm run test:unit
+        env:
+          NODE_VERSION: ${{ matrix.node-version }}
+          NODE_VERSIONS: ${{ needs.prepare_matrix.outputs.versions }}
+        run: |
+          newest=$(jq 'map(tostring | tonumber) | max' <<< "$NODE_VERSIONS")
+          if [[ "$NODE_VERSION" == "$newest" ]]; then
+            npm run test:coverage
+          else
+            npm run test:unit
+          fi
 
   test-types:
     needs:
@@ -231,5 +242,3 @@ jobs:
         run: npm run arch:check
       - name: Format check
         run: npm run format:check
-      - name: Verify changelog generation
-        run: npm run verify:changelog-generation

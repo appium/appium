@@ -50,7 +50,7 @@ import {
 } from './helpers/capability.js';
 import * as insecureFeatures from './insecure-features.js';
 import * as inspectorCommands from './inspector-commands.js';
-import {getDefaultsForExtension} from './schema/index.js';
+import {captureExtensionDefaults} from './schema/schema.js';
 import {pickBy} from './utils/index.js';
 
 const desiredCapabilityConstraints = {
@@ -138,6 +138,9 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   listExtensions = inspectorCommands.listExtensions;
 
   private _isShuttingDown = false;
+
+  // Sessions may start after another server has been initialized in the same process.
+  private readonly getExtensionDefaults = captureExtensionDefaults();
 
   /** Inner driver deleteSession calls that are still running, by session id */
   private readonly pendingTeardowns = new Map<string, Promise<unknown>>();
@@ -266,7 +269,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       return undefined;
     }
 
-    const defaults = getDefaultsForExtension(DRIVER_TYPE, extName);
+    const defaults = this.getExtensionDefaults(DRIVER_TYPE, extName);
     const cliArgs = util.isEmpty(defaults)
       ? allCliArgsForExt
       : pickBy(
@@ -359,7 +362,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       driverInstance.server = this.server;
       driverInstance.serverHost = this.args.address;
       driverInstance.serverPort = this.args.port;
-      driverInstance.serverPath = this.args.basePath;
+      driverInstance.serverPath = this.basePath;
 
       // Some backends start acting on the app during createSession, before updateSettings can run.
       if (!util.isEmpty(w3cSettings)) {
@@ -400,11 +403,11 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       // driver will need to have already saved any internal bidi urls it might want to proxy to,
       // cause we are going to overwrite that information here!
       if (dCaps.webSocketUrl) {
-        const {address, port, basePath} = this.args;
+        const {address, port} = this.args;
         const scheme = `ws${this.server.isSecure() ? 's' : ''}`;
         const host = bidiCommands.determineBiDiHost(address);
         const urlHost = net.formatHostnameForUrl(host);
-        const bidiUrl = `${scheme}://${urlHost}:${port}${basePath}${BIDI_BASE_PATH}/${innerSessionId}`;
+        const bidiUrl = `${scheme}://${urlHost}:${port}${this.basePath}${BIDI_BASE_PATH}/${innerSessionId}`;
         this.log.info(
           `Upstream driver responded with webSocketUrl ${dCaps.webSocketUrl}, will rewrite to ` +
             `${bidiUrl} for response to client`,
@@ -537,11 +540,9 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         : Object.keys(this.sessions).map((id) => this.deleteSession(id))),
       ...teardowns,
     ];
-    for (const cleanupPromise of cleanupPromises) {
-      try {
-        await cleanupPromise;
-      } catch (e) {
-        this.log.debug(e);
+    for (const result of await Promise.allSettled(cleanupPromises)) {
+      if (result.status === 'rejected') {
+        this.log.debug(result.reason);
       }
     }
   }

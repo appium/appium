@@ -4,9 +4,8 @@ import {describe, it, before, after} from 'node:test';
 
 import {fs, tempDir} from '@appium/support';
 
-import {DRIVER_TYPE, PLUGIN_TYPE} from '../../lib/constants.js';
 import {FAKE_DRIVER_DIR, FAKE_PLUGIN_DIR, resolveFixture} from '../helpers.js';
-import {installLocalExtension, runAppium} from './e2e-helpers.js';
+import {linkExtensions, runAppium} from './e2e-helpers.js';
 
 describe('CLI behavior controlled by schema', function () {
   let appiumHome: string;
@@ -14,9 +13,11 @@ describe('CLI behavior controlled by schema', function () {
 
   before(async function () {
     appiumHome = await tempDir.openDir();
-    await installLocalExtension(appiumHome, DRIVER_TYPE, path.dirname(resolveFixture('test-driver/package.json')));
-    await installLocalExtension(appiumHome, DRIVER_TYPE, FAKE_DRIVER_DIR);
-    await installLocalExtension(appiumHome, PLUGIN_TYPE, FAKE_PLUGIN_DIR);
+    await linkExtensions(appiumHome, [
+      path.dirname(resolveFixture('test-driver/package.json')),
+      FAKE_DRIVER_DIR,
+      FAKE_PLUGIN_DIR,
+    ]);
     help = await runAppium(appiumHome, ['server', '--help']);
   });
 

@@ -166,7 +166,7 @@ export function uniq<T>(values: readonly T[]): T[] {
 export function truncateString(value: string, options: TruncateStringOptions | number = {}): string {
   const normalizedOptions = typeof options === 'number' ? {length: options} : options;
   const {length, omission = '…'} = normalizedOptions;
-  const stringValue = value == null ? '' : typeof value === 'number' && Object.is(value, -0) ? '-0' : String(value);
+  const stringValue = Object.is(value, -0) ? '-0' : String(value ?? '');
   const maxLength = length ?? 30;
   if (maxLength <= 0) {
     return omission;

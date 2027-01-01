@@ -338,5 +338,66 @@ describe('BaseDriver', function () {
       assert.equal(expired, true);
       await driver.clearNewCommandTimeout();
     });
+
+    // Node runs a timer after 1ms if its delay is above 2147483647ms.
+    // 2147483 is still below that limit and passes without the cap, only 2147484 is above it.
+    for (const newCommandTimeout of [2_147_483, 2_147_484]) {
+      it(`should not end the session early when newCommandTimeout is ${newCommandTimeout}`, async function () {
+        const driver = new BaseDriver({} as InitialOpts);
+        const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+        await driver.createSession({
+          alwaysMatch: {platformName: 'iOS', 'appium:newCommandTimeout': newCommandTimeout},
+          firstMatch: [{}],
+        });
+        const {sessionId} = driver;
+
+        await driver.startNewCommandTimeout();
+        await clock.tickAsync(1000);
+
+        assert.equal(driver.sessionId, sessionId);
+        await driver.clearNewCommandTimeout();
+      });
+    }
+
+    it('should warn once when the newCommandTimeout capability is above the longest timer delay', async function () {
+      const driver = new BaseDriver({} as InitialOpts);
+      const warn = sandbox.stub(driver.log, 'warn');
+      await driver.createSession({
+        alwaysMatch: {platformName: 'iOS', 'appium:newCommandTimeout': 2_592_000},
+        firstMatch: [{}],
+      });
+      await driver.executeCommand('getTimeouts');
+      await driver.executeCommand('getTimeouts');
+      await driver.clearNewCommandTimeout();
+
+      const warnings = warn.args.filter(([message]) => /new command timeout of 2592000 seconds/.test(String(message)));
+      assert.equal(warnings.length, 1);
+    });
+
+    it('should warn when the command timeout is set above the longest timer delay', async function () {
+      const driver = new BaseDriver({} as InitialOpts);
+      const warn = sandbox.stub(driver.log, 'warn');
+
+      driver.setNewCommandTimeout(2_147_483_647);
+      assert.equal(warn.callCount, 0);
+
+      driver.setNewCommandTimeout(2_592_000_000);
+      assert.equal(warn.callCount, 1);
+      assert.match(String(warn.firstCall.args[0]), /new command timeout of 2592000 seconds.*about 24\.86 days/);
+    });
+
+    it('should end the session at the longest timer delay when the command timeout is above it', async function () {
+      const driver = new BaseDriver({} as InitialOpts);
+      driver.sessionId = 'long-timeout-test';
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+
+      await driver.executeCommand('timeouts', 'command', 2_592_000_000);
+      await clock.tickAsync(2_147_483_646);
+      assert.equal(driver.sessionId, 'long-timeout-test');
+      assert.equal((await driver.getTimeouts()).command, 2_592_000_000);
+
+      await clock.tickAsync(1);
+      assert.equal(driver.sessionId, null);
+    });
   });
 });

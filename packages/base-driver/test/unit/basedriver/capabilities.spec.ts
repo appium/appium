@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {beforeEach, describe, it} from 'node:test';
 
-import type {Capabilities, Constraints, W3CCapabilities} from '@appium/types';
+import type {Capabilities, Constraint, Constraints, W3CCapabilities} from '@appium/types';
 import {BASE_DESIRED_CAP_CONSTRAINTS} from '@appium/types';
 
 import {
@@ -209,6 +209,27 @@ describe('caps', function () {
       };
 
       assert.deepStrictEqual(validateCaps(caps as unknown as Capabilities<typeof constraints>, constraints), caps);
+    });
+
+    describe('presence constraint', function () {
+      const validatePresence = (foo: unknown, presence: Constraint['presence']) =>
+        validateCaps({foo} as any, {foo: {presence}});
+
+      for (const value of [0, 8080, false, true]) {
+        it(`should accept ${value} as a value of a required capability`, function () {
+          assert.deepStrictEqual(validatePresence(value, true), {foo: value});
+        });
+      }
+
+      it('should accept an empty value of a required capability if allowEmpty is true', function () {
+        assert.deepStrictEqual(validatePresence('', {allowEmpty: true}), {foo: ''});
+      });
+
+      for (const value of [8080, true, '', [], {}]) {
+        it(`should accept ${JSON.stringify(value)} if presence is false`, function () {
+          assert.deepStrictEqual(validatePresence(value, false), {foo: value});
+        });
+      }
     });
   });
 

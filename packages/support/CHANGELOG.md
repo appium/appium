@@ -3,6 +3,24 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [8.1.0](https://github.com/appium/appium/compare/@appium/support@8.0.3...@appium/support@8.1.0) (2026-12-29)
+
+### Features
+
+* **support:** accept streams as the source and destination of toArchive ([#23338](https://github.com/appium/appium/issues/23338)) ([5a0b996](https://github.com/appium/appium/commit/5a0b996d7ff8dd8856c20c000c4999348bcab6e9))
+
+### Bug Fixes
+
+* **support:** count shared objects and buffers once in getObjectSize ([#23430](https://github.com/appium/appium/issues/23430)) ([6fc231e](https://github.com/appium/appium/commit/6fc231eabeeaee5baaa328e42d2afebb5948be22)), closes [#23409](https://github.com/appium/appium/issues/23409)
+* **support:** do not cache rejected promises in memoize ([#23318](https://github.com/appium/appium/issues/23318)) ([b98dc2f](https://github.com/appium/appium/commit/b98dc2f21eefd7005e50af245ec301406c64686b))
+* **support:** keep surrogate pairs whole in truncateString ([#23315](https://github.com/appium/appium/issues/23315)) ([b4e2030](https://github.com/appium/appium/commit/b4e2030d1e6ab4e0fe559cd945f4cf84fde42bdc))
+* **support:** keep text between OSC sequences in stripColors ([#23358](https://github.com/appium/appium/issues/23358)) ([090d46b](https://github.com/appium/appium/commit/090d46b631600224f851f80cf6ce958be816a7c3))
+* **support:** retry EPERM while a lock file is being released on Windows ([#23345](https://github.com/appium/appium/issues/23345)) ([eb05b6a](https://github.com/appium/appium/commit/eb05b6a9974e22c37db36f6759045788a111f579))
+* **support:** store in-tree absolute symlink targets as relative when zipping ([#23241](https://github.com/appium/appium/issues/23241)) ([107a975](https://github.com/appium/appium/commit/107a9752f98b2e60fd6d6a7f58ca52a9a0cb31e6))
+* **support:** update dependency plist to v6 keeping the previous behavior ([#23402](https://github.com/appium/appium/issues/23402)) ([463018c](https://github.com/appium/appium/commit/463018c46651bb078a1db6d020a978e19778b769))
+* **support:** wait for pending file writes before creating folders below them in extractStreamTo ([#23339](https://github.com/appium/appium/issues/23339)) ([9ced0dc](https://github.com/appium/appium/commit/9ced0dcfd9d5d67808ed3ee140cfe0f5701d3575))
+
+
 ## [8.0.3](https://github.com/appium/appium/compare/@appium/support@8.0.2...@appium/support@8.0.3) (2026-12-09)
 
 ### Bug Fixes

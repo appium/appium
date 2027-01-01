@@ -417,7 +417,7 @@ describe('AppiumDriver', function () {
           it(`should return a valid BiDi URL for ${address} with TLS=${secure}`, async function () {
             appium.args.address = address;
             appium.args.port = 4723;
-            appium.args.basePath = '/wd/hub';
+            appium.basePath = '/wd/hub';
             appium.server = {isSecure: () => secure} as any;
             mockFakeDriver
               .expects('createSession')
@@ -433,6 +433,36 @@ describe('AppiumDriver', function () {
             mockFakeDriver.verify();
           });
         }
+      }
+
+      for (const [rawBasePath, basePath] of [
+        ['/wd/hub/', '/wd/hub'],
+        ['wd/hub', '/wd/hub'],
+        ['/', ''],
+      ]) {
+        it(`should use the base path of the server routes when --base-path is ${rawBasePath}`, async function () {
+          const port = await getTestPort();
+          Object.assign(appium.args, {address: TEST_HOST, port, basePath: rawBasePath});
+          appium.server = await server({
+            routeConfiguringFunction: routeConfiguringFunction(appium),
+            port,
+            basePath: rawBasePath,
+          });
+          try {
+            mockFakeDriver
+              .expects('createSession')
+              .once()
+              .returns([SESSION_ID, {...BASE_CAPS, webSocketUrl: true}]);
+
+            const {value, error} = await appium.createSession(W3C_CAPS);
+
+            assert.equal(error, undefined);
+            assert.equal(value![1].webSocketUrl, `ws://${TEST_HOST}:${port}${basePath}/bidi/${SESSION_ID}`);
+            assert.equal(fakeDriver.serverPath, basePath);
+          } finally {
+            await appium.server.close();
+          }
+        });
       }
 
       it(`should call inner driver's createSession with desired capabilities`, async function () {
@@ -724,6 +754,22 @@ describe('AppiumDriver', function () {
         await shutdown;
         assert.strictEqual((await deletion).error, undefined);
         assert.strictEqual(innerDeleteSession.callCount, 1);
+      });
+    });
+    describe('shutdown', function () {
+      it('should wait for the other sessions if a driver fails to end its session', async function () {
+        const [appium] = getDriverAndFakeDriver();
+        const teardown = Promise.withResolvers<void>();
+        const slowDriver = new FakeDriver();
+        const failingDriver = new FakeDriver();
+        sandbox.stub(slowDriver, 'startUnexpectedShutdown').returns(teardown.promise);
+        sandbox.stub(failingDriver, 'startUnexpectedShutdown').rejects(new Error('teardown failed'));
+        Object.assign(appium.sessions, {slow: slowDriver, failing: failingDriver});
+        const shutdown = appium.shutdown();
+        // Node.js reports an unhandled rejection after the microtasks, which ends the server process
+        await new Promise((resolve) => setImmediate(resolve));
+        teardown.resolve();
+        await shutdown;
       });
     });
     describe('executeCommand', function () {

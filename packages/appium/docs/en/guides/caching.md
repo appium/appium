@@ -35,9 +35,10 @@ steps are applied:
    [If-None-Match request header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-None-Match).
    Else if `Last-Modified` header value is present then it is put into
    [If-Modified-Since request header](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/If-Modified-Since).
-   Otherwise, no caching is applied.
+   Otherwise, the application is always downloaded.
 3. If the response status is equal to `304` then the previously cached binary is used,
-   otherwise the cached entry is reset and refreshed.
+   otherwise the cached entry is reset and refreshed. If the downloaded file is the same as the cached one
+   then the cached file is reused, unless the driver has its own `onPostProcess` logic.
 
 ## Caching of Local Application Bundles
 
@@ -47,7 +48,15 @@ For example, on iOS `.ipa` bundles must be unzipped, because the system installe
 1. The script verifies if the given bundle path is already present in the cache. If the bundle was not in the cache yet
 then it gets preprocessed and added there.
 2. The script validates the hashsum of the bundle and compares it to the previously stored one. If hash sums don't match
-then the cached item gets deleted and the preprocessing of the bundle repeats.
+then the cached item gets replaced and the preprocessing of the bundle repeats.
+
+## When Replaced Bundles Are Deleted
+
+Other sessions might still be about to install a bundle that has just been replaced in the cache. This is why
+its local copy is only deleted after 10 minutes, or after the maximum age of a cache entry if it is shorter.
+Such copies do not count towards the maximum number of cache items below, so make sure there is enough disk space.
+For example, if each session unpacks its own copy of a 500 MB application and 10 sessions are started per minute, then
+the replaced copies take up to about 50 GB.
 
 ## How The Cache File System Is Configured
 

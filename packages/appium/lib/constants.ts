@@ -89,6 +89,11 @@ export const EXT_SUBCOMMAND_RUN = 'run';
 export const EXT_SUBCOMMAND_DOCTOR = 'doctor';
 
 /**
+ * The argument with a project whose dependencies are searched for more extensions
+ */
+export const EXT_SEARCH_ROOT_ARG = '--ext-search-root';
+
+/**
  * Current revision of the manifest (`extensions.yaml`) schema
  */
 export const CURRENT_SCHEMA_REV = 4;

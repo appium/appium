@@ -14,13 +14,15 @@ import type {ItemOptions, StorageItem} from './types.js';
 const MAX_TASKS = 5;
 const TMP_EXT = '.filepart';
 const SHA1_HASH_PATTERN = /^[a-f\d]{40}$/i;
+const WS_CLOSED_STATE = 3;
+// Shared across Storage instances so concurrent uploads to the same temp path cannot collide.
+const ADDITION_LOCK = new AsyncLock();
 
 export class Storage {
   private readonly _root: string;
   private readonly _log: AppiumLogger;
   private readonly _shouldPreserveRoot: boolean;
   private readonly _shouldPreserveFiles: boolean;
-  private readonly _additionLock = new AsyncLock();
 
   constructor(root: string, shouldPreserveRoot: boolean, shouldPreserveFiles: boolean, log: AppiumLogger) {
     this._root = root;
@@ -48,15 +50,15 @@ export class Storage {
   async add(opts: ItemOptions, source: Stream | WebSocket): Promise<void> {
     const {name} = requireValidItemOptions(opts);
     const isStream = typeof (source as any).pipe === 'function';
-    const lockKey = name.toLowerCase();
+    const lockKey = path.resolve(this._root, toTempName(name)).toLowerCase();
     // WebSocket messages cannot wait for the lock: frames and close events would be lost.
     // Reject contention synchronously so the client can retry with a fresh connection.
-    if (!isStream && this._additionLock.isBusy(lockKey)) {
+    if (!isStream && ADDITION_LOCK.isBusy(lockKey)) {
       (source as WebSocket).close(net.WebSocketCloseCode.TRY_AGAIN_LATER);
       throw new StorageArgumentError(`An upload of '${name}' is already in progress. Retry after it completes.`);
     }
     // toLowerCase is needed for case-insensitive server filesystems
-    await this._additionLock.acquire(lockKey, async () => {
+    await ADDITION_LOCK.acquire(lockKey, async () => {
       if (isStream) {
         await this._addFromStream(opts, source as Stream);
       } else {
@@ -174,12 +176,20 @@ export class Storage {
       await new Promise((resolve, reject) => {
         let ending = false;
         let settled = false;
+        let sourceClosed = false;
+        const onPostUploadSourceError = (e: Error) => {
+          this._log.debug(`Ignoring WebSocket error after upload of '${name}' settled: ${e.message}`);
+        };
         const cleanup = () => {
           source.off('message', onMessage);
           source.off('close', onClose);
           source.off('error', onSourceError);
           destination.off('error', onDestinationError);
           destination.off('close', onDestinationClose);
+          if (!sourceClosed && source.readyState !== WS_CLOSED_STATE) {
+            source.on('error', onPostUploadSourceError);
+            source.once('close', () => source.off('error', onPostUploadSourceError));
+          }
         };
         const finishResolve = () => {
           if (settled) {
@@ -229,6 +239,7 @@ export class Storage {
           }
         };
         const onClose = () => {
+          sourceClosed = true;
           endWriteStream();
         };
         const onSourceError = (e: Error) => {

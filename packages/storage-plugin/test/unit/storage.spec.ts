@@ -271,6 +271,54 @@ describe('storage', function () {
     }
   });
 
+  it('should reject concurrent WebSocket uploads to the same root across Storage instances', async function () {
+    const firstStorage = new Storage(storageRoot!, true, false, log);
+    const secondStorage = new Storage(storageRoot!, true, false, log);
+    const payload = Buffer.from('same-root-payload');
+    const expectedSha1 = createHash('sha1').update(payload).digest('hex');
+    let closedWithCode: number | undefined;
+    const ws1 = Object.assign(new EventEmitter(), {close: () => {}}) as unknown as WebSocket;
+    const ws2 = Object.assign(new EventEmitter(), {
+      close: (code?: number) => {
+        closedWithCode = code;
+      },
+    }) as unknown as WebSocket;
+
+    const p1 = firstStorage.add({name: 'same.apk', sha1: expectedSha1}, ws1);
+    await assert.rejects(secondStorage.add({name: 'SAME.APK', sha1: expectedSha1}, ws2), (err: unknown) => {
+      assert.ok(err instanceof StorageArgumentError);
+      assert.match((err as Error).message, /already in progress/);
+      return true;
+    });
+    assert.strictEqual(closedWithCode, 1013);
+
+    setImmediate(() => {
+      ws1.emit('message', payload);
+    });
+    await p1;
+    assert.strictEqual(await fs.hash(path.join(storageRoot!, 'same.apk')), expectedSha1);
+  });
+
+  it('should keep a WebSocket error handler until close after upload settles', async function () {
+    storage = new Storage(storageRoot!, true, false, log);
+    const payload = Buffer.from('late-ws-error-payload');
+    const expectedSha1 = createHash('sha1').update(payload).digest('hex');
+    const fakeWs = Object.assign(new EventEmitter(), {
+      readyState: 1,
+      close: () => {},
+    }) as unknown as WebSocket;
+
+    const addPromise = storage.add({name: 'late-error.bin', sha1: expectedSha1}, fakeWs);
+    setImmediate(() => {
+      fakeWs.emit('message', payload);
+    });
+    await addPromise;
+
+    assert.doesNotThrow(() => fakeWs.emit('error', new Error('late socket error')));
+    fakeWs.emit('close');
+    assert.strictEqual(fakeWs.listenerCount('error'), 0);
+  });
+
   describe('validateStorageItemName', function () {
     it('should allow the reserved suffix inside a name', function () {
       assert.doesNotThrow(() => validateStorageItemName('app.filepart.apk'));

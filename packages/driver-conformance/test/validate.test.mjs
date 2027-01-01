@@ -27,7 +27,7 @@ function stageFixture(decisions) {
 stageFixture([]);
 
 function run() {
-  return runValidator(temp, '--candidate');
+  return runValidator(temp, ['--candidate']);
 }
 
 function change(name, file, id, edit, error) {

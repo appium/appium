@@ -40,8 +40,12 @@ export function git(cwd, ...args) {
 }
 
 /** Exercise the same CLI that validates the installed package. */
-export function runValidator(cwd, ...args) {
-  const result = spawnSync(process.execPath, ['scripts/validate.mjs', ...args], {cwd, env, encoding: 'utf8'});
+export function runValidator(cwd, args, extraEnv = {}) {
+  const result = spawnSync(process.execPath, ['scripts/validate.mjs', ...args], {
+    cwd,
+    env: {...env, ...extraEnv},
+    encoding: 'utf8',
+  });
   assert.ifError(result.error);
   return result;
 }

@@ -14,7 +14,9 @@ const args = process.argv.slice(2);
 const write = args.includes('--write-coverage');
 const candidate = args.includes('--candidate');
 const history = args.includes('--history');
-const source = args.find((arg) => arg.startsWith('--source='));
+const sources = args.filter((arg) => arg.startsWith('--source='));
+assert(sources.length <= 1, 'duplicate --source');
+const [source] = sources;
 assert(
   args.every((arg) => ['--candidate', '--history', '--write-coverage'].includes(arg) || /^--source=.+/.test(arg)),
   'Unknown argument',

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
+import {devNull} from 'node:os';
 
 import {corpusFiles} from './integrity.mjs';
 
@@ -61,12 +62,12 @@ export function checkCandidate(review) {
 
 function checkSnapshots(review, history, sealed) {
   const {decisions} = review;
-  const depth = history.length ? JSON.parse(blob(history[0], ledger)).decisions.length : 0;
+  const depth = history.length ? readLedger(history[0]).decisions.length : 0;
   if (sealed) {
     assert.equal(depth, decisions.length, 'missing acceptance decision');
   }
   if (history.length > 1) {
-    const prior = JSON.parse(blob(history[1], ledger));
+    const prior = readLedger(history[1]);
     if (prior.corpusRevision === review.corpusRevision && prior.decisions.length) {
       assert.equal(depth, prior.decisions.length + 1, 'recorded history must advance');
     }
@@ -82,8 +83,10 @@ function checkSnapshots(review, history, sealed) {
   for (const [i, decision] of decisions.entries()) {
     // A pending decision reviews HEAD. Once recorded, its immutable base is the recording commit's parent.
     const recording = history[depth - i - 1];
-    const base = git('rev-parse', recording ? recording + '^1' : 'HEAD').trim();
+    assert(recording || i === depth, 'missing recording commit');
+    const base = recording ? firstParent(recording) : git('rev-parse', 'HEAD').trim();
     assert.equal(decision.reviewedCommit, base, 'wrong reviewed commit');
+    checkCommit(base);
     authors.add(git('show', '-s', '--format=%ae', base).trim().toLowerCase());
     if (typeof decision.reviewer === 'string') {
       assert(!authors.has(decision.reviewer.toLowerCase()), 'self approval');
@@ -106,18 +109,41 @@ function git(...args) {
   return gitBytes(...args).toString('utf8');
 }
 
-class GitUnavailable extends Error {}
+class GitUnavailable extends Error {
+  name = 'GitUnavailable';
+}
 
 function gitBytes(...args) {
   try {
     return execFileSync('git', ['--no-replace-objects', ...args], {
       cwd: root,
-      env: {...process.env, GIT_NO_LAZY_FETCH: '1'},
+      // Candidate discovery uses git log, which otherwise follows local grafts even without replacements.
+      env: {...process.env, GIT_NO_LAZY_FETCH: '1', GIT_GRAFT_FILE: devNull},
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (err) {
     throw new GitUnavailable(err.message, {cause: err});
   }
+}
+
+function checkCommit(sha) {
+  assert.equal(git('cat-file', '-t', sha).trim(), 'commit', 'expected commit object ' + sha);
+}
+
+function readLedger(sha) {
+  checkCommit(sha);
+  assert.match(git('ls-tree', '-z', sha, '--', ledger), /^100[0-7]{3} blob /, 'missing review ledger');
+  return JSON.parse(blob(sha, ledger));
+}
+
+function firstParent(sha) {
+  // The first parent immediately follows the tree in the raw commit, before any message or signature.
+  const [, header] = git('cat-file', 'commit', sha).split('\n', 2);
+  assert.match(header, /^parent [0-9a-f]{40}$/, 'missing first parent');
+  const parent = header.slice('parent '.length);
+  // Git applies the active shallow boundary even when the raw parent object is present.
+  assert.equal(git('rev-parse', '--verify', sha + '^1').trim(), parent, 'inconsistent first parent');
+  return parent;
 }
 
 function blob(sha, path) {

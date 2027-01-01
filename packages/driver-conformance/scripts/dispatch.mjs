@@ -44,7 +44,7 @@ export function checkEntry(test, step, initial, evidence) {
     assert.deepEqual(result, {kind: 'coordinates', ...target}, id + ' coordinate result');
   }
   if (test.scope !== 'dispatch') {
-    assert(!entry, id + ' entry outside dispatch');
+    assert(!entry && !step.dispatch, id + ' entry outside dispatch');
     if (test.scope === 'command' && test.requirements.some((k) => ['R-V-025', 'R-V-026'].includes(k)))
       assert(test.localCase, id + ' missing local case');
     return;
@@ -54,19 +54,22 @@ export function checkEntry(test, step, initial, evidence) {
   assert.equal(entry.step, element ? 2 : 1, id + ' entry step');
   assert(initial && Array.isArray(sequences), id + ' missing dispatch inputs');
   const ticks = [];
-  for (const seq of sequences) {
+  for (const [sequence, seq] of sequences.entries()) {
     assert.equal(initial.sources[seq.id]?.type, seq.type, id + ' missing mapped source');
     seq.actions.forEach((action, tick) => {
-      (ticks[tick] ??= []).push({tick, id: seq.id, action});
+      (ticks[tick] ??= []).push({tick, sequence, id: seq.id, action});
     });
   }
   const positions = structuredClone(initial.sources);
   const resolved = [];
+  const items = ticks.flat();
   let failure;
-  for (const item of ticks.flat()) {
+  let stop;
+  for (const [i, item] of items.entries()) {
     const {tick, id: source, action} = item;
     if (tick === entry.closedBeforeTick) {
       failure = 'no such window';
+      stop = {closedAtTick: tick, notAttempted: items.slice(i).map(invocation)};
       break;
     }
     if (!['pointerMove', 'scroll'].includes(action.type)) continue;
@@ -75,6 +78,7 @@ export function checkEntry(test, step, initial, evidence) {
     assert(entry.viewport && test.requirements.includes('R-V-026'), id + ' missing coordinate premise');
     if (x < 0 || y < 0 || x > entry.viewport.width || y > entry.viewport.height) {
       failure = 'move target out of bounds';
+      stop = {failedAt: invocation(item), notAttempted: items.slice(i + 1).map(invocation)};
       break;
     }
     if (action.type === 'pointerMove') Object.assign(positions[source], {x, y});
@@ -83,6 +87,8 @@ export function checkEntry(test, step, initial, evidence) {
   if (failure || ['no such window', 'move target out of bounds'].includes(result.error)) {
     assert.equal(result.error, failure, id + ' dispatch error');
   }
+  assert.deepEqual(step.dispatch, stop, id + ' dispatch stop');
+  if (stop) checkStop(test, step, stop);
 }
 
 function resolve(source, action) {
@@ -90,4 +96,32 @@ function resolve(source, action) {
   return action.origin === 'pointer'
     ? {x: source.x + action.x, y: source.y + action.y}
     : {x: action.x, y: action.y};
+}
+
+function invocation({tick, sequence, id, action}) {
+  return {tick, sequence, id, type: action.type};
+}
+
+function checkStop(test, step, stop) {
+  const tick = stop.failedAt?.tick ?? stop.closedAtTick;
+  const label = test.id + ' assertion after dispatch stopped';
+  if (stop.failedAt) {
+    assert(test.requirements.includes('R-V-003'), test.id + ' missing error propagation');
+    if (stop.notAttempted.some((a) => a.tick === tick))
+      assert(test.requirements.includes('R-X-003'), test.id);
+  } else assert(test.requirements.includes('R-T-008'), test.id);
+  if (stop.notAttempted.some((a) => a.tick > tick)) assert(test.requirements.includes('R-S-007'), test.id);
+  for (const transition of step.transitions ?? []) assert(transition.tick < tick, label);
+  for (const event of step.events.items ?? []) {
+    assert(
+      ![...stop.notAttempted, stop.failedAt].some((a) => a?.tick === event.tick && a.id === event.id),
+      label,
+    );
+  }
+  for (const edge of step.order ?? []) {
+    assert(
+      !stop.notAttempted.some((a) => a.tick === edge.tick && [edge.before, edge.after].includes(a.id)),
+      label,
+    );
+  }
 }

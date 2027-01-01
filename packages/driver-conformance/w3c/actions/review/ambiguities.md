@@ -25,7 +25,9 @@ No link has been independently assessed for sufficiency.
    The dispatch text also uses pointerType without an explicit local binding. T-P-035
    checks only the cancellation manipulation, with cleanup unspecified. Review inverse
    accumulation on repeated downs, explicit ups and propagation at tick boundaries.
-   T-P-036 and T-X-008 retain facts about earlier dispatch without inferring post-error recovery.
+   T-P-036, T-X-009 and T-X-015 retain earlier dispatch facts without inferring recovery.
+   T-X-014 and T-X-009 forbid later same-tick invocations. T-P-036 and T-T-014 cover
+   later ticks and closure before dispatch, respectively.
 4. **Key semantics** — R-V-011, R-K-005, R-K-009, R-M-003. The draft questions the unit
    for a key string. Multi-code-point graphemes, surrogate edge cases and composition
    remain untested. The unpressed keyUp exits without an explicit result. T-K-004 stops

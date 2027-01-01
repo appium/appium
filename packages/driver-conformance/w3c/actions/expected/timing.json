@@ -1037,6 +1037,17 @@
           "algorithm": "dfn-dispatch-actions-inner",
           "step": 1,
           "closedBeforeTick": 1
+        },
+        "dispatch": {
+          "closedAtTick": 1,
+          "notAttempted": [
+            {
+              "tick": 1,
+              "sequence": 0,
+              "id": "k",
+              "type": "keyDown"
+            }
+          ]
         }
       }
     ],

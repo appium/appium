@@ -1957,6 +1957,15 @@
               "y": 0
             }
           ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "w",
+            "type": "scroll"
+          },
+          "notAttempted": []
         }
       }
     ],
@@ -2040,6 +2049,15 @@
               "y": 81
             }
           ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "w",
+            "type": "scroll"
+          },
+          "notAttempted": []
         }
       }
     ],
@@ -2191,6 +2209,15 @@
               "y": 0
             }
           ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "w",
+            "type": "scroll"
+          },
+          "notAttempted": []
         }
       },
       {

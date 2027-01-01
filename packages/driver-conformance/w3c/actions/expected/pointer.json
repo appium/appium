@@ -1993,7 +1993,7 @@
   {
     "id": "T-P-029",
     "description": "Reject target (-1, 0) before moving.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026", "R-V-003"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2004,7 +2004,9 @@
       "dfn-process-a-pointer-move-action",
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
-      "dfn-dispatch-a-pointermove-action"
+      "dfn-dispatch-a-pointermove-action",
+      "algorithms",
+      "dfn-try"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2073,6 +2075,15 @@
               "y": 0
             }
           ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "p",
+            "type": "pointerMove"
+          },
+          "notAttempted": []
         }
       }
     ],
@@ -2083,7 +2094,7 @@
   {
     "id": "T-P-030",
     "description": "Reject target (0, -1) before moving.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026", "R-V-003"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2094,7 +2105,9 @@
       "dfn-process-a-pointer-move-action",
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
-      "dfn-dispatch-a-pointermove-action"
+      "dfn-dispatch-a-pointermove-action",
+      "algorithms",
+      "dfn-try"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2163,6 +2176,15 @@
               "y": -1
             }
           ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "p",
+            "type": "pointerMove"
+          },
+          "notAttempted": []
         }
       }
     ],
@@ -2173,7 +2195,7 @@
   {
     "id": "T-P-031",
     "description": "Reject target (101, 10) before moving.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026", "R-V-003"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2184,7 +2206,9 @@
       "dfn-process-a-pointer-move-action",
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
-      "dfn-dispatch-a-pointermove-action"
+      "dfn-dispatch-a-pointermove-action",
+      "algorithms",
+      "dfn-try"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2253,6 +2277,15 @@
               "y": 10
             }
           ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "p",
+            "type": "pointerMove"
+          },
+          "notAttempted": []
         }
       }
     ],
@@ -2263,7 +2296,7 @@
   {
     "id": "T-P-032",
     "description": "Reject target (0, 81) before moving.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-V-026", "R-V-003"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2274,7 +2307,9 @@
       "dfn-process-a-pointer-move-action",
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
-      "dfn-dispatch-a-pointermove-action"
+      "dfn-dispatch-a-pointermove-action",
+      "algorithms",
+      "dfn-try"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2343,6 +2378,15 @@
               "y": 81
             }
           ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "p",
+            "type": "pointerMove"
+          },
+          "notAttempted": []
         }
       }
     ],
@@ -2783,6 +2827,22 @@
               "id": "p",
               "x": -1,
               "y": 20
+            }
+          ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 1,
+            "sequence": 0,
+            "id": "p",
+            "type": "pointerMove"
+          },
+          "notAttempted": [
+            {
+              "tick": 2,
+              "sequence": 0,
+              "id": "p",
+              "type": "pointerUp"
             }
           ]
         }

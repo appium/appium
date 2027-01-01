@@ -187,3 +187,38 @@ change(
   (_, s) => (s.entry.viewport.width = 99),
   /dispatch error/,
 );
+change(
+  'forbid the later pointerUp',
+  'expected/pointer',
+  'T-P-036',
+  (_, s) => (s.dispatch.notAttempted = []),
+  /dispatch stop/,
+);
+change(
+  'no transition at the failed tick',
+  'expected/pointer',
+  'T-P-036',
+  (_, s) => (s.transitions[0].tick = 1),
+  /assertion after dispatch stopped/,
+);
+change(
+  'no key dispatch after wheel failure',
+  'expected/mixed-input',
+  'T-X-009',
+  (_, s) => s.events.items.push({...s.events.items[0], id: 'b', key: 'b'}),
+  /assertion after dispatch stopped/,
+);
+change(
+  'no ordering edge to an unattempted item',
+  'expected/mixed-input',
+  'T-X-009',
+  (_, s) => s.order.push({tick: 0, before: 'w', after: 'b'}),
+  /assertion after dispatch stopped/,
+);
+change(
+  'closure precedes all actions in the tick',
+  'expected/timing',
+  'T-T-014',
+  (_, s) => delete s.dispatch,
+  /dispatch stop/,
+);

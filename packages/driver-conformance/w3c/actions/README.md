@@ -69,6 +69,11 @@ The viewport dimensions are CSS pixels. T-P-038 checks the arithmetic separately
 - Process request steps serially. Earlier ticks precede later ticks. Within one tick,
   `order` describes only the indicated source invocation edges. A failed invocation can be
   an endpoint. Asynchronous completion and DOM delivery have no extra ordering here.
+- `dispatch.failedAt` identifies the invocation that returned an error. `closedAtTick`
+  instead records an openness failure before its first invocation. `notAttempted` lists
+  every remaining action by zero-based tick and input sequence index, source ID and subtype.
+  These actions must not be attempted. This does not constrain pending asynchronous work,
+  additional DOM events or recovery of the earlier state.
 - `tickMinimumMs` is indexed by tick. It records only the computed lower bound. Zero
   allows elapsed time. Barrier conditions still apply. No timing tolerance, maximum
   delay or sampling schedule is prescribed.

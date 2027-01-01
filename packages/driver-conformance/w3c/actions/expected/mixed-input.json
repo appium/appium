@@ -958,6 +958,177 @@
     "localCase": "T-X-015"
   },
   {
+    "id": "T-X-009",
+    "description": "Attempt a key press, fail a wheel bounds check, then skip the remaining key in the same tick.",
+    "requirements": [
+      "R-S-006",
+      "R-S-007",
+      "R-P-007",
+      "R-W-004",
+      "R-K-001",
+      "R-M-004",
+      "R-K-004",
+      "R-S-012",
+      "R-X-003",
+      "R-V-003",
+      "R-S-020",
+      "R-V-026"
+    ],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "input-state",
+      "dfn-get-the-global-key-state",
+      "dfn-dispatch-a-keydown-action",
+      "algorithms",
+      "dfn-try"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        },
+        "b": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              },
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": -1,
+                    "y": 0,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              },
+              {
+                "type": "key",
+                "id": "b",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "b"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "unspecified",
+          "reason": "No rollback contract is inferred for earlier items."
+        },
+        "order": [
+          {
+            "before": "k",
+            "after": "w",
+            "tick": 0
+          }
+        ],
+        "result": {
+          "kind": "error",
+          "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": -1,
+              "y": 0
+            }
+          ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 1,
+            "id": "w",
+            "type": "scroll"
+          },
+          "notAttempted": [
+            {
+              "tick": 0,
+              "sequence": 2,
+              "id": "b",
+              "type": "keyDown"
+            }
+          ]
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
     "id": "T-X-010",
     "description": "Dispatch Shift before wheel within one tick.",
     "requirements": [
@@ -1751,6 +1922,22 @@
               "y": 0
             }
           ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "w",
+            "type": "scroll"
+          },
+          "notAttempted": [
+            {
+              "tick": 0,
+              "sequence": 1,
+              "id": "k",
+              "type": "keyDown"
+            }
+          ]
         }
       }
     ],
@@ -1888,6 +2075,15 @@
               "y": 0
             }
           ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 1,
+            "id": "w",
+            "type": "scroll"
+          },
+          "notAttempted": []
         }
       }
     ],

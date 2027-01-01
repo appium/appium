@@ -638,6 +638,45 @@
         },
         "entry": {
           "$ref": "#/definitions/entry"
+        },
+        "dispatch": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "failedAt": {
+                  "$ref": "#/definitions/invocation"
+                },
+                "notAttempted": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/invocation"
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": ["failedAt", "notAttempted"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "closedAtTick": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "notAttempted": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/invocation"
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": ["closedAtTick", "notAttempted"],
+              "additionalProperties": false
+            }
+          ]
         }
       },
       "required": ["request", "response", "events", "state"],
@@ -889,6 +928,27 @@
         }
       },
       "required": ["algorithm", "step"],
+      "additionalProperties": false
+    },
+    "invocation": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": ["tick", "sequence", "id", "type"],
       "additionalProperties": false
     }
   },

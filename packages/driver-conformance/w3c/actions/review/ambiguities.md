@@ -57,8 +57,8 @@ No link has been independently assessed for sufficiency.
   every special-key table row and all optional pointer field combinations remain incomplete.
 - Browser cases require an explicit viewport, an element store or a prompt handler as indicated.
   Review reference-object versus identifier handling in §15.1 and §12, stale elements,
-  in-view center rounding, frame coordinates and CSSOM View scrolling. T-V-034 and T-V-035
-  stipulate resolution. Successful scrolling and its effects are outside those cases.
+  in-view center rounding, frame coordinates and CSSOM View scrolling. T-V-034 through T-V-040
+  stipulate resolution and check the scroll request. Its effects are outside those cases.
 - UI Events, Pointer Events, HTML event-loop processing, CSSOM View and Unicode segmentation
   have no independent pins here. Browser trust, optional keyPress behavior, hardware
   defaults, interpolation, prompt variations and asynchronous interleavings need further

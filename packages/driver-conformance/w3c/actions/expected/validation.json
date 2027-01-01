@@ -2464,7 +2464,7 @@
       },
       "cancel": []
     },
-    "conditions": "Begin at scrollIntoView step 2 with a resolved element without a box.",
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
     "steps": [
       {
         "request": {
@@ -2499,27 +2499,36 @@
         },
         "result": {
           "kind": "error",
-          "error": "element not interactable"
+          "error": "element not interactable",
+          "scrollRequest": {
+            "kind": "none"
+          }
         },
         "entry": {
           "algorithm": "dfn-dispatch-a-scrollintoview-action",
-          "step": 2
+          "step": 2,
+          "element": {
+            "hasBox": false,
+            "available": true
+          }
         }
       }
     ],
-    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-V-035",
-    "description": "Skip scrolling an already visible element.",
-    "requirements": ["R-V-014", "R-V-022"],
+    "description": "Skip scrolling an element already in view.",
+    "requirements": ["R-V-014", "R-V-027", "R-V-029"],
     "anchors": [
       "processing-actions",
       "dfn-process-a-scrollintoview-action",
       "general-actions",
-      "dfn-dispatch-a-scrollintoview-action"
+      "dfn-dispatch-a-scrollintoview-action",
+      "interactability",
+      "dfn-in-view"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2530,7 +2539,7 @@
       },
       "cancel": []
     },
-    "conditions": "Begin at scrollIntoView step 2 with an in-view, available element with a box.",
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
     "steps": [
       {
         "request": {
@@ -2564,15 +2573,406 @@
           "kind": "unchanged"
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "scrollRequest": {
+            "kind": "none"
+          }
         },
         "entry": {
           "algorithm": "dfn-dispatch-a-scrollintoview-action",
-          "step": 2
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": true,
+            "inView": true
+          }
         }
       }
     ],
-    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-V-036",
+    "description": "Request scrolling even in view when onlyIfNecessary is false.",
+    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action",
+      "interactability",
+      "dfn-in-view"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    },
+                    "onlyIfNecessary": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "not-analyzed",
+          "reason": "The scroll request is observed separately from any resulting events."
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "scrollRequest": {
+            "kind": "required",
+            "behavior": "instant",
+            "block": "end",
+            "inline": "nearest"
+          }
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": true,
+            "inView": true
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-V-037",
+    "description": "Use the default alignment when the element is not in view.",
+    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action",
+      "interactability",
+      "dfn-in-view"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "not-analyzed",
+          "reason": "The scroll request is observed separately from any resulting events."
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "scrollRequest": {
+            "kind": "required",
+            "behavior": "instant",
+            "block": "end",
+            "inline": "nearest"
+          }
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": true,
+            "inView": false
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-V-038",
+    "description": "Forward explicit block and inline positions.",
+    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action",
+      "interactability",
+      "dfn-in-view"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    },
+                    "block": "center",
+                    "inline": "start"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "not-analyzed",
+          "reason": "The scroll request is observed separately from any resulting events."
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "scrollRequest": {
+            "kind": "required",
+            "behavior": "instant",
+            "block": "center",
+            "inline": "start"
+          }
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": true,
+            "inView": false
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-V-039",
+    "description": "Reject an element with a box unavailable to user-agent features.",
+    "requirements": ["R-V-014", "R-V-022"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "element not interactable",
+          "scrollRequest": {
+            "kind": "none"
+          }
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": false
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-V-040",
+    "description": "Default onlyIfNecessary to true for an element in view.",
+    "requirements": ["R-V-014", "R-V-027", "R-V-029"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action",
+      "interactability",
+      "dfn-in-view"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "scrollRequest": {
+            "kind": "none"
+          }
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": true,
+            "inView": true
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
     "native": "unassessed",
     "status": "draft"
   }

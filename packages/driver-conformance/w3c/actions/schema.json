@@ -479,6 +479,9 @@
             },
             "error": {
               "enum": ["invalid argument", "move target out of bounds", "no such window", "element not interactable"]
+            },
+            "scrollRequest": {
+              "$ref": "#/definitions/scrollRequest"
             }
           },
           "required": ["kind", "error"],
@@ -489,6 +492,9 @@
           "properties": {
             "kind": {
               "const": "success"
+            },
+            "scrollRequest": {
+              "$ref": "#/definitions/scrollRequest"
             }
           },
           "required": ["kind"],
@@ -925,6 +931,22 @@
         "closedBeforeTick": {
           "type": "integer",
           "minimum": 0
+        },
+        "element": {
+          "type": "object",
+          "properties": {
+            "hasBox": {
+              "type": "boolean"
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "inView": {
+              "type": "boolean"
+            }
+          },
+          "required": ["hasBox", "available"],
+          "additionalProperties": false
         }
       },
       "required": ["algorithm", "step"],
@@ -950,6 +972,39 @@
       },
       "required": ["tick", "sequence", "id", "type"],
       "additionalProperties": false
+    },
+    "scrollRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "required"
+            },
+            "behavior": {
+              "const": "instant"
+            },
+            "block": {
+              "enum": ["start", "center", "end", "nearest"]
+            },
+            "inline": {
+              "enum": ["start", "center", "end", "nearest"]
+            }
+          },
+          "required": ["kind", "behavior", "block", "inline"],
+          "additionalProperties": false
+        }
+      ]
     }
   },
   "$ref": "#/definitions/suite"

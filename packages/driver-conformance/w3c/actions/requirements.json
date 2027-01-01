@@ -327,7 +327,7 @@
     "id": "R-V-014",
     "category": "validation",
     "classification": "normative",
-    "description": "Require an element reference, a boolean if onlyIfNecessary is supplied, and valid alignment keywords.",
+    "description": "Require an element origin, optional boolean onlyIfNecessary and optional block and inline in start, center, end or nearest. Defaults are true, end and nearest.",
     "section": "processing-actions",
     "algorithm": "dfn-process-a-scrollintoview-action",
     "steps": "1–16",
@@ -1107,11 +1107,11 @@
     "id": "R-V-022",
     "category": "validation",
     "classification": "normative",
-    "description": "After resolving the element, fail if it lacks a box or is unavailable. Skip an already visible element when onlyIfNecessary is true. Otherwise request instant scrolling.",
+    "description": "After resolution, return element not interactable without a scroll request for an element with no associated box or unavailable to user-agent features.",
     "section": "general-actions",
     "algorithm": "dfn-dispatch-a-scrollintoview-action",
-    "steps": "1–8",
-    "evidence": "Step 2 returns element not interactable, step 4 exits early and step 7 scrolls.",
+    "steps": "2",
+    "evidence": "The availability guard precedes the in-view test and the scroll request.",
     "applicability": "browser",
     "status": "draft"
   },
@@ -1161,6 +1161,42 @@
     "steps": "2",
     "evidence": "This fallible algorithm returns a bare pair. Both dispatch algorithms use try at step 4, which expects success data under §6.1. The numeric pair and the comparisons at steps 5–6 can be checked separately.",
     "applicability": "logical",
+    "status": "draft"
+  },
+  {
+    "id": "R-V-027",
+    "category": "validation",
+    "classification": "normative",
+    "description": "If onlyIfNecessary is true and the resolved, available element with a box is in view, return success without a scroll request.",
+    "section": "general-actions",
+    "algorithm": "dfn-dispatch-a-scrollintoview-action",
+    "steps": "3–4",
+    "evidence": "The in-view branch returns before alignment selection. In view uses the element’s own pointer-interactable paint tree under §12.1.",
+    "applicability": "browser",
+    "status": "draft"
+  },
+  {
+    "id": "R-V-028",
+    "category": "validation",
+    "classification": "normative",
+    "description": "When the early exits do not apply, request instant scrolling with the processed block and inline positions, then return success.",
+    "section": "general-actions",
+    "algorithm": "dfn-dispatch-a-scrollintoview-action",
+    "steps": "5–8",
+    "evidence": "The scroll request uses both positions. Displacement and application events are outside this projection.",
+    "applicability": "browser",
+    "status": "draft"
+  },
+  {
+    "id": "R-V-029",
+    "category": "validation",
+    "classification": "normative",
+    "description": "An element is in view when it belongs to its own pointer-interactable paint tree under the pretense that its pointer events are not disabled.",
+    "section": "interactability",
+    "algorithm": "dfn-in-view",
+    "steps": "in-view definition",
+    "evidence": "This predicate is supplied as an input to the local dispatch cases. Mere visibility does not establish it.",
+    "applicability": "browser",
     "status": "draft"
   }
 ]

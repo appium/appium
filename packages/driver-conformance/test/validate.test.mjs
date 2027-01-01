@@ -222,3 +222,53 @@ change(
   (_, s) => delete s.dispatch,
   /dispatch stop/,
 );
+change(
+  'the early return excludes a scroll request',
+  'expected/validation',
+  'T-V-035',
+  (_, s) =>
+    (s.result.scrollRequest = {kind: 'required', behavior: 'instant', block: 'end', inline: 'nearest'}),
+  /scrollIntoView projection/,
+);
+change(
+  'a box is required before the in-view test',
+  'expected/validation',
+  'T-V-034',
+  (_, s) => (s.result = {kind: 'success', scrollRequest: {kind: 'none'}}),
+  /scrollIntoView projection/,
+);
+change(
+  'force a request even in view',
+  'expected/validation',
+  'T-V-036',
+  (_, s) => (s.result.scrollRequest = {kind: 'none'}),
+  /scrollIntoView projection/,
+);
+change(
+  'default block is end',
+  'expected/validation',
+  'T-V-037',
+  (_, s) => (s.result.scrollRequest.block = 'start'),
+  /scrollIntoView projection/,
+);
+change(
+  'preserve explicit inline position',
+  'expected/validation',
+  'T-V-038',
+  (_, s) => (s.result.scrollRequest.inline = 'center'),
+  /scrollIntoView projection/,
+);
+change(
+  'unavailable element fails even with a box',
+  'expected/validation',
+  'T-V-039',
+  (_, s) => delete s.result.scrollRequest,
+  /scrollIntoView projection/,
+);
+change(
+  'default onlyIfNecessary is true',
+  'expected/validation',
+  'T-V-040',
+  (_, s) => (s.request.body.actions[0].actions[0].onlyIfNecessary = false),
+  /scrollIntoView projection/,
+);

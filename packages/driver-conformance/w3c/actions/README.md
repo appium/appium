@@ -57,6 +57,14 @@ pair stipulates the local x and y at step 5 of that tick's pointerMove or scroll
 The viewport dimensions are CSS pixels. T-P-038 checks the arithmetic separately.
 `closedBeforeTick` stipulates a closed context at the named tick's openness check.
 
+In T-V-034 through T-V-040, `entry.element` supplies the box, availability and (when
+needed) [in-view predicate](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-in-view)
+after element resolution. Apply the item defaults when reading omitted fields.
+`result.scrollRequest` distinguishes an early exit from the logical request at
+[scrollIntoView step 7](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-dispatch-a-scrollintoview-action).
+Compare its behavior and alignment only when required. No specific API call, resulting
+page offset or DOM event sequence is required by this projection.
+
 ### Comparison rules
 
 - `response` projects HTTP status and the successful `value` or the error name at

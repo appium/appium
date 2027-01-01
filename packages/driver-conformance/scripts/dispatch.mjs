@@ -37,6 +37,8 @@ export function checkEntry(test, step, initial, evidence) {
   const {entry, result} = step;
   const id = test.id;
   const sequences = step.request.body?.actions;
+  const element = entry?.algorithm === 'dfn-dispatch-a-scrollintoview-action';
+  if (!element) assert(!result?.scrollRequest && !entry?.element, id + ' unexpected scroll request');
   if (test.scope === 'coordinates') {
     assert(evidence.has('dfn-get-coordinates-relative-to-an-origin'), id);
     const seq = sequences[0];
@@ -50,7 +52,7 @@ export function checkEntry(test, step, initial, evidence) {
     return;
   }
   assert(entry && evidence.has(entry.algorithm), id + ' missing dispatch entry');
-  const element = entry.algorithm === 'dfn-dispatch-a-scrollintoview-action';
+
   assert.equal(entry.step, element ? 2 : 1, id + ' entry step');
   assert(initial && Array.isArray(sequences), id + ' missing dispatch inputs');
   const ticks = [];
@@ -60,6 +62,7 @@ export function checkEntry(test, step, initial, evidence) {
       (ticks[tick] ??= []).push({tick, sequence, id: seq.id, action});
     });
   }
+  if (element) checkScrollRequest(test, step, ticks.flat());
   const positions = structuredClone(initial.sources);
   const resolved = [];
   const items = ticks.flat();
@@ -124,4 +127,32 @@ function checkStop(test, step, stop) {
       label,
     );
   }
+}
+
+function checkScrollRequest(test, step, items) {
+  const label = test.id + ' scrollIntoView projection';
+  const facts = step.entry.element;
+  const action = items[0]?.action;
+  assert(facts && items.length === 1 && action.type === 'scrollIntoView', label);
+  const {onlyIfNecessary = true, block = 'end', inline = 'nearest'} = action;
+  const positions = ['start', 'center', 'end', 'nearest'];
+  assert(
+    typeof onlyIfNecessary === 'boolean' && positions.includes(block) && positions.includes(inline),
+    label,
+  );
+  const none = {kind: 'none'};
+  if (!facts.hasBox || !facts.available) {
+    assert(test.requirements.includes('R-V-022'), label);
+    assert.deepEqual(
+      step.result,
+      {kind: 'error', error: 'element not interactable', scrollRequest: none},
+      label,
+    );
+    return;
+  }
+  assert(test.requirements.includes('R-V-027') && typeof facts.inView === 'boolean', label);
+  const skip = onlyIfNecessary && facts.inView;
+  if (!skip) assert(test.requirements.includes('R-V-028'), label);
+  const scrollRequest = skip ? none : {kind: 'required', behavior: 'instant', block, inline};
+  assert.deepEqual(step.result, {kind: 'success', scrollRequest}, label);
 }

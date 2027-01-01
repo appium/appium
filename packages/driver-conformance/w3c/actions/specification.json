@@ -125,7 +125,10 @@
     "elements",
     "dfn-element-not-interactable",
     "dfn-web-element-identifier",
-    "dfn-error-response-data"
+    "dfn-error-response-data",
+    "dfn-in-view",
+    "dfn-pointer-interactable-paint-tree",
+    "interactability"
   ],
   "stepCounts": {
     "dfn-get-the-input-state": {

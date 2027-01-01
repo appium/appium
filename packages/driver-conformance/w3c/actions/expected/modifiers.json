@@ -23,7 +23,9 @@
       "R-M-001",
       "R-M-002",
       "R-S-012",
-      "R-T-006"
+      "R-T-006",
+      "R-K-005",
+      "R-M-003"
     ],
     "anchors": [
       "processing-model",
@@ -105,7 +107,10 @@
               "isComposing": false,
               "code": "ShiftLeft",
               "location": 1,
-              "shiftKey": true
+              "shiftKey": true,
+              "altKey": false,
+              "ctrlKey": false,
+              "metaKey": false
             },
             {
               "tick": 1,
@@ -116,7 +121,9 @@
               "isComposing": false,
               "code": "ShiftLeft",
               "location": 1,
-              "shiftKey": false
+              "shiftKey": false,
+              "ctrlKey": false,
+              "metaKey": false
             }
           ]
         },
@@ -170,7 +177,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-M-002",
@@ -196,7 +204,9 @@
       "R-M-001",
       "R-M-002",
       "R-S-012",
-      "R-T-006"
+      "R-T-006",
+      "R-K-005",
+      "R-M-003"
     ],
     "anchors": [
       "processing-model",
@@ -278,7 +288,10 @@
               "isComposing": false,
               "code": "ControlLeft",
               "location": 1,
-              "ctrlKey": true
+              "ctrlKey": true,
+              "altKey": false,
+              "shiftKey": false,
+              "metaKey": false
             },
             {
               "tick": 1,
@@ -289,7 +302,9 @@
               "isComposing": false,
               "code": "ControlLeft",
               "location": 1,
-              "ctrlKey": false
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false
             }
           ]
         },
@@ -343,7 +358,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-M-003",
@@ -370,7 +386,8 @@
       "R-M-002",
       "R-S-012",
       "R-M-003",
-      "R-T-006"
+      "R-T-006",
+      "R-K-005"
     ],
     "anchors": [
       "processing-model",
@@ -452,7 +469,10 @@
               "isComposing": false,
               "code": "AltLeft",
               "location": 1,
-              "altKey": true
+              "altKey": true,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false
             },
             {
               "tick": 1,
@@ -462,7 +482,10 @@
               "repeat": false,
               "isComposing": false,
               "code": "AltLeft",
-              "location": 1
+              "location": 1,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false
             }
           ]
         },
@@ -516,7 +539,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-M-004",
@@ -542,7 +566,9 @@
       "R-M-001",
       "R-M-002",
       "R-S-012",
-      "R-T-006"
+      "R-T-006",
+      "R-K-005",
+      "R-M-003"
     ],
     "anchors": [
       "processing-model",
@@ -624,7 +650,10 @@
               "isComposing": false,
               "code": "MetaLeft",
               "location": 1,
-              "metaKey": true
+              "metaKey": true,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false
             },
             {
               "tick": 1,
@@ -635,7 +664,9 @@
               "isComposing": false,
               "code": "MetaLeft",
               "location": 1,
-              "metaKey": false
+              "metaKey": false,
+              "ctrlKey": false,
+              "shiftKey": false
             }
           ]
         },
@@ -689,7 +720,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-M-005",
@@ -715,7 +747,9 @@
       "R-M-001",
       "R-M-002",
       "R-S-012",
-      "R-T-006"
+      "R-T-006",
+      "R-K-005",
+      "R-M-003"
     ],
     "anchors": [
       "processing-model",
@@ -797,7 +831,10 @@
               "isComposing": false,
               "code": "ShiftRight",
               "location": 2,
-              "shiftKey": true
+              "shiftKey": true,
+              "altKey": false,
+              "ctrlKey": false,
+              "metaKey": false
             },
             {
               "tick": 1,
@@ -808,7 +845,9 @@
               "isComposing": false,
               "code": "ShiftRight",
               "location": 2,
-              "shiftKey": false
+              "shiftKey": false,
+              "ctrlKey": false,
+              "metaKey": false
             }
           ]
         },
@@ -862,7 +901,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-M-006",
@@ -888,7 +928,9 @@
       "R-M-001",
       "R-M-002",
       "R-S-012",
-      "R-T-006"
+      "R-T-006",
+      "R-K-005",
+      "R-M-003"
     ],
     "anchors": [
       "processing-model",
@@ -976,7 +1018,12 @@
               "key": "Shift",
               "repeat": false,
               "isComposing": false,
-              "shiftKey": true
+              "shiftKey": true,
+              "code": "ShiftLeft",
+              "location": 1,
+              "altKey": false,
+              "ctrlKey": false,
+              "metaKey": false
             },
             {
               "tick": 1,
@@ -985,7 +1032,12 @@
               "key": "a",
               "repeat": false,
               "isComposing": false,
-              "shiftKey": true
+              "shiftKey": true,
+              "code": "KeyA",
+              "location": 0,
+              "altKey": false,
+              "ctrlKey": false,
+              "metaKey": false
             },
             {
               "tick": 2,
@@ -994,7 +1046,11 @@
               "key": "a",
               "repeat": false,
               "isComposing": false,
-              "shiftKey": true
+              "shiftKey": true,
+              "code": "KeyA",
+              "location": 0,
+              "ctrlKey": false,
+              "metaKey": false
             },
             {
               "tick": 3,
@@ -1003,7 +1059,11 @@
               "key": "Shift",
               "repeat": false,
               "isComposing": false,
-              "shiftKey": false
+              "shiftKey": false,
+              "code": "ShiftLeft",
+              "location": 1,
+              "ctrlKey": false,
+              "metaKey": false
             }
           ]
         },
@@ -1038,7 +1098,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-M-007",
@@ -1060,8 +1121,9 @@
       "R-K-004",
       "R-M-001",
       "R-S-012",
-      "R-M-004",
-      "R-T-006"
+      "R-T-006",
+      "R-K-002",
+      "R-K-003"
     ],
     "anchors": [
       "processing-model",
@@ -1083,8 +1145,9 @@
       "keyboard-actions",
       "dfn-normalized-key-value",
       "dfn-dispatch-a-keydown-action",
-      "dfn-get-the-global-key-state",
-      "dfn-dispatch-actions"
+      "dfn-dispatch-actions",
+      "dfn-code",
+      "dfn-key-location"
     ],
     "scope": "command",
     "initial": {
@@ -1149,7 +1212,12 @@
               "key": "a",
               "repeat": false,
               "isComposing": false,
-              "shiftKey": false
+              "shiftKey": false,
+              "code": "KeyA",
+              "location": 0,
+              "altKey": false,
+              "ctrlKey": false,
+              "metaKey": false
             }
           ]
         },
@@ -1192,6 +1260,7 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   }
 ]

@@ -4,9 +4,9 @@ import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
 
 import Ajv from 'ajv';
 
-import {checkCitation, countSteps} from './citations.mjs';
+import {checkCitation, countSteps, keyRows} from './citations.mjs';
 import {checkEntry, checkLocalCases} from './dispatch.mjs';
-import {checkProjection, finalState} from './projections.mjs';
+import {checkProjection} from './projections.mjs';
 
 const root = new URL('../w3c/actions/', import.meta.url);
 const args = process.argv.slice(2);
@@ -56,18 +56,28 @@ if (source) {
   const bytes = readFileSync(source.slice('--source='.length));
   assert.equal(createHash('sha256').update(bytes).digest('hex'), pin.sha256, 'Unexpected source digest');
   const ids = new Set(Array.from(bytes.toString().matchAll(/\sid="([^"]+)"/g), (m) => m[1]));
-  for (const anchor of pin.anchors) assert(ids.has(anchor), 'Missing HTML id ' + anchor);
+  for (const anchor of pin.anchors) {
+    assert(ids.has(anchor), 'Missing HTML id ' + anchor);
+  }
   const html = bytes.toString();
+  assert.deepEqual(read('keys'), keyRows(html), 'Stale keyboard tables');
   for (const [anchor, counts] of Object.entries(pin.stepCounts)) {
     assert.deepEqual(countSteps(html, anchor), counts, 'Stale step inventory: ' + anchor);
   }
-  console.log('Verified SHA-256 and ' + pin.anchors.length + ' anchors.');
+  process.stdout.write('Verified SHA-256, keyboard tables and ' + pin.anchors.length + ' anchors.\n');
 }
 for (const req of catalog) {
   checkRecord(req, requirements, req.category);
-  checkCitation(req, pin.stepCounts);
-  for (const anchor of [req.section, req.algorithm])
+  for (const citation of [req, ...(req.also ?? [])]) {
+    assert(pin.anchors.includes(citation.algorithm), req.id + ' missing algorithm');
+    checkCitation({id: req.id, ...citation}, pin.stepCounts, pin.definitions);
+  }
+  if (req.id === 'R-S-012') {
+    assert(req.algorithm === 'dfn-dispatch-tick-actions' && req.steps === '1.9–1.10', req.id + ' inverse citation');
+  }
+  for (const anchor of [req.section, req.algorithm]) {
     assert(pin.anchors.includes(anchor), req.id + ' unknown anchor ' + anchor);
+  }
   coverage.set(req.id, []);
 }
 const files = readdirSync(new URL('expected/', root)).filter((name) => name.endsWith('.json'));
@@ -94,22 +104,36 @@ for (const category of categories) {
     let asserted = false;
     let state = test.initial;
     for (const step of test.steps) {
-      if (checkEvidence(test, step, evidence)) asserted = true;
+      assert.equal(
+        !!step.assumeInitialAfterCompletion,
+        state === undefined && !!test.localCase,
+        test.id + ' conditional continuation',
+      );
+      if (step.assumeInitialAfterCompletion) {
+        state = test.initial;
+      }
+      if (checkEvidence(test, step, evidence)) {
+        asserted = true;
+      }
       checkScope(test, step, evidence);
       checkExpectations(test, step, evidence);
       checkEntry(test, step, state, evidence);
-      checkProjection(test, step, state);
-      state = finalState(state, step.state);
+      state = checkProjection(test, step, state);
     }
-    if (!asserted) unasserted.push(test.id);
+    if (!asserted) {
+      unasserted.push(test.id);
+    }
   }
 }
 checkLocalCases(tests);
 const report = renderCoverage();
 const path = new URL('review/coverage.md', root);
-if (write) writeFileSync(path, report);
-else assert(readFileSync(path, 'utf8') === report, 'Stale coverage. Run with --write-coverage');
-console.log(
+if (write) {
+  writeFileSync(path, report);
+} else {
+  assert(readFileSync(path, 'utf8') === report, 'Stale coverage. Run with --write-coverage');
+}
+process.stdout.write(
   catalog.length +
     ' requirements, ' +
     tests.size +
@@ -117,7 +141,7 @@ console.log(
     [...coverage.values()].filter((v) => v.length).length +
     ' requirements referenced. Review status: ' +
     review.status +
-    '.',
+    '.\n',
 );
 
 function read(name) {
@@ -157,6 +181,7 @@ function checkEvidence(test, step, evidence) {
         'processedPause',
       ].includes(x.kind),
     ) ||
+    step.prefix ||
     step.order ||
     step.tickMinimumMs ||
     step.transitions
@@ -179,28 +204,35 @@ function checkScope(test, step, evidence) {
           evidence.has('processing-model')),
       test.id + ' missing command evidence',
     );
-    if (['error', 'success'].includes(step.response.kind))
+    if (['error', 'success'].includes(step.response.kind)) {
       assert(evidence.has('dfn-send-a-response'), test.id + ' missing protocol evidence');
-    if (step.response.kind === 'error')
-      assert(evidence.has('dfn-error-response-data'), test.id + ' missing error mapping');
+    }
+    if (step.response.kind === 'error') {
+      assert(
+        evidence.has('dfn-error-response-data') && test.requirements.includes('R-V-016'),
+        test.id + ' missing error mapping',
+      );
+    }
   } else {
     const release = test.scope.startsWith('release-');
     assert.equal(step.request.method, release ? 'DELETE' : 'POST', test.id);
     assert(step.result && step.response.kind === 'not-analyzed', test.id + ' expected scoped result only');
-    if (Object.hasOwn(scopedResults, test.scope))
+    if (test.scope === 'coordinates' && step.originError) {
+      assert.equal(step.result.error, step.originError, test.id + ' origin error');
+    } else if (Object.hasOwn(scopedResults, test.scope)) {
       assert.equal(step.result.kind, scopedResults[test.scope], test.id);
-    else assert(!Object.values(scopedResults).includes(step.result.kind), test.id);
-    if (test.scope === 'release-plan')
+    } else {
+      assert(!Object.values(scopedResults).includes(step.result.kind), test.id);
+    }
+    if (test.scope === 'release-plan') {
       assert.deepEqual(step.result.actions, test.initial.cancel.toReversed(), test.id);
+    }
   }
 }
 
 function checkExpectations(test, step, evidence) {
   if (step.result?.kind === 'processedPause') {
-    assert(
-      test.scope === 'processing' && evidence.has('dfn-process-a-pause-action'),
-      test.id + ' pause evidence',
-    );
+    assert(test.scope === 'processing' && evidence.has('dfn-process-a-pause-action'), test.id + ' pause evidence');
     const item = step.request.body.actions[0].actions[0];
     assert.equal(item.type, 'pause', test.id);
     assert(
@@ -213,15 +245,48 @@ function checkExpectations(test, step, evidence) {
       test.id + ' processed duration',
     );
   }
-  if (step.tickMinimumMs)
+  if (test.scope === 'dispatch' && test.requirements.includes('R-T-003')) {
+    assert(step.tickMinimumMs, test.id + ' missing completed ticks');
+  }
+  assert.equal(!!step.completion, !!step.tickMinimumMs, test.id + ' completion conditions');
+  if (step.prefix) {
+    checkState(step.prefix.state, test.id);
+    for (const req of [
+      'R-X-005',
+      'R-M-004',
+      'R-S-006',
+      'R-S-007',
+      'R-V-005',
+      'R-V-006',
+      'R-V-007',
+      'R-V-010',
+      'R-S-003',
+      'R-T-004',
+      'R-W-001',
+      'R-W-002',
+      'R-W-003',
+      'R-T-006',
+    ]) {
+      assert(test.requirements.includes(req), test.id + ' prefix evidence ' + req);
+    }
+  }
+  if (step.tickMinimumMs) {
     assert(
-      evidence.has('dfn-computing-the-tick-duration') && evidence.has('dfn-dispatch-actions-inner'),
+      test.requirements.includes('R-T-003') &&
+        evidence.has('dfn-computing-the-tick-duration') &&
+        evidence.has('dfn-dispatch-actions-inner'),
       test.id + ' missing timing evidence',
     );
-  if (step.response.kind === 'error')
+  }
+  if (step.response.kind === 'error') {
     assert.equal(step.response.status, statuses.get(step.response.error), test.id);
-  if (step.state.kind === 'snapshot') checkState(step.state.value, test.id);
-  for (const transition of step.transitions ?? []) checkState(transition.state, test.id);
+  }
+  if (step.state.kind === 'snapshot') {
+    checkState(step.state.value, test.id);
+  }
+  for (const transition of step.transitions ?? []) {
+    checkState(transition.state, test.id);
+  }
   const sequences = step.request.body?.actions;
   if (step.order) {
     assert(
@@ -240,13 +305,24 @@ function checkExpectations(test, step, evidence) {
         test.id + ' missing source processing evidence',
       );
     }
-    for (const event of step.events.items ?? []) {
+    for (const event of step.prefix?.events ?? step.events.items ?? []) {
+      if (event.type === 'keyDown' || event.type === 'keyUp') {
+        for (const req of [
+          'R-K-001',
+          'R-K-002',
+          'R-K-003',
+          ...(event.type === 'keyDown'
+            ? ['R-K-004', 'R-M-001', 'R-S-012']
+            : ['R-K-005', 'R-K-006', 'R-M-002', 'R-M-003']),
+        ]) {
+          assert(test.requirements.includes(req), test.id + ' key evidence ' + req);
+        }
+      } else if (event.type !== 'pointerCancel') {
+        assert(test.requirements.includes('R-M-004'), test.id + ' global evidence');
+      }
       const algorithm =
-        event.type === 'wheel'
-          ? 'perform-a-scroll'
-          : event.type === 'pointerMove'
-            ? 'perform-a-pointer-move'
-            : 'dispatch-a-' + event.type.toLowerCase() + '-action';
+        {wheel: 'perform-a-scroll', pointerMove: 'perform-a-pointer-move'}[event.type] ??
+        'dispatch-a-' + event.type.toLowerCase() + '-action';
       assert(evidence.has('dfn-' + algorithm), test.id + ' missing dispatch evidence for ' + event.type);
       assert(
         sequences.some((seq) => seq?.id === event.id && seq.actions?.[event.tick]),
@@ -266,13 +342,12 @@ function checkExpectations(test, step, evidence) {
 
 function checkState(state, id) {
   for (const item of state.cancel) {
-    assert.equal(
-      state.sources[item.id]?.type,
-      item.type === 'keyUp' ? 'key' : 'pointer',
-      id + ' invalid inverse',
-    );
+    assert.equal(state.sources[item.id]?.type, item.type === 'keyUp' ? 'key' : 'pointer', id + ' invalid inverse');
   }
   const pointers = Object.values(state.sources).filter((s) => s.type === 'pointer');
+  for (const p of pointers) {
+    assert(p.subtype === 'mouse' || p.pointerId >= 2, id + ' reserved pointer ID');
+  }
   assert.equal(new Set(pointers.map((p) => p.pointerId)).size, pointers.length, id + ' duplicate pointer ID');
 }
 
@@ -309,10 +384,10 @@ function renderCoverage() {
     '',
     '## Command questions and conditional coverage',
     '',
-    'These command IDs carry no verdict. Only the linked algorithm cases assert local results.',
+    'Final HTTP outcomes remain open. The prefix column records independently comparable facts before the first unresolved return. Linked cases supply their own premises.',
     '',
-    '| Command | Local case | Scope | Unresolved requirements |',
-    '| --- | --- | --- | --- |',
+    '| Command | Prefix | Local case | Scope | Unresolved requirements |',
+    '| --- | --- | --- | --- | --- |',
     ...[...tests.values()]
       .filter((t) => t.localCase)
       .map(
@@ -320,14 +395,40 @@ function renderCoverage() {
           '| ' +
           [
             t.id,
+            t.steps.some((s) => s.prefix) ? 'Key input, inverse list and modifiers through scroll step 4' : '—',
             t.localCase,
             tests.get(t.localCase).scope,
-            t.requirements
-              .filter((k) => requirements.get(k).classification === 'insufficient-context')
-              .join(', '),
+            t.requirements.filter((k) => requirements.get(k).classification === 'insufficient-context').join(', '),
           ].join(' | ') +
           ' |',
       ),
+    '',
+    '## Conditional timing',
+    '',
+    'The linked cases share the same processed tick. The completion check assumes successful dispatch and completion. Neither establishes termination.',
+    '',
+    ...[...tests.values()]
+      .filter((t) => t.completionCase)
+      .map(
+        (t) =>
+          '- ' +
+          t.id +
+          ' → ' +
+          t.completionCase +
+          ' · computed minimum, no pending waits and DOM processing opportunity.',
+      ),
+    '',
+    '## Evidence by projection',
+    '',
+    'The traceability links below include premises and limitations. For the revised comparisons use these roles.',
+    '',
+    '| Projection | Conclusion | Premise | Limitation |',
+    '| --- | --- | --- | --- |',
+    '| Command prefix | R-T-004, R-S-006, R-X-005 and R-M-004 establish ordered calls and global flags. R-S-012 adds an inverse only on down. | R-V-004–007, R-V-010, R-S-003, R-W-001–003 and idle queue | R-V-026 leaves final response and state open. R-V-025 can intervene earlier. |',
+    '| Logical key | R-K-001–004, R-K-006 and R-M-001–002 supply the compared fields. | Mapped source and its own pressed set | R-K-005 exits early. R-M-003 excludes release altKey. |',
+    '| Timed motion | R-W-004 or R-P-008 selects duration. R-T-002 computes the maximum and R-T-003 governs completion. | Processed tick, R-P-007 pair supplied at step 5 and successful dispatch | R-V-026, R-P-016, R-W-006 and R-T-007 leave forwarding, scheduling and upper bounds open. |',
+    '| Pointer manipulation | R-P-011–012, R-P-017 and R-M-004 govern buttons, attributes where specified and global flags. | Existing mapped identity and matching processed type | R-P-010 permits a hover no-op. R-S-010 describes allocation only. |',
+    '| Coordinates | R-P-007 and R-V-003 cover arithmetic or propagation. | Supplied pointer, viewport offsets or element callback result | R-V-026 concerns the caller only. |',
     '',
     '## Traceability',
     '',
@@ -341,7 +442,9 @@ function renderCoverage() {
           r.id,
           r.applicability,
           r.classification,
-          '[' + r.algorithm + '](' + pin.url + '#' + r.algorithm + ')',
+          [r, ...(r.also ?? [])]
+            .map((c) => '[' + c.algorithm + ' ' + c.steps + '](' + pin.url + '#' + c.algorithm + ')')
+            .join(', '),
           coverage.get(r.id).join(', ') || '**None**',
         ].join(' | ') +
         ' |',

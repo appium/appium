@@ -2,7 +2,7 @@
 
 The [pin](../specification.json) applies throughout. The following questions limit the
 [draft mapping](coverage.md). A coverage link can refer to a premise or an unresolved issue.
-No link has been independently assessed for sufficiency.
+Formal review decisions for this revision remain empty.
 
 ## Highest priority
 
@@ -51,7 +51,7 @@ No link has been independently assessed for sufficiency.
   R-V-024 (pointer subtype comparison). See [coverage](coverage.md) for unlinked choices
   and unknowns. Validation checks the presence of normative links, not their logical force.
 - R-V-013 uses the [ECMAScript 2015 safe integer limit](https://262.ecma-international.org/6.0/#sec-number.max_safe_integer)
-  referenced by the draft. Recheck the §6.1 own-property shorthand against ECMAScript
+  referenced by the draft as an assumption. The external definition has not been independently checked. Recheck the §6.1 own-property shorthand against ECMAScript
   descriptors, especially for null, arrays and malformed sequence objects. These cases
   are not comprehensively enumerated. Numeric conversion, fractional coordinate storage,
   every special-key table row and all optional pointer field combinations remain incomplete.
@@ -64,9 +64,34 @@ No link has been independently assessed for sufficiency.
   defaults, interpolation, prompt variations and asynchronous interleavings need further
   analysis. T-T-006 and T-T-013 compute maxima without dispatch. For a positive duration the
   approximation precision and termination when the ratio exceeds one remain unclear.
-  The corpus does not exhaust navigation, concurrent sessions, or command routing failures.
+  T-T-015 through T-T-018 inspect successful completion only. R-W-005 and R-W-006 do
+  not yet cover the last residual increment after a subdivided scroll. R-P-016 and R-W-006
+  leave the interpolation schedule open. The corpus does not exhaust navigation, concurrent
+  sessions, or command routing failures.
 - Review numeric bounds and exact step numbers against the retrieved HTML before acceptance.
   No driver evidence should resolve these issues.
+
+## Limits of the revised comparisons
+
+- R-S-010 and T-S-014 through T-S-016 follow the minimum unused ID algorithm.
+  The pointer source table describes positive IDs yet reserves 0 and 1 for mouse.
+  Mouse zero is an allocation result or supplied premise. Non-mouse fixtures exclude
+  both reserved IDs. The same table describes unsigned coordinates while R-P-005
+  accepts Number offsets and move step 7.3 assigns coordinates directly. T-P-022
+  does not establish a rounding rule.
+- R-M-004 is exercised for modifier flags. T-X-004 and T-X-016 establish independent
+  repeat, leaving the global pressed union untested. R-K-002 has two code rows for
+  `<`. T-M-003 retains the keyUp altKey omission. R-K-008 requires separate browser
+  evidence. R-V-002 and R-V-016 projections omit header checks and message contents.
+- T-X-001, T-X-005 and T-X-008 stop at R-X-005. T-X-010, T-X-013 and T-X-015
+  supply the success pair locally. T-X-009 and T-P-036 do not define post-error
+  recovery. T-W-018 cannot establish unconditional continuation. T-W-025 tests
+  R-W-008 selection with a processed pause and leaves R-V-025 unresolved.
+- T-P-038 through T-P-041 isolate R-P-007. T-P-040 and T-P-041 take the center
+  or callback error as input. R-V-015 and R-V-023 remain outside those checks.
+  T-V-034 through T-V-040 still assume the box and visibility facts. The validator
+  checks structural citations and selected evidence links. It cannot establish the
+  meaning or sufficiency of prose such as R-X-003 without review.
 
 ## Native applicability
 

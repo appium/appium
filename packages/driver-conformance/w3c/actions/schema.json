@@ -40,6 +40,23 @@
         },
         "status": {
           "enum": ["draft", "independently-reviewed", "accepted"]
+        },
+        "also": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "algorithm": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "string"
+              }
+            },
+            "required": ["algorithm", "steps"],
+            "additionalProperties": false
+          },
+          "minItems": 1
         }
       },
       "required": [
@@ -102,9 +119,12 @@
             },
             "error": {
               "enum": ["invalid argument", "no such window", "move target out of bounds", "unexpected alert open"]
+            },
+            "stringFields": {
+              "const": ["message", "stacktrace"]
             }
           },
-          "required": ["kind", "status", "error"],
+          "required": ["kind", "status", "error", "stringFields"],
           "additionalProperties": false
         }
       ]
@@ -383,6 +403,54 @@
             },
             "shiftKey": {
               "type": "boolean"
+            },
+            "pointerId": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pointerType": {
+              "enum": ["mouse", "touch", "pen"]
+            },
+            "buttons": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "uniqueItems": true
+            },
+            "attributes": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "pressure": {
+                  "type": "number"
+                },
+                "tangentialPressure": {
+                  "type": "number"
+                },
+                "tiltX": {
+                  "type": "number"
+                },
+                "tiltY": {
+                  "type": "number"
+                },
+                "twist": {
+                  "type": "number"
+                },
+                "altitudeAngle": {
+                  "type": "number"
+                },
+                "azimuthAngle": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
             }
           },
           "required": ["tick", "id", "type"],
@@ -478,7 +546,14 @@
               "const": "error"
             },
             "error": {
-              "enum": ["invalid argument", "move target out of bounds", "no such window", "element not interactable"]
+              "enum": [
+                "invalid argument",
+                "move target out of bounds",
+                "no such window",
+                "element not interactable",
+                "stale element reference",
+                "no such element"
+              ]
             },
             "scrollRequest": {
               "$ref": "#/definitions/scrollRequest"
@@ -495,6 +570,9 @@
             },
             "scrollRequest": {
               "$ref": "#/definitions/scrollRequest"
+            },
+            "data": {
+              "type": ["null", "object"]
             }
           },
           "required": ["kind"],
@@ -705,6 +783,83 @@
               "additionalProperties": false
             }
           ]
+        },
+        "prefix": {
+          "type": "object",
+          "properties": {
+            "calls": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/invocation"
+              },
+              "minItems": 1
+            },
+            "globalFlags": {
+              "type": "object",
+              "properties": {
+                "altKey": {
+                  "type": "boolean"
+                },
+                "ctrlKey": {
+                  "type": "boolean"
+                },
+                "shiftKey": {
+                  "type": "boolean"
+                },
+                "metaKey": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["altKey", "ctrlKey", "shiftKey", "metaKey"],
+              "additionalProperties": false
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/event"
+              },
+              "minItems": 1
+            },
+            "state": {
+              "$ref": "#/definitions/snapshot"
+            }
+          },
+          "required": ["calls", "globalFlags", "events", "state"],
+          "additionalProperties": false
+        },
+        "completion": {
+          "const": {
+            "when": "successful-tick-completion",
+            "pendingWaits": 0,
+            "domProcessingOpportunity": true
+          }
+        },
+        "center": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        "assumeInitialAfterCompletion": {
+          "const": true
+        },
+        "originError": {
+          "enum": ["stale element reference", "no such element"]
+        },
+        "motionDurationMs": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
         }
       },
       "required": ["request", "response", "events", "state"],
@@ -777,6 +932,13 @@
           "enum": ["draft", "independently-reviewed", "accepted"]
         },
         "localCase": {
+          "type": "string",
+          "pattern": "^T-[A-Z]-[0-9]{3}$"
+        },
+        "context": {
+          "enum": ["open", "closed", "notifying-alert"]
+        },
+        "completionCase": {
           "type": "string",
           "pattern": "^T-[A-Z]-[0-9]{3}$"
         }
@@ -863,9 +1025,26 @@
               "minimum": 1
             }
           }
+        },
+        "definitions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
-      "required": ["title", "status", "date", "url", "retrieved", "sha256", "representation", "anchors", "stepCounts"],
+      "required": [
+        "title",
+        "status",
+        "date",
+        "url",
+        "retrieved",
+        "sha256",
+        "representation",
+        "anchors",
+        "stepCounts",
+        "definitions"
+      ],
       "additionalProperties": false
     },
     "review": {

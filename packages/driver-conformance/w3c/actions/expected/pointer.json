@@ -1253,11 +1253,25 @@
           "kind": "unchanged"
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": {
+            "type": "pointerDown",
+            "button": 0,
+            "width": 0,
+            "height": 0.5,
+            "pressure": 1,
+            "tangentialPressure": -1,
+            "tiltX": -90,
+            "tiltY": 90,
+            "twist": 359,
+            "altitudeAngle": 0,
+            "azimuthAngle": 0,
+            "pointerType": "mouse"
+          }
         }
       }
     ],
-    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "observation": "Compare the returned action including supplied pointer properties. Omitted optional properties denote undefined. No dispatch.",
     "native": "unassessed",
     "status": "draft"
   },
@@ -1315,18 +1329,28 @@
           "kind": "unchanged"
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": {
+            "type": "pointerMove",
+            "x": 1.5,
+            "y": 2.5,
+            "pressure": 0,
+            "tangentialPressure": 1,
+            "twist": 0,
+            "pointerType": "mouse",
+            "origin": "viewport"
+          }
         }
       }
     ],
-    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "observation": "Compare the returned action including supplied pointer properties. Omitted optional properties denote undefined. No dispatch.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-023",
     "description": "Press and release a mouse button.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-011", "R-P-012", "R-S-012"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-011", "R-P-012", "R-S-012", "R-M-004"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -1335,7 +1359,8 @@
       "dfn-dispatch-actions-inner",
       "pointer-actions",
       "dfn-dispatch-a-pointerdown-action",
-      "dfn-dispatch-a-pointerup-action"
+      "dfn-dispatch-a-pointerup-action",
+      "dfn-get-the-global-key-state"
     ],
     "scope": "dispatch",
     "initial": {
@@ -1364,7 +1389,16 @@
                 "actions": [
                   {
                     "type": "pointerDown",
-                    "button": 0
+                    "button": 0,
+                    "width": 0,
+                    "height": 0.5,
+                    "pressure": 1,
+                    "tangentialPressure": -1,
+                    "tiltX": -90,
+                    "tiltY": 90,
+                    "twist": 359,
+                    "altitudeAngle": 0,
+                    "azimuthAngle": 0
                   },
                   {
                     "type": "pointerUp",
@@ -1391,7 +1425,25 @@
               "type": "pointerDown",
               "x": 0,
               "y": 0,
-              "button": 0
+              "button": 0,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false,
+              "pointerId": 0,
+              "pointerType": "mouse",
+              "buttons": [0],
+              "attributes": {
+                "width": 0,
+                "height": 0.5,
+                "pressure": 1,
+                "tangentialPressure": -1,
+                "tiltX": -90,
+                "tiltY": 90,
+                "twist": 359,
+                "altitudeAngle": 0,
+                "azimuthAngle": 0
+              }
             },
             {
               "tick": 1,
@@ -1399,7 +1451,14 @@
               "type": "pointerUp",
               "x": 0,
               "y": 0,
-              "button": 0
+              "button": 0,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false,
+              "pointerId": 0,
+              "pointerType": "mouse",
+              "buttons": []
             }
           ]
         },
@@ -1450,7 +1509,8 @@
           }
         ],
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-actions-inner",
@@ -1458,7 +1518,7 @@
         }
       }
     ],
-    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "observation": "Compare supplied pointer attributes on down or move, along with the logical input and state projection. No attribute forwarding is asserted on up.",
     "native": "unassessed",
     "status": "draft"
   },
@@ -1553,7 +1613,8 @@
           }
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-actions-inner",
@@ -1626,7 +1687,8 @@
           "kind": "unchanged"
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-actions-inner",
@@ -1705,7 +1767,8 @@
           "kind": "unchanged"
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-actions-inner",
@@ -1732,7 +1795,18 @@
   {
     "id": "T-P-027",
     "description": "Move to the exact viewport limits.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-V-026"],
+    "requirements": [
+      "R-S-004",
+      "R-S-006",
+      "R-S-007",
+      "R-P-005",
+      "R-P-007",
+      "R-P-008",
+      "R-P-009",
+      "R-V-026",
+      "R-M-004",
+      "R-P-017"
+    ],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -1744,7 +1818,8 @@
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
       "dfn-dispatch-a-pointermove-action",
-      "dfn-perform-a-pointer-move"
+      "dfn-perform-a-pointer-move",
+      "dfn-get-the-global-key-state"
     ],
     "scope": "dispatch",
     "initial": {
@@ -1774,7 +1849,16 @@
                   {
                     "type": "pointerMove",
                     "x": 100,
-                    "y": 80
+                    "y": 80,
+                    "pressure": 0,
+                    "tangentialPressure": 1,
+                    "twist": 0,
+                    "width": 2,
+                    "height": 1,
+                    "tiltX": 0,
+                    "tiltY": 1,
+                    "altitudeAngle": 1,
+                    "azimuthAngle": 2
                   }
                 ],
                 "parameters": {
@@ -1796,7 +1880,25 @@
               "id": "p",
               "type": "pointerMove",
               "x": 100,
-              "y": 80
+              "y": 80,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false,
+              "pointerId": 0,
+              "pointerType": "mouse",
+              "buttons": [],
+              "attributes": {
+                "pressure": 0,
+                "tangentialPressure": 1,
+                "twist": 0,
+                "width": 2,
+                "height": 1,
+                "tiltX": 0,
+                "tiltY": 1,
+                "altitudeAngle": 1,
+                "azimuthAngle": 2
+              }
             }
           ]
         },
@@ -1817,7 +1919,8 @@
           }
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-actions-inner",
@@ -1837,14 +1940,25 @@
         }
       }
     ],
-    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "observation": "Compare supplied pointer attributes on down or move, along with the logical input and state projection. No attribute forwarding is asserted on up.",
     "native": "unassessed",
     "status": "draft"
   },
   {
     "id": "T-P-028",
     "description": "Relative offsets use the last position.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-V-026"],
+    "requirements": [
+      "R-S-004",
+      "R-S-006",
+      "R-S-007",
+      "R-P-005",
+      "R-P-007",
+      "R-P-008",
+      "R-P-009",
+      "R-V-026",
+      "R-M-004",
+      "R-P-017"
+    ],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -1856,7 +1970,8 @@
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
       "dfn-dispatch-a-pointermove-action",
-      "dfn-perform-a-pointer-move"
+      "dfn-perform-a-pointer-move",
+      "dfn-get-the-global-key-state"
     ],
     "scope": "dispatch",
     "initial": {
@@ -1914,14 +2029,28 @@
               "id": "p",
               "type": "pointerMove",
               "x": 10,
-              "y": 20
+              "y": 20,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false,
+              "pointerId": 0,
+              "pointerType": "mouse",
+              "buttons": []
             },
             {
               "tick": 1,
               "id": "p",
               "type": "pointerMove",
               "x": 5,
-              "y": 23
+              "y": 23,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false,
+              "pointerId": 0,
+              "pointerType": "mouse",
+              "buttons": []
             }
           ]
         },
@@ -1960,7 +2089,8 @@
           }
         ],
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-actions-inner",
@@ -1986,7 +2116,7 @@
         }
       }
     ],
-    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "observation": "Compare the first position and the second target conditional on the supplied pairs. T-P-038 checks addition independently. This does not test the caller’s step 4 return convention.",
     "native": "unassessed",
     "status": "draft"
   },
@@ -2474,7 +2604,8 @@
           }
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-actions-inner",
@@ -2578,7 +2709,8 @@
           }
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-actions-inner",
@@ -2678,7 +2810,8 @@
           "reason": "Cancellation cleanup is not defined."
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-actions-inner",
@@ -2703,7 +2836,8 @@
       "R-S-012",
       "R-V-003",
       "R-S-020",
-      "R-V-026"
+      "R-V-026",
+      "R-M-004"
     ],
     "anchors": [
       "input-state",
@@ -2717,7 +2851,8 @@
       "dfn-dispatch-a-pointermove-action",
       "dfn-dispatch-a-pointerdown-action",
       "algorithms",
-      "dfn-try"
+      "dfn-try",
+      "dfn-get-the-global-key-state"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2778,7 +2913,14 @@
               "type": "pointerDown",
               "x": 0,
               "y": 0,
-              "button": 0
+              "button": 0,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false,
+              "pointerId": 0,
+              "pointerType": "mouse",
+              "buttons": [0]
             }
           ]
         },
@@ -2944,7 +3086,13 @@
               "type": "pointerMove",
               "x": 10,
               "y": 20,
-              "metaKey": true
+              "metaKey": true,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "pointerId": 0,
+              "pointerType": "mouse",
+              "buttons": []
             }
           ]
         },
@@ -2979,7 +3127,8 @@
           }
         },
         "result": {
-          "kind": "success"
+          "kind": "success",
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-actions-inner",
@@ -3065,6 +3214,209 @@
       }
     ],
     "observation": "Compare the returned pair only. The caller’s try is outside this case.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-039",
+    "description": "Resolve offsets against the viewport independently of the pointer position.",
+    "requirements": ["R-P-007", "R-V-026"],
+    "anchors": ["processing-actions", "dfn-get-coordinates-relative-to-an-origin"],
+    "scope": "coordinates",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 10,
+          "y": 20,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start at the origin algorithm with the supplied pointer position and offsets.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": -5,
+                    "y": 3,
+                    "origin": "viewport"
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "No HTTP command."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "coordinates",
+          "x": -5,
+          "y": 3
+        }
+      }
+    ],
+    "observation": "Compare the returned pair only. The caller’s try is outside this case.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-040",
+    "description": "Resolve offsets against a supplied in-view center.",
+    "requirements": ["R-P-007", "R-V-026"],
+    "anchors": ["processing-actions", "dfn-get-coordinates-relative-to-an-origin"],
+    "scope": "coordinates",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 10,
+          "y": 20,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply successful element resolution and the calculated center. No session lookup or geometry is tested.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": -5,
+                    "y": 3,
+                    "origin": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    }
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "No HTTP command."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "coordinates",
+          "x": 25,
+          "y": 43
+        },
+        "center": {
+          "x": 30,
+          "y": 40
+        }
+      }
+    ],
+    "observation": "Compare the returned pair only. The caller’s try is outside this case.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-041",
+    "description": "Propagate the supplied element lookup error before computing offsets.",
+    "requirements": ["R-P-007", "R-V-003"],
+    "anchors": ["processing-actions", "dfn-get-coordinates-relative-to-an-origin", "algorithms", "dfn-try"],
+    "scope": "coordinates",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 10,
+          "y": 20,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "The element origin callback returns stale element reference. No element store behavior is assumed.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": -5,
+                    "y": 3,
+                    "origin": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    }
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "No HTTP command."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "stale element reference"
+        },
+        "originError": "stale element reference"
+      }
+    ],
+    "observation": "Compare the local error only. The HTTP response is outside this case.",
     "native": "unassessed",
     "status": "draft"
   }

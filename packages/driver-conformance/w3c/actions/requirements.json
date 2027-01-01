@@ -115,9 +115,15 @@
     "section": "input-state",
     "algorithm": "dfn-get-a-pointer-id",
     "steps": "1–5",
-    "evidence": "The minimum depends on subtype and the search excludes all mapped pointer IDs.",
+    "evidence": "The minimum depends on subtype and the search excludes all mapped pointer IDs. The pointerId row calls IDs positive but reserves 0 and 1 for mouse. The allocation algorithm can return zero.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "draft",
+    "also": [
+      {
+        "algorithm": "dfn-pointer-input-source",
+        "steps": "pointerId row"
+      }
+    ]
   },
   {
     "id": "R-S-011",
@@ -561,7 +567,13 @@
     "steps": "12",
     "evidence": "The table names source.altKey while §15.2.2 defines source.alt.",
     "applicability": "browser",
-    "status": "draft"
+    "status": "draft",
+    "also": [
+      {
+        "algorithm": "dfn-key-input-source",
+        "steps": "alt row"
+      }
+    ]
   },
   {
     "id": "R-M-004",
@@ -651,11 +663,11 @@
     "id": "R-P-007",
     "category": "pointer",
     "classification": "normative",
-    "description": "Compute the coordinate pair from viewport offsets, current pointer position plus offsets or the resolved in-view center plus offsets.",
+    "description": "Compute the coordinate pair from viewport offsets, current pointer position plus offsets or the resolved in-view center plus offsets. Propagate an element origin resolution error before addition.",
     "section": "processing-actions",
     "algorithm": "dfn-get-coordinates-relative-to-an-origin",
     "steps": "1–2",
-    "evidence": "The origin switch resolves a coordinate pair after any necessary lookup.",
+    "evidence": "The origin switch resolves a coordinate pair after any necessary lookup. The otherwise branch tries the origin callback in its first substep.",
     "applicability": "browser",
     "status": "draft"
   },
@@ -663,11 +675,11 @@
     "id": "R-P-008",
     "category": "pointer",
     "classification": "normative",
-    "description": "Given a resolved pair, reject a target below zero or strictly beyond viewport width or height in CSS pixels. Default duration to the tick duration.",
+    "description": "Given a resolved pair, reject a target below zero or strictly beyond viewport width or height in CSS pixels. Default duration to the tick duration. Pass the source position, pointer type, target, duration and pointer attributes to the move and return success with null data.",
     "section": "pointer-actions",
     "algorithm": "dfn-dispatch-a-pointermove-action",
-    "steps": "5–7",
-    "evidence": "Steps 5–6 use strict inequalities and precede motion.",
+    "steps": "5–7, 9–22",
+    "evidence": "Steps 5–6 use strict inequalities and precede motion. Steps 9–21 gather and forward the arguments before step 22.",
     "applicability": "browser",
     "status": "draft"
   },
@@ -699,7 +711,7 @@
     "id": "R-P-011",
     "category": "pointer",
     "classification": "normative",
-    "description": "An already pressed button succeeds without another press. Otherwise add the button and perform a press at current coordinates using global modifiers.",
+    "description": "An already pressed button succeeds without another press. Otherwise add the button and perform a press at current coordinates using global modifiers. Use the source pointer ID, type, resulting buttons and supplied pointer attributes.",
     "section": "pointer-actions",
     "algorithm": "dfn-dispatch-a-pointerdown-action",
     "steps": "1–17",
@@ -711,7 +723,7 @@
     "id": "R-P-012",
     "category": "pointer",
     "classification": "normative",
-    "description": "An absent button succeeds without release. Otherwise remove the button and perform release at current coordinates with global modifiers.",
+    "description": "An absent button succeeds without release. Otherwise remove the button and perform release at current coordinates with global modifiers. Use the source pointer ID, type and remaining buttons.",
     "section": "pointer-actions",
     "algorithm": "dfn-dispatch-a-pointerup-action",
     "steps": "1–8",
@@ -771,7 +783,7 @@
     "id": "R-P-017",
     "category": "pointer",
     "classification": "normative",
-    "description": "Use global modifier flags during pointer motion.",
+    "description": "Use global modifier flags, pointer ID, pointer type, pressed buttons and supplied pointer attributes during pointer motion.",
     "section": "pointer-actions",
     "algorithm": "dfn-perform-a-pointer-move",
     "steps": "7.2",
@@ -1041,7 +1053,17 @@
     "steps": "5–7",
     "evidence": "Release waits for a token before dispatch acquires another. A flat array of inverses is passed where dispatch expects lists of actions by tick. See also §15.6 dispatch steps 1–3.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "draft",
+    "also": [
+      {
+        "algorithm": "dfn-dispatch-actions",
+        "steps": "1–3"
+      },
+      {
+        "algorithm": "dfn-wait-for-an-action-queue-token",
+        "steps": "1–3"
+      }
+    ]
   },
   {
     "id": "R-S-019",
@@ -1149,7 +1171,37 @@
     "steps": "11.2–11.6",
     "evidence": "The item processors return the result of trying another processor (step 4, also step 5 for none). Section 6.1 unwraps success data. The outer try expects another success wrapper. Earlier validation errors still propagate.",
     "applicability": "protocol",
-    "status": "draft"
+    "status": "draft",
+    "also": [
+      {
+        "algorithm": "dfn-try",
+        "steps": "1–2"
+      },
+      {
+        "algorithm": "dfn-process-a-null-action",
+        "steps": "4–5"
+      },
+      {
+        "algorithm": "dfn-process-a-key-action",
+        "steps": "4"
+      },
+      {
+        "algorithm": "dfn-process-a-pointer-action",
+        "steps": "4"
+      },
+      {
+        "algorithm": "dfn-process-a-wheel-action",
+        "steps": "4"
+      },
+      {
+        "algorithm": "dfn-process-a-pause-action",
+        "steps": "4"
+      },
+      {
+        "algorithm": "dfn-process-a-scrollintoview-action",
+        "steps": "16"
+      }
+    ]
   },
   {
     "id": "R-V-026",
@@ -1161,7 +1213,21 @@
     "steps": "2",
     "evidence": "This fallible algorithm returns a bare pair. Both dispatch algorithms use try at step 4, which expects success data under §6.1. The numeric pair and the comparisons at steps 5–6 can be checked separately.",
     "applicability": "logical",
-    "status": "draft"
+    "status": "draft",
+    "also": [
+      {
+        "algorithm": "dfn-dispatch-a-pointermove-action",
+        "steps": "4"
+      },
+      {
+        "algorithm": "dfn-dispatch-a-scroll-action",
+        "steps": "4"
+      },
+      {
+        "algorithm": "dfn-try",
+        "steps": "1–2"
+      }
+    ]
   },
   {
     "id": "R-V-027",
@@ -1222,5 +1288,39 @@
     "evidence": "The membership check reads the source pressed set, not the union across keyboards.",
     "applicability": "logical",
     "status": "draft"
+  },
+  {
+    "id": "R-W-008",
+    "category": "wheel",
+    "classification": "normative",
+    "description": "Select pause dispatch for a processed wheel pause.",
+    "section": "dispatching-actions",
+    "algorithm": "dfn-dispatch-tick-actions",
+    "steps": "1.7–1.8",
+    "evidence": "The wheel and pause row names the pause algorithm.",
+    "applicability": "logical",
+    "status": "draft"
+  },
+  {
+    "id": "R-X-005",
+    "category": "mixed-input",
+    "classification": "normative",
+    "description": "Read offsets and origin and reach the coordinate call before checking wheel bounds.",
+    "section": "wheel-actions",
+    "algorithm": "dfn-dispatch-a-scroll-action",
+    "steps": "1–4",
+    "evidence": "The call at step 4 follows selection with the current global state. Its success convention remains open.",
+    "applicability": "logical",
+    "status": "draft",
+    "also": [
+      {
+        "algorithm": "dfn-extract-an-action-sequence",
+        "steps": "4.2.1–4.2.3"
+      },
+      {
+        "algorithm": "dfn-dispatch-tick-actions",
+        "steps": "1.3–1.8"
+      }
+    ]
   }
 ]

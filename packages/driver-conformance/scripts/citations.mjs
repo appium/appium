@@ -8,9 +8,13 @@ export function countSteps(html, anchor) {
   const stack = [];
   // This edition uses explicit list tags. Exclude unnumbered conditions and event tables.
   for (const [, end, tag] of html.slice(start).matchAll(/<(\/?)(ol|ul|li)\b[^>]*>/g)) {
-    if (!stack.length && (tag !== 'ol' || end)) continue;
+    if (!stack.length && (tag !== 'ol' || end)) {
+      continue;
+    }
     if (tag === 'li') {
-      if (!end) stack.at(-1).count++;
+      if (!end) {
+        stack.at(-1).count++;
+      }
     } else if (!end) {
       stack.push({tag, count: 0});
     } else {
@@ -21,23 +25,25 @@ export function countSteps(html, anchor) {
         // Alternatives with separate lists have no single nested numbering.
         counts[parent] = Object.hasOwn(counts, parent) ? null : list.count;
       }
-      if (!stack.length) return counts;
+      if (!stack.length) {
+        return counts;
+      }
     }
   }
   assert.fail('Missing ordered list for ' + anchor);
 }
 
 /** Check primary algorithm citations against the offline inventory. */
-export function checkCitation(req, inventory) {
+export function checkCitation(req, inventory, definitions) {
   const counts = inventory[req.algorithm];
   const label = req.id + ' invalid citation: ' + req.steps;
   if (!counts) {
-    assert(/^[A-Za-z§]/.test(req.steps), label);
+    assert.equal(req.steps, definitions[req.algorithm], label);
     return;
   }
   for (const range of req.steps.split(', ')) {
     const match = /^(\d+(?:\.\d+)*)(?:–(\d+(?:\.\d+)*))?$/.exec(range);
-    assert(match, label);
+    assert(match && !/(^|[.–])0/.test(range), label);
     const from = match[1].split('.');
     const to = (match[2] ?? match[1]).split('.');
     const first = Number(from.pop());
@@ -45,4 +51,42 @@ export function checkCitation(req, inventory) {
     assert.deepEqual(from, to, label);
     assert(first >= 1 && first <= last && last <= counts[from.join('.') || 'root'], label);
   }
+}
+
+/** Rebuild the offline raw key lookup from this edition's three keyboard tables. */
+export function keyRows(html) {
+  const rows = {};
+  for (const name of ['normalized-key-value', 'code', 'key-location']) {
+    const start = html.indexOf('<table', html.indexOf('id="dfn-' + name + '"'));
+    const table = html.slice(start, html.indexOf('</table>', start));
+    for (const row of table.split('<tr>').slice(2)) {
+      const cells = Array.from(row.matchAll(/<td>(.*?)<\/td>/gs), (m) => keyCell(m[1]));
+      const value = cells.at(-1);
+      if (name === 'code') {
+        for (const raw of new Set(cells.slice(0, -1).filter(Boolean))) {
+          const record = (rows[raw] ??= {});
+          (record.codes ??= []).push(value);
+        }
+      } else {
+        const record = (rows[cells[0]] ??= {});
+        if (name === 'key-location') {
+          record.location = Number(value);
+        } else {
+          record.key = value;
+        }
+      }
+    }
+  }
+  return rows;
+}
+
+function keyCell(cell) {
+  const value = cell
+    .replace(/<[^>]*>/g, '')
+    .trim()
+    .replace(/^"|"$/g, '')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&');
+  return /^\\u[\dA-F]{4}$/.test(value) ? String.fromCodePoint(parseInt(value.slice(2), 16)) : value;
 }

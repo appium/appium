@@ -48,7 +48,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-S-002",
@@ -117,7 +118,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -129,7 +131,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-S-003",
@@ -216,7 +219,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-S-004",
@@ -287,7 +291,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -299,7 +304,8 @@
     ],
     "observation": "Review the unconditional pointer rejection in this revision before adoption.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-S-005",
@@ -346,7 +352,8 @@
         "response": {
           "kind": "error",
           "error": "no such window",
-          "status": 404
+          "status": 404,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -358,7 +365,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "closed"
   },
   {
     "id": "T-S-007",
@@ -407,7 +415,8 @@
         "response": {
           "kind": "error",
           "error": "unexpected alert open",
-          "status": 500
+          "status": 500,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -419,7 +428,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "notifying-alert"
   },
   {
     "id": "T-S-006",
@@ -465,7 +475,8 @@
         "response": {
           "kind": "error",
           "error": "no such window",
-          "status": 404
+          "status": 404,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -477,7 +488,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "closed"
   },
   {
     "id": "T-S-008",
@@ -525,7 +537,8 @@
         "response": {
           "kind": "error",
           "error": "unexpected alert open",
-          "status": 500
+          "status": 500,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -537,7 +550,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "notifying-alert"
   },
   {
     "id": "T-S-009",
@@ -1113,6 +1127,7 @@
     ],
     "observation": "Review question only. No pass or fail criterion.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   }
 ]

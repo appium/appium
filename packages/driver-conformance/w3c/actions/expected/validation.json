@@ -19,7 +19,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -31,7 +32,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-002",
@@ -66,7 +68,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -78,7 +81,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-003",
@@ -115,7 +119,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -127,7 +132,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-004",
@@ -164,7 +170,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -176,7 +183,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-005",
@@ -220,7 +228,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -232,7 +241,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-006",
@@ -275,7 +285,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -287,7 +298,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-007",
@@ -330,7 +342,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -342,7 +355,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-008",
@@ -386,7 +400,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -398,7 +413,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-009",
@@ -454,7 +470,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -466,7 +483,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-010",
@@ -524,7 +542,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -536,7 +555,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-011",
@@ -594,7 +614,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -606,7 +627,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-012",
@@ -670,7 +692,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -682,7 +705,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-013",
@@ -747,7 +771,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -759,7 +784,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-014",
@@ -824,7 +850,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -836,7 +863,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-015",
@@ -908,7 +936,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -920,7 +949,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-016",
@@ -991,7 +1021,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1003,7 +1034,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-017",
@@ -1075,7 +1107,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1087,7 +1120,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-018",
@@ -1159,7 +1193,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1171,7 +1206,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-019",
@@ -1243,7 +1279,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1255,7 +1292,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-020",
@@ -1331,7 +1369,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1343,7 +1382,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-021",
@@ -1415,7 +1455,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1427,7 +1468,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-022",
@@ -1499,7 +1541,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1511,7 +1554,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-023",
@@ -1583,7 +1627,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1595,7 +1640,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-024",
@@ -1667,7 +1713,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1679,7 +1726,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-025",
@@ -1751,7 +1799,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1763,7 +1812,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-026",
@@ -1835,7 +1885,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1847,7 +1898,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-027",
@@ -1914,7 +1966,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -1926,7 +1979,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-028",
@@ -1997,7 +2051,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -2009,7 +2064,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-029",
@@ -2081,7 +2137,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -2093,7 +2150,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-030",
@@ -2168,7 +2226,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -2180,7 +2239,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-031",
@@ -2255,7 +2315,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -2267,7 +2328,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-032",
@@ -2342,7 +2404,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -2354,7 +2417,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-033",
@@ -2431,7 +2495,8 @@
         "response": {
           "kind": "error",
           "error": "invalid argument",
-          "status": 400
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
         },
         "events": {
           "kind": "empty"
@@ -2443,7 +2508,8 @@
     ],
     "observation": "Compare protocol fields and the logical Actions projection only.",
     "native": "unassessed",
-    "status": "draft"
+    "status": "draft",
+    "context": "open"
   },
   {
     "id": "T-V-034",
@@ -2521,7 +2587,7 @@
   {
     "id": "T-V-035",
     "description": "Skip scrolling an element already in view.",
-    "requirements": ["R-V-014", "R-V-027", "R-V-029"],
+    "requirements": ["R-V-014", "R-V-027", "R-V-029", "R-V-022"],
     "anchors": [
       "processing-actions",
       "dfn-process-a-scrollintoview-action",
@@ -2576,7 +2642,8 @@
           "kind": "success",
           "scrollRequest": {
             "kind": "none"
-          }
+          },
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-a-scrollintoview-action",
@@ -2596,7 +2663,7 @@
   {
     "id": "T-V-036",
     "description": "Request scrolling even in view when onlyIfNecessary is false.",
-    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029"],
+    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029", "R-V-022"],
     "anchors": [
       "processing-actions",
       "dfn-process-a-scrollintoview-action",
@@ -2655,7 +2722,8 @@
             "behavior": "instant",
             "block": "end",
             "inline": "nearest"
-          }
+          },
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-a-scrollintoview-action",
@@ -2675,7 +2743,7 @@
   {
     "id": "T-V-037",
     "description": "Use the default alignment when the element is not in view.",
-    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029"],
+    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029", "R-V-022"],
     "anchors": [
       "processing-actions",
       "dfn-process-a-scrollintoview-action",
@@ -2733,7 +2801,8 @@
             "behavior": "instant",
             "block": "end",
             "inline": "nearest"
-          }
+          },
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-a-scrollintoview-action",
@@ -2753,7 +2822,7 @@
   {
     "id": "T-V-038",
     "description": "Forward explicit block and inline positions.",
-    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029"],
+    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029", "R-V-022"],
     "anchors": [
       "processing-actions",
       "dfn-process-a-scrollintoview-action",
@@ -2813,7 +2882,8 @@
             "behavior": "instant",
             "block": "center",
             "inline": "start"
-          }
+          },
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-a-scrollintoview-action",
@@ -2905,7 +2975,7 @@
   {
     "id": "T-V-040",
     "description": "Default onlyIfNecessary to true for an element in view.",
-    "requirements": ["R-V-014", "R-V-027", "R-V-029"],
+    "requirements": ["R-V-014", "R-V-027", "R-V-029", "R-V-022"],
     "anchors": [
       "processing-actions",
       "dfn-process-a-scrollintoview-action",
@@ -2959,7 +3029,8 @@
           "kind": "success",
           "scrollRequest": {
             "kind": "none"
-          }
+          },
+          "data": null
         },
         "entry": {
           "algorithm": "dfn-dispatch-a-scrollintoview-action",

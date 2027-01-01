@@ -288,5 +288,21 @@
     "dfn-get-a-known-element": {
       "root": 5
     }
+  },
+  "definitions": {
+    "dfn-create-a-key-input-source": "default-value table and constructor",
+    "dfn-create-a-pointer-input-source": "default-value table and constructor",
+    "dfn-pointer-input-source": "pointerId row",
+    "dfn-integer": "Integer definition",
+    "dfn-getting-properties": "property lookup definition",
+    "dfn-represents-a-web-element": "web element definition and §15.7 step 4",
+    "dfn-normalized-key-value": "table and fallback",
+    "dfn-code": "code table",
+    "dfn-key-location": "location table and fallback",
+    "dfn-perform-implementation-specific-action-dispatch-steps": "dispatch equivalence paragraph",
+    "dfn-key-input-source": "alt row",
+    "dfn-asynchronously-wait": "asynchronous wait definition and §15.6 inner step 1.4",
+    "dfn-error-response-data": "§6.6 error table",
+    "dfn-in-view": "in-view definition"
   }
 }

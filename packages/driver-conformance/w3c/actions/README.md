@@ -1,6 +1,6 @@
 # W3C WebDriver Actions
 
-**Draft · actions-draft-2 · independent review pending**
+**Draft · actions-draft-3 · independent review pending**
 
 The sole WebDriver revision used here is the [23 December 2026 Working Draft, §15](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#actions).
 See [the pin](specification.json) for the exact URL, byte digest, retrieval date and fragment inventory.
@@ -11,7 +11,8 @@ No implementation or Web Platform Tests supplied expectations.
 ## Reading a case
 
 Each file contains an array. IDs are stable within this corpus. Never reuse a retired ID.
-A vector links directly to requirements and the union of their section and algorithm fragments.
+A vector links directly to requirements and the union of their section and primary algorithm fragments.
+Follow each requirement’s `also` list for supporting steps and table rows.
 Resolve fragments against the pin. For example, T-K-003 links to R-K-004 for repeat,
 R-K-006 for removal and R-S-012 for both inverses. Steps are numbered from one within
 the cited algorithm. A named table or unnumbered definition replaces a step where applicable.
@@ -25,6 +26,9 @@ the cited algorithm. A named table or unnumbered definition replaces a step wher
 
 Each case starts independently. Assume an active session, completed navigation preflight
 and an open, stable current context without a prompt unless the fixture states otherwise.
+The command `context` field distinguishes open without a prompt, closed current context
+and open with a notifying alert. It applies after the POST body guard and navigation
+preflight. Assume ordinary JSON property reads and the safe integer bound in R-V-013.
 Keep the session and top-level context fixed within a sequence. A seeded map is a logical
 precondition. No assertion is made about reaching it through prior HTTP requests.
 
@@ -35,7 +39,7 @@ precondition. No assertion is made about reaching it through prior HTTP requests
 | command | Ordered POST or DELETE requests to `/session/{session id}/actions`. Use the raw POST body verbatim. |
 | processing | Only the indicated item processor with supplied parameters. |
 | constructor | The source returned before registration. |
-| coordinates | The pair returned by the origin calculation before any caller tries to unwrap it. |
+| coordinates | The returned pair or propagated origin error before the caller’s try. |
 | duration | The computed duration without dispatch. **Never execute T-T-007 as a live request.** |
 | dispatch | Enter the specified dispatch algorithm at the stated step with the processed items. |
 | release-plan | The reversed undo list at §15.8 step 6, before dispatch. |
@@ -44,21 +48,38 @@ precondition. No assertion is made about reaching it through prior HTTP requests
 Only command cases model HTTP outcomes. Other cases use the request as input notation and
 assert a local `result`. They cannot be converted to protocol tests by dropping the conditions.
 
-A command with `localCase` is an open question. Its linked vector uses the same requests
+A command with `localCase` leaves the HTTP outcome open. Its linked vector uses the same requests
 and initial projection but has an independent, conditional scope. Never inherit its results
 as HTTP expectations. The coverage report pairs these IDs. T-T-006 now compares only
 the duration calculation, as does T-T-013 for the T-T-005 scenario.
+
+In T-X-001, T-X-005 and T-X-008, `prefix.calls` lists logical invocations in extraction
+and tick order through the coordinate call in scroll step 4. Compare `prefix.events` for
+the completed key manipulation and `prefix.state` at that boundary, including the ordered
+inverses. `globalFlags` is the OR across keyboards for the wheel invocation. In T-X-005
+the releasing keyboard clears Shift while the other keeps it active. No wheel event,
+rollback, final state or response follows from this comparison. T-X-002 and T-X-006 reach
+wheel first. T-X-003 and T-T-005 encounter pause forwarding during extraction. In T-W-018
+`assumeInitialAfterCompletion` makes the next request conditional on completion and the
+supplied initial projection still holding. T-W-026 separately starts at local dispatch.
 
 For dispatch, `entry.algorithm` and its one-based `step` specify the starting point.
 The source arrays denote processed items grouped by zero-based index in source order.
 Supply the mapped source subtype for pointer actions and use viewport for an omitted origin.
 No source creation, validation or successful extraction is implied. Each `entry.resolved`
 pair stipulates the local x and y at step 5 of that tick's pointerMove or scroll dispatch.
-The viewport dimensions are CSS pixels. T-P-038 checks the arithmetic separately.
+The viewport dimensions are CSS pixels. T-P-038 through T-P-041 check pointer addition,
+viewport offsets, addition to a supplied `center` and propagation of an `originError`.
+T-P-028 checks consistency with the previous position. Supplying the pair cannot prove
+that the caller actually obtained it from the previous tick.
 `closedBeforeTick` stipulates a closed context at the named tick's openness check.
 
 T-V-041 through T-V-043 call the pause processor directly. In a `processedPause`
 result, the string `"undefined"` denotes the specification value undefined.
+In successful dispatch cases `result.data` is null. In T-P-021 and T-P-022 it projects the
+returned action using the input subtype notation plus pointerType. Omitted optional fields
+stand for undefined. T-P-023 and T-P-027 compare supplied attributes on down and move.
+`buttons` is the resulting logical set, independent of any DOM bit mask.
 T-X-016 exercises unequal source lengths without a pause or coordinate dependency.
 
 In T-V-034 through T-V-040, `entry.element` supplies the box, availability and (when
@@ -72,12 +93,16 @@ page offset or DOM event sequence is required by this projection.
 ### Comparison rules
 
 - `response` projects HTTP status and the successful `value` or the error name at
-  `value.error`. Compare only specified fields. Error text and stack traces have no fixed strings.
+  `value.error`. For errors, require the fields in `stringFields` under `value` to be strings.
+  Their text is implementation-defined. Headers remain outside the comparison.
 - `events.kind = empty` means no logical input dispatch during the observed interval.
   `required` gives a minimum collection of distinct logical dispatches, matched by source,
   zero-based tick and listed properties. Array order adds no constraint. The event names are
   normalized labels for manipulations, including wheel and pointer operations. They do not
-  enumerate browser callbacks, application effects or native event counts.
+  enumerate browser callbacks, application effects or native event counts. Each known key
+  manipulation contributes one required item. Compare its source flags after mutation.
+  Omit keyUp altKey under R-M-003. Pointer and wheel flags come from global state at invocation.
+  An unavailable observation is inconclusive.
 - Process request steps serially. Earlier ticks precede later ticks. Within one tick,
   `order` describes only the indicated source invocation edges. A failed invocation can be
   an endpoint. Asynchronous completion and DOM delivery have no extra ordering here.
@@ -88,7 +113,13 @@ page offset or DOM event sequence is required by this projection.
   additional DOM events or recovery of the earlier state.
 - `tickMinimumMs` is indexed by tick. It records only the computed lower bound for completed ticks, excluding a failed tick. Zero
   allows elapsed time. Barrier conditions still apply. No timing tolerance, maximum
-  delay or sampling schedule is prescribed.
+  delay or sampling schedule is prescribed. For each such tick, `completion` also requires
+  no pending asynchronous waits from that invocation and enough event-loop turns to process
+  its DOM events. A duration case links via `completionCase` to these conditional checks
+  in T-T-015 (13 ms wheel) and T-T-016 (9 ms move). Neither requires eventual completion.
+  In the timing cases `motionDurationMs` lists the durations passed to perform calls in
+  invocation order. T-T-017 and T-T-018 distinguish explicit zero from inheriting 7 ms.
+  No intermediate silence, event count, page displacement or completion order is inferred.
 - `initial`, optional end-of-tick `transitions` and step-end `state` use a projection of
   the source map and ordered cancel list. Pressed arrays denote sets. Inverses retain
   source ID and key value or button, including duplicates. Omit queue internals and
@@ -123,14 +154,19 @@ npm run validate -w @appium/driver-conformance -- --source="$source_file"
 ```
 
 A digest mismatch needs investigation. Do not update the pin to make verification pass.
-The source HTML is external. Offline validation checks the recorded anchors and primary numbered step ranges.
-With `--source`, it also recounts ordered lists in the verified HTML. Unnumbered
+The source HTML is external. Offline validation checks recorded fragments, named definitions and primary and supporting step ranges.
+With `--source`, it also recounts ordered lists and rebuilds [the key lookup](keys.json)
+from the normalized key, code and location tables in the verified HTML. Unnumbered
 definitions, alternative lists without unique numbering and the meaning of citations
 still require review. The validator checks selected logical invariants only.
 It rejects unconditional successful command expectations that cross R-V-025 or R-V-026
 in this draft. This is a limit on the evidence available for those expectations. It
-does not predict a remote end failure. Repeat checks cover ordinary keys and the
-specific private-use mappings used here. Unknown mappings do not supply a pressed set.
+does not predict a remote end failure. The validator carries derivable facts even when a
+snapshot is omitted. A partial failure with earlier mutations supplies no recovery state.
+Unsupported grapheme segmentation needs separate evidence. Duplicate source IDs within
+a tick are outside the matching model. A listed raw code is checked against its row.
+For the two matches for `<`, the draft does not select one. No code is required for that
+ambiguous input and an unlisted raw key has undefined code.
 A passing mutation suite checks the corpus tooling, not any remote end.
 See the [review policy](../../README.md#review-policy). This draft schema deliberately permits only
 an empty decision history and a draft aggregate. Introduce a reviewed decision format as part of

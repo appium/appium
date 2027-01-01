@@ -1,0 +1,97 @@
+# W3C WebDriver Actions
+
+**Draft · actions-draft-1 · independent review pending**
+
+The sole WebDriver revision used here is the [23 December 2026 Working Draft, §15](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#actions).
+See [the pin](specification.json) for the exact URL, byte digest, retrieval date and fragment inventory.
+The review unit is the [requirement catalog](requirements.json) together with its [vector files](expected/),
+[schema](schema.json), [coverage](review/coverage.md) and [open questions](review/ambiguities.md).
+No implementation or Web Platform Tests supplied expectations.
+
+## Reading a case
+
+Each file contains an array. IDs are stable within this corpus. Never reuse a retired ID.
+A vector links directly to requirements and the union of their section and algorithm fragments.
+Resolve fragments against the pin. For example, T-K-003 links to R-K-004 for repeat,
+R-K-006 for removal and R-S-012 for both inverses. Steps are numbered from one within
+the cited algorithm. A named table or unnumbered definition replaces a step where applicable.
+
+- **normative** identifies a requirement derived from explicit wording, guards or assignments.
+  Per [§6.1](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#algorithms), equivalent
+  observable behavior suffices. No internal data structure or strategy is mandated.
+- **implementation-defined** records a delegated choice. **unspecified** records a question
+  the reviewed text leaves open. **insufficient-context** flags a missing or conflicting
+  dependency. None supplies a mandatory value.
+
+Each case starts independently. Assume an active session, completed navigation preflight
+and an open, stable current context without a prompt unless the fixture states otherwise.
+Keep the session and top-level context fixed within a sequence. A seeded map is a logical
+precondition. No assertion is made about reaching it through prior HTTP requests.
+
+### Scope
+
+| Scope | What to inspect |
+| --- | --- |
+| command | Ordered POST or DELETE requests to `/session/{session id}/actions`. Use the raw POST body verbatim. |
+| processing | Only the indicated item processor with supplied parameters. |
+| constructor | The source returned before registration. |
+| duration | The computed duration without dispatch. **Never execute T-T-007 as a live request.** |
+| dispatch | Enter the specified dispatch algorithm at the stated step with the processed items. |
+| release-plan | The reversed undo list at §15.8 step 6, before dispatch. |
+| release-tail | Reset and null result conditional on reaching §15.8 step 8. |
+
+Only command cases model HTTP outcomes. Other cases use the request as input notation and
+assert a local `result`. They cannot be converted to protocol tests by dropping the conditions.
+
+### Comparison rules
+
+- `response` projects HTTP status and the successful `value` or the error name at
+  `value.error`. Compare only specified fields. Error text and stack traces have no fixed strings.
+- `events.kind = empty` means no logical input dispatch during the observed interval.
+  `required` gives a minimum collection of distinct logical dispatches, matched by source,
+  zero-based tick and listed properties. Array order adds no constraint. The event names are
+  normalized labels for manipulations, including wheel and pointer operations. They do not
+  enumerate browser callbacks, application effects or native event counts.
+- Process request steps serially. Earlier ticks precede later ticks. Within one tick,
+  `order` describes only the indicated source invocation edges. A failed invocation can be
+  an endpoint. Asynchronous completion and DOM delivery have no extra ordering here.
+- `tickMinimumMs` is indexed by tick. It records only the computed lower bound. Zero
+  allows elapsed time. Barrier conditions still apply. No timing tolerance, maximum
+  delay or sampling schedule is prescribed.
+- `initial`, optional end-of-tick `transitions` and step-end `state` use a projection of
+  the source map and ordered cancel list. Pressed arrays denote sets. Inverses retain
+  source ID and key value or button, including duplicates. Omit queue internals and
+  distinguish neither an absent map entry for the context nor an initialized empty state
+  when both project to empty sources and inverses. `unchanged` compares against the
+  start of that step. A `snapshot` replaces the projection. The last step gives final state.
+- Explicit `unspecified`, `implementation-defined`, `insufficient-context` and
+  `not-analyzed` outcomes have reasons and impose no assertion. The last marks work outside
+  the analysis or scope of this case. Omitted optional properties are outside the projection.
+  Never translate unknown outcomes to empty events, unchanged state or success.
+
+## Reproduce the checks
+
+From the repository root with workspace development dependencies installed, run
+
+```sh
+npm run validate -w @appium/driver-conformance
+npm run validate -w @appium/driver-conformance -- --write-coverage
+```
+
+The first command is offline and rejects stale coverage. The second regenerates the mapping
+after intentional edits. The schema uses JSON Schema draft-07. Its root validates one vector
+file. The validator also checks the catalog, pin and review record via named definitions.
+
+To check the original bytes and HTML IDs, run
+
+```sh
+source_file=$(mktemp)
+curl -fsS https://www.w3.org/TR/2026/WD-webdriver2-20261223/ -o "$source_file"
+npm run validate -w @appium/driver-conformance -- --source="$source_file"
+```
+
+A digest mismatch needs investigation. Do not update the pin to make verification pass.
+The source HTML is external. The offline check only verifies references against the recorded inventory.
+See the [review policy](../../README.md#review-policy). This draft schema deliberately permits only
+an empty decision history and a draft aggregate. Introduce a reviewed decision format as part of
+the independent review, binding each decision to an immutable corpus commit and this pin.

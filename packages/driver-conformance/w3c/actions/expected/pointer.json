@@ -1,0 +1,2743 @@
+[
+  {
+    "id": "T-P-001",
+    "description": "Unknown subtype.",
+    "requirements": ["R-P-001", "R-V-013"],
+    "anchors": ["processing-actions", "dfn-process-a-pointer-action", "terminology", "dfn-integer"],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-002",
+    "description": "Missing up button.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerUp"
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-003",
+    "description": "Negative button.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": -1
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-004",
+    "description": "Fractional button.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0.1
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-005",
+    "description": "Negative width.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002", "R-P-003"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0,
+                    "width": -1
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-006",
+    "description": "Negative height on up.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002", "R-P-003"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerUp",
+                    "button": 0,
+                    "height": -1
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-007",
+    "description": "Pressure above one.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002", "R-P-003"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0,
+                    "pressure": 1.01
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-008",
+    "description": "Tangential pressure below minus one.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002", "R-P-003"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0,
+                    "tangentialPressure": -1.01
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-009",
+    "description": "Tilt X below range.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002", "R-P-004"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0,
+                    "tiltX": -91
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-010",
+    "description": "Fractional tilt Y.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002", "R-P-004"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0,
+                    "tiltY": 0.5
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-011",
+    "description": "Twist past upper bound.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002", "R-P-004"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0,
+                    "twist": 360
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-012",
+    "description": "Altitude above π/2.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002", "R-P-004"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0,
+                    "altitudeAngle": 1.6
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-013",
+    "description": "Azimuth above 2π.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002", "R-P-004"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0,
+                    "azimuthAngle": 6.3
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-014",
+    "description": "Negative move duration.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-005"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-move-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 10,
+                    "y": 20,
+                    "duration": -1
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-015",
+    "description": "Unsupported origin.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-005", "R-V-020"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-move-action",
+      "elements",
+      "dfn-represents-a-web-element"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 10,
+                    "y": 20,
+                    "origin": "screen"
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-016",
+    "description": "Missing x.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-005"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-move-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "y": 0
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-017",
+    "description": "Non-number y.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-005"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-move-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 10,
+                    "y": "1"
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-018",
+    "description": "Move pressure below zero.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-005", "R-P-006"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-move-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 10,
+                    "y": 20,
+                    "pressure": -0.1
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-019",
+    "description": "Move tilt out of bounds.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-005", "R-P-006"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-move-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 10,
+                    "y": 20,
+                    "tiltY": 91
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-020",
+    "description": "Move with negative azimuth.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-005", "R-P-006"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-move-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 10,
+                    "y": 20,
+                    "azimuthAngle": -0.1
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "invalid argument"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-021",
+    "description": "Inclusive minima and maxima on a press.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-002", "R-P-003", "R-P-004"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-up-or-pointer-down-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0,
+                    "width": 0,
+                    "height": 0.5,
+                    "pressure": 1,
+                    "tangentialPressure": -1,
+                    "tiltX": -90,
+                    "tiltY": 90,
+                    "twist": 359,
+                    "altitudeAngle": 0,
+                    "azimuthAngle": 0
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-022",
+    "description": "Fractional offsets are numbers. No coordinate rounding asserted.",
+    "requirements": ["R-P-001", "R-V-013", "R-P-005", "R-P-006"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-pointer-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-process-a-pointer-move-action"
+    ],
+    "scope": "processing",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Enter the pointer item processor with mouse parameters and WebDriver element predicate.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 1.5,
+                    "y": 2.5,
+                    "pressure": 0,
+                    "tangentialPressure": 1,
+                    "twist": 0
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect item processing only. No dispatch or command outcome inferred.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-023",
+    "description": "Press and release a mouse button.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-011", "R-P-012", "R-S-012"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "pointer-actions",
+      "dfn-dispatch-a-pointerdown-action",
+      "dfn-dispatch-a-pointerup-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0
+                  },
+                  {
+                    "type": "pointerUp",
+                    "button": 0
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "p",
+              "type": "pointerDown",
+              "x": 0,
+              "y": 0,
+              "button": 0
+            },
+            {
+              "tick": 1,
+              "id": "p",
+              "type": "pointerUp",
+              "x": 0,
+              "y": 0,
+              "button": 0
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "p": {
+                "type": "pointer",
+                "x": 0,
+                "y": 0,
+                "pressed": [],
+                "subtype": "mouse",
+                "pointerId": 0
+              }
+            },
+            "cancel": [
+              {
+                "id": "p",
+                "type": "pointerUp",
+                "button": 0
+              }
+            ]
+          }
+        },
+        "transitions": [
+          {
+            "tick": 0,
+            "state": {
+              "sources": {
+                "p": {
+                  "type": "pointer",
+                  "x": 0,
+                  "y": 0,
+                  "pressed": [0],
+                  "subtype": "mouse",
+                  "pointerId": 0
+                }
+              },
+              "cancel": [
+                {
+                  "id": "p",
+                  "type": "pointerUp",
+                  "button": 0
+                }
+              ]
+            }
+          }
+        ],
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-024",
+    "description": "Repeat down is a dispatch no-op but still adds an inverse.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-011", "R-S-012"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "pointer-actions",
+      "dfn-dispatch-a-pointerdown-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [0],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": [
+        {
+          "id": "p",
+          "type": "pointerUp",
+          "button": 0
+        }
+      ]
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "p": {
+                "type": "pointer",
+                "x": 0,
+                "y": 0,
+                "pressed": [0],
+                "subtype": "mouse",
+                "pointerId": 0
+              }
+            },
+            "cancel": [
+              {
+                "id": "p",
+                "type": "pointerUp",
+                "button": 0
+              },
+              {
+                "id": "p",
+                "type": "pointerUp",
+                "button": 0
+              }
+            ]
+          }
+        },
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-025",
+    "description": "Release a button that is already up.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-012"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "pointer-actions",
+      "dfn-dispatch-a-pointerup-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerUp",
+                    "button": 0
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-026",
+    "description": "Stationary mouse movement.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-007", "R-P-008", "R-P-009", "R-P-005"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move",
+      "dfn-process-a-pointer-move-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 0,
+                    "y": 0,
+                    "origin": "viewport"
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-027",
+    "description": "Move to the exact viewport limits.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-process-a-pointer-move-action",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 100,
+                    "y": 80
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "p",
+              "type": "pointerMove",
+              "x": 100,
+              "y": 80
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "p": {
+                "type": "pointer",
+                "x": 100,
+                "y": 80,
+                "pressed": [],
+                "subtype": "mouse",
+                "pointerId": 0
+              }
+            },
+            "cancel": []
+          }
+        },
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-028",
+    "description": "Relative offsets use the last position.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-process-a-pointer-move-action",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 10,
+                    "y": 20
+                  },
+                  {
+                    "type": "pointerMove",
+                    "x": -5,
+                    "y": 3,
+                    "origin": "pointer"
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "p",
+              "type": "pointerMove",
+              "x": 10,
+              "y": 20
+            },
+            {
+              "tick": 1,
+              "id": "p",
+              "type": "pointerMove",
+              "x": 5,
+              "y": 23
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "p": {
+                "type": "pointer",
+                "x": 5,
+                "y": 23,
+                "pressed": [],
+                "subtype": "mouse",
+                "pointerId": 0
+              }
+            },
+            "cancel": []
+          }
+        },
+        "transitions": [
+          {
+            "tick": 0,
+            "state": {
+              "sources": {
+                "p": {
+                  "type": "pointer",
+                  "x": 10,
+                  "y": 20,
+                  "pressed": [],
+                  "subtype": "mouse",
+                  "pointerId": 0
+                }
+              },
+              "cancel": []
+            }
+          }
+        ],
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-029",
+    "description": "Reject target (-1, 0) before moving.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-process-a-pointer-move-action",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": -1,
+                    "y": 0
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "move target out of bounds"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-030",
+    "description": "Reject target (0, -1) before moving.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-process-a-pointer-move-action",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 0,
+                    "y": -1
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "move target out of bounds"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-031",
+    "description": "Reject target (101, 10) before moving.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-process-a-pointer-move-action",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 101,
+                    "y": 10
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "move target out of bounds"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-032",
+    "description": "Reject target (0, 81) before moving.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-process-a-pointer-move-action",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 0,
+                    "y": 81
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "move target out of bounds"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-033",
+    "description": "Update unpressed touch coordinates without requiring hover events.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-P-010"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-process-a-pointer-move-action",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "touch",
+          "pointerId": 2
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 10,
+                    "y": 20
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "touch"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "unspecified",
+          "reason": "Hover may be a no-op."
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "p": {
+                "type": "pointer",
+                "x": 10,
+                "y": 20,
+                "pressed": [],
+                "subtype": "touch",
+                "pointerId": 2
+              }
+            },
+            "cancel": []
+          }
+        },
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-034",
+    "description": "Update unpressed pen coordinates without requiring hover events.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-P-010"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-process-a-pointer-move-action",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "pen",
+          "pointerId": 2
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 10,
+                    "y": 20
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "pen"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "unspecified",
+          "reason": "Hover may be a no-op."
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "p": {
+                "type": "pointer",
+                "x": 10,
+                "y": 20,
+                "pressed": [],
+                "subtype": "pen",
+                "pointerId": 2
+              }
+            },
+            "cancel": []
+          }
+        },
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-035",
+    "description": "Cancel a pressed pointer without assuming cleanup.",
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-013", "R-P-014", "R-P-015"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "pointer-actions",
+      "dfn-dispatch-a-pointercancel-action",
+      "processing-actions",
+      "dfn-process-a-pointer-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [0],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": [
+        {
+          "id": "p",
+          "type": "pointerUp",
+          "button": 0
+        }
+      ]
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerCancel"
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "p",
+              "type": "pointerCancel"
+            }
+          ]
+        },
+        "state": {
+          "kind": "unspecified",
+          "reason": "Cancellation cleanup is not defined."
+        },
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-036",
+    "description": "An out-of-bounds second tick stops before the third.",
+    "requirements": [
+      "R-S-004",
+      "R-S-006",
+      "R-S-007",
+      "R-P-007",
+      "R-P-008",
+      "R-P-009",
+      "R-P-011",
+      "R-P-012",
+      "R-S-012",
+      "R-V-003",
+      "R-S-020"
+    ],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move",
+      "dfn-dispatch-a-pointerdown-action",
+      "dfn-dispatch-a-pointerup-action",
+      "algorithms",
+      "dfn-try"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start with matching processed ticks and mapped source. Viewport 100 × 80 CSS pixels. All tick durations zero.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0
+                  },
+                  {
+                    "type": "pointerMove",
+                    "x": -1,
+                    "y": 20
+                  },
+                  {
+                    "type": "pointerUp",
+                    "button": 0
+                  }
+                ],
+                "parameters": {
+                  "pointerType": "mouse"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "p",
+              "type": "pointerDown",
+              "x": 0,
+              "y": 0,
+              "button": 0
+            }
+          ]
+        },
+        "state": {
+          "kind": "unspecified",
+          "reason": "No general recovery rule inferred."
+        },
+        "transitions": [
+          {
+            "tick": 0,
+            "state": {
+              "sources": {
+                "p": {
+                  "type": "pointer",
+                  "x": 0,
+                  "y": 0,
+                  "pressed": [0],
+                  "subtype": "mouse",
+                  "pointerId": 0
+                }
+              },
+              "cancel": [
+                {
+                  "id": "p",
+                  "type": "pointerUp",
+                  "button": 0
+                }
+              ]
+            }
+          }
+        ],
+        "result": {
+          "kind": "error",
+          "error": "move target out of bounds"
+        }
+      }
+    ],
+    "observation": "Inspect logical dispatch only. The pointer source resolution path is excluded.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-P-037",
+    "description": "Held Meta reaches mouse motion.",
+    "requirements": ["R-S-004", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-P-017", "R-M-004", "R-S-006"],
+    "anchors": [
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "processing-actions",
+      "dfn-process-a-pointer-move-action",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "pointer-actions",
+      "dfn-dispatch-a-pointermove-action",
+      "dfn-perform-a-pointer-move",
+      "dfn-get-the-global-key-state",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": ["Meta"],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": true
+        },
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": [
+        {
+          "id": "k",
+          "type": "keyUp",
+          "value": ""
+        }
+      ]
+    },
+    "conditions": "Start with a processed tick, mapped mouse and held Meta. Viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerMove",
+                    "x": 10,
+                    "y": 20,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "p",
+              "type": "pointerMove",
+              "x": 10,
+              "y": 20,
+              "metaKey": true
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["Meta"],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": true
+              },
+              "p": {
+                "type": "pointer",
+                "x": 10,
+                "y": 20,
+                "pressed": [],
+                "subtype": "mouse",
+                "pointerId": 0
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  }
+]

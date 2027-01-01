@@ -1,0 +1,1335 @@
+[
+  {
+    "id": "T-K-001",
+    "description": "Press a printable key. Compare raw-key code and default location.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-K-002",
+      "R-K-003",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-code",
+      "dfn-key-location",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false,
+              "code": "KeyA",
+              "location": 0
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["a"],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-K-002",
+    "description": "Release a held key. Keep its inverse on the cancel list.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-006",
+      "R-K-002",
+      "R-K-003",
+      "R-T-006",
+      "R-S-012"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keyup-action",
+      "dfn-code",
+      "dfn-key-location",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": ["a"],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": [
+        {
+          "id": "k",
+          "type": "keyUp",
+          "value": "a"
+        }
+      ]
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyUp",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyUp",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false,
+              "code": "KeyA",
+              "location": 0
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": [],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-K-003",
+    "description": "Repeat a down, then release once.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-K-006",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-dispatch-a-keyup-action",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  },
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  },
+                  {
+                    "type": "keyUp",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false
+            },
+            {
+              "tick": 1,
+              "id": "k",
+              "type": "keyDown",
+              "key": "a",
+              "repeat": true,
+              "isComposing": false
+            },
+            {
+              "tick": 2,
+              "id": "k",
+              "type": "keyUp",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": [],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              },
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              }
+            ]
+          }
+        },
+        "transitions": [
+          {
+            "tick": 0,
+            "state": {
+              "sources": {
+                "k": {
+                  "type": "key",
+                  "pressed": ["a"],
+                  "alt": false,
+                  "ctrl": false,
+                  "shift": false,
+                  "meta": false
+                }
+              },
+              "cancel": [
+                {
+                  "id": "k",
+                  "type": "keyUp",
+                  "value": "a"
+                }
+              ]
+            }
+          },
+          {
+            "tick": 1,
+            "state": {
+              "sources": {
+                "k": {
+                  "type": "key",
+                  "pressed": ["a"],
+                  "alt": false,
+                  "ctrl": false,
+                  "shift": false,
+                  "meta": false
+                }
+              },
+              "cancel": [
+                {
+                  "id": "k",
+                  "type": "keyUp",
+                  "value": "a"
+                },
+                {
+                  "id": "k",
+                  "type": "keyUp",
+                  "value": "a"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-K-004",
+    "description": "Unpressed keyUp exits without key dispatch.",
+    "requirements": ["R-K-001", "R-K-005", "R-K-009"],
+    "anchors": ["keyboard-actions", "dfn-normalized-key-value", "dfn-dispatch-a-keyup-action"],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Enter the keyUp algorithm with an unpressed key.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyUp",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "insufficient-context",
+          "reason": "Bare return at step 3."
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-K-005",
+    "description": "Normalize A and use the normalized pressed value.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "A"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "A",
+              "repeat": false,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["A"],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "A"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-K-006",
+    "description": "Normalize Backspace and use the normalized pressed value.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": ""
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "Backspace",
+              "repeat": false,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["Backspace"],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-K-007",
+    "description": "Normalize 😀 and use the normalized pressed value.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "😀"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "😀",
+              "repeat": false,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["😀"],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "😀"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-K-008",
+    "description": "Carry a pressed key over three Perform requests.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-K-006",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-dispatch-a-keyup-action",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["a"],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "a",
+              "repeat": true,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["a"],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              },
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyUp",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyUp",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": [],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              },
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-K-009",
+    "description": "Failure during a later extraction preserves an earlier held key.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-V-012",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-process-a-pause-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["a"],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyUp",
+                    "value": "a"
+                  },
+                  {
+                    "type": "pause",
+                    "duration": -1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  }
+]

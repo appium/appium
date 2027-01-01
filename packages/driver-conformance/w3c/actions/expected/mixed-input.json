@@ -1,0 +1,1397 @@
+[
+  {
+    "id": "T-X-001",
+    "description": "Dispatch Shift before wheel within one tick.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-M-004",
+      "R-T-004",
+      "R-X-001",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-W-004",
+      "R-W-005",
+      "R-P-007",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-get-the-global-key-state",
+      "dfn-process-a-wheel-action",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": ""
+                  }
+                ]
+              },
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "Shift",
+              "repeat": false,
+              "isComposing": false,
+              "shiftKey": true
+            },
+            {
+              "tick": 0,
+              "id": "w",
+              "type": "wheel",
+              "x": 10,
+              "y": 20,
+              "deltaX": 2,
+              "deltaY": -3,
+              "shiftKey": true
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["Shift"],
+                "alt": false,
+                "ctrl": false,
+                "shift": true,
+                "meta": false
+              },
+              "w": {
+                "type": "wheel"
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "order": [
+          {
+            "before": "k",
+            "after": "w",
+            "tick": 0
+          }
+        ]
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-002",
+    "description": "Dispatch wheel before Shift within one tick.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-M-004",
+      "R-T-004",
+      "R-X-001",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-W-004",
+      "R-W-005",
+      "R-P-007",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-get-the-global-key-state",
+      "dfn-process-a-wheel-action",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "duration": 0
+                  }
+                ]
+              },
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": ""
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "Shift",
+              "repeat": false,
+              "isComposing": false,
+              "shiftKey": true
+            },
+            {
+              "tick": 0,
+              "id": "w",
+              "type": "wheel",
+              "x": 10,
+              "y": 20,
+              "deltaX": 2,
+              "deltaY": -3,
+              "shiftKey": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["Shift"],
+                "alt": false,
+                "ctrl": false,
+                "shift": true,
+                "meta": false
+              },
+              "w": {
+                "type": "wheel"
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "order": [
+          {
+            "before": "w",
+            "after": "k",
+            "tick": 0
+          }
+        ]
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-003",
+    "description": "A shorter keyboard sequence leaves Shift held during a later wheel tick.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-M-004",
+      "R-T-004",
+      "R-X-001",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-W-004",
+      "R-W-005",
+      "R-P-007",
+      "R-T-001",
+      "R-V-012",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-get-the-global-key-state",
+      "dfn-process-a-wheel-action",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "general-actions",
+      "dfn-dispatch-a-pause-action",
+      "dfn-process-a-pause-action",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "pause"
+                  },
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              },
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": ""
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "Shift",
+              "repeat": false,
+              "isComposing": false,
+              "shiftKey": true
+            },
+            {
+              "tick": 1,
+              "id": "w",
+              "type": "wheel",
+              "x": 10,
+              "y": 20,
+              "deltaX": 2,
+              "deltaY": -3,
+              "shiftKey": true
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["Shift"],
+                "alt": false,
+                "ctrl": false,
+                "shift": true,
+                "meta": false
+              },
+              "w": {
+                "type": "wheel"
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-004",
+    "description": "Two independent keyboards can press the same key without repeat.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-M-004",
+      "R-T-004",
+      "R-X-001",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-get-the-global-key-state",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "b": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              },
+              {
+                "type": "key",
+                "id": "b",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false
+            },
+            {
+              "tick": 0,
+              "id": "b",
+              "type": "keyDown",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["a"],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              },
+              "b": {
+                "type": "key",
+                "pressed": ["a"],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": "a"
+              },
+              {
+                "id": "b",
+                "type": "keyUp",
+                "value": "a"
+              }
+            ]
+          }
+        },
+        "order": [
+          {
+            "before": "k",
+            "after": "b",
+            "tick": 0
+          }
+        ]
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-005",
+    "description": "Global Shift remains true when just one of two holding sources releases.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-M-004",
+      "R-T-004",
+      "R-X-001",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-W-004",
+      "R-W-005",
+      "R-P-007",
+      "R-K-006",
+      "R-M-002",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-get-the-global-key-state",
+      "dfn-process-a-wheel-action",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "dfn-dispatch-a-keyup-action",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": ["Shift"],
+          "alt": false,
+          "ctrl": false,
+          "shift": true,
+          "meta": false
+        },
+        "b": {
+          "type": "key",
+          "pressed": ["Shift"],
+          "alt": false,
+          "ctrl": false,
+          "shift": true,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": [
+        {
+          "id": "k",
+          "type": "keyUp",
+          "value": ""
+        },
+        {
+          "id": "b",
+          "type": "keyUp",
+          "value": ""
+        }
+      ]
+    },
+    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyUp",
+                    "value": ""
+                  }
+                ]
+              },
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "success",
+          "status": 200,
+          "value": null
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyUp",
+              "key": "Shift",
+              "repeat": false,
+              "isComposing": false,
+              "shiftKey": false
+            },
+            {
+              "tick": 0,
+              "id": "w",
+              "type": "wheel",
+              "x": 10,
+              "y": 20,
+              "deltaX": 2,
+              "deltaY": -3,
+              "shiftKey": true
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": [],
+                "alt": false,
+                "ctrl": false,
+                "shift": false,
+                "meta": false
+              },
+              "b": {
+                "type": "key",
+                "pressed": ["Shift"],
+                "alt": false,
+                "ctrl": false,
+                "shift": true,
+                "meta": false
+              },
+              "w": {
+                "type": "wheel"
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              },
+              {
+                "id": "b",
+                "type": "keyUp",
+                "value": ""
+              }
+            ]
+          }
+        },
+        "order": [
+          {
+            "before": "k",
+            "after": "w",
+            "tick": 0
+          }
+        ]
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-006",
+    "description": "Wheel bounds failure prevents the following key press.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-M-004",
+      "R-T-004",
+      "R-X-001",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-W-004",
+      "R-W-005",
+      "R-P-007",
+      "R-X-003",
+      "R-V-016",
+      "R-V-021",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-get-the-global-key-state",
+      "dfn-process-a-wheel-action",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": -1,
+                    "y": 0,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              },
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "move target out of bounds",
+          "status": 500
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-007",
+    "description": "Control from one source reaches a mouse on the same tick.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-M-004",
+      "R-T-004",
+      "R-X-001",
+      "R-S-004",
+      "R-P-011"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-get-the-global-key-state",
+      "pointer-actions",
+      "dfn-dispatch-a-pointerdown-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "p": {
+          "type": "pointer",
+          "x": 0,
+          "y": 0,
+          "pressed": [],
+          "subtype": "mouse",
+          "pointerId": 0
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Start at tick dispatch with processed key and mouse actions and both sources mapped.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": ""
+                  }
+                ]
+              },
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the named algorithm is under test."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "Control",
+              "repeat": false,
+              "isComposing": false,
+              "ctrlKey": true
+            },
+            {
+              "tick": 0,
+              "id": "p",
+              "type": "pointerDown",
+              "button": 0,
+              "x": 0,
+              "y": 0,
+              "ctrlKey": true
+            }
+          ]
+        },
+        "state": {
+          "kind": "snapshot",
+          "value": {
+            "sources": {
+              "k": {
+                "type": "key",
+                "pressed": ["Control"],
+                "alt": false,
+                "ctrl": true,
+                "shift": false,
+                "meta": false
+              },
+              "p": {
+                "type": "pointer",
+                "x": 0,
+                "y": 0,
+                "pressed": [0],
+                "subtype": "mouse",
+                "pointerId": 0
+              }
+            },
+            "cancel": [
+              {
+                "id": "k",
+                "type": "keyUp",
+                "value": ""
+              },
+              {
+                "id": "p",
+                "type": "pointerUp",
+                "button": 0
+              }
+            ]
+          }
+        },
+        "order": [
+          {
+            "before": "k",
+            "after": "p",
+            "tick": 0
+          }
+        ],
+        "result": {
+          "kind": "success"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  },
+  {
+    "id": "T-X-008",
+    "description": "A later same-tick failure does not erase the fact of the earlier key dispatch.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-S-001",
+      "R-S-002",
+      "R-S-003",
+      "R-S-006",
+      "R-S-007",
+      "R-V-006",
+      "R-V-007",
+      "R-V-010",
+      "R-K-001",
+      "R-K-004",
+      "R-S-012",
+      "R-M-001",
+      "R-M-004",
+      "R-T-004",
+      "R-X-001",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-W-004",
+      "R-W-005",
+      "R-P-007",
+      "R-X-003",
+      "R-S-020",
+      "R-V-016",
+      "R-V-021",
+      "R-T-006"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "input-state",
+      "dfn-get-the-input-state",
+      "dfn-create-an-input-state",
+      "dfn-get-or-create-an-input-source",
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-key-action",
+      "keyboard-actions",
+      "dfn-normalized-key-value",
+      "dfn-dispatch-a-keydown-action",
+      "dfn-get-the-global-key-state",
+      "dfn-process-a-wheel-action",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data",
+      "dfn-dispatch-actions"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        },
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue. Viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              },
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": -1,
+                    "y": 0,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "move target out of bounds",
+          "status": 500
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "k",
+              "type": "keyDown",
+              "key": "a",
+              "repeat": false,
+              "isComposing": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "unspecified",
+          "reason": "No rollback contract is inferred for earlier items."
+        },
+        "order": [
+          {
+            "before": "k",
+            "after": "w",
+            "tick": 0
+          }
+        ]
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "draft"
+  }
+]

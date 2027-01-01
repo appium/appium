@@ -272,6 +272,9 @@ describe('ExtensionCommand', function () {
       const extName = 'short';
       const pkgName = `appium-test-${type}`;
       const scopedPkgName = `@example/${pkgName}`;
+      const otherType = type === 'driver' ? 'plugin' : 'driver';
+      const otherExtName = 'other';
+      const otherPkgName = `appium-test-${otherType}`;
       let ec: ExtensionCliCommand;
       let tmpRoot: string;
       let installStub: SinonStub;
@@ -304,9 +307,12 @@ describe('ExtensionCommand', function () {
         tmpRoot = await support.tempDir.openDir();
         const manifest = sandbox.createStubInstance(Manifest);
         sandbox.stub(manifest, 'appiumHome').get(() => tmpRoot);
-        manifest.getExtensionData.returns({
+        manifest.getExtensionData.withArgs(type).returns({
           [extName]: {pkgName, version: '1.0.0', installType: 'npm'},
           scoped: {pkgName: scopedPkgName, version: '1.0.0', installType: 'npm'},
+        } as any);
+        manifest.getExtensionData.withArgs(otherType).returns({
+          [otherExtName]: {pkgName: otherPkgName, version: '1.0.0', installType: 'npm'},
         } as any);
         ec =
           type === 'driver'
@@ -431,6 +437,51 @@ describe('ExtensionCommand', function () {
         });
         sinon.assert.notCalled(installStub);
       });
+
+      describe(`when the package is installed as a ${otherType}`, function () {
+        const expectedError = {message: new RegExp(`^A ${otherType} named "${otherExtName}" is already installed`)};
+
+        for (const [spec, installType, packageName] of [
+          [otherPkgName, 'npm', undefined],
+          ['https://example.com/test.git', 'git', otherPkgName],
+          ['example/test', 'github', otherPkgName],
+        ] as const) {
+          it(`should refuse it from ${installType} before running npm`, async function () {
+            await assert.rejects(install(spec, installType, packageName), expectedError);
+            sinon.assert.notCalled(installStub);
+          });
+        }
+
+        it('should refuse a local copy before running npm', async function () {
+          const root = await createLocalPackage(otherPkgName, 'different');
+          await assert.rejects(install(root, 'local'), expectedError);
+          sinon.assert.notCalled(installStub);
+        });
+
+        it(`should refuse a known ${type} before running npm`, async function () {
+          (ec as any).knownExtensions = {known: otherPkgName};
+          await assert.rejects(ec.execute({[`${type}Command`]: 'install', [type]: 'known'}), expectedError);
+          sinon.assert.notCalled(installStub);
+        });
+      });
+
+      it(`should run npm for a local package if only its ${type} name matches an installed ${otherType}`, async function () {
+        installStub.rejects(new Error('npm failed'));
+        const root = await createLocalPackage('another-package', otherExtName);
+        await assert.rejects(install(root, 'local'), /npm failed/);
+        sinon.assert.calledOnce(installStub);
+      });
+
+      for (const [spec, installType] of [
+        ['https://example.com/test.git', 'git'],
+        ['example/test', 'github'],
+      ] as const) {
+        it(`should run npm for ${installType} if --package only matches the name of an installed ${otherType}`, async function () {
+          installStub.rejects(new Error('npm failed'));
+          await assert.rejects(install(spec, installType, otherExtName), /npm failed/);
+          sinon.assert.calledOnce(installStub);
+        });
+      }
 
       it('should refuse a local file before running npm', async function () {
         const tarball = path.join(tmpRoot, 'package.tgz');

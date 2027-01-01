@@ -1842,7 +1842,8 @@
       "R-V-026",
       "R-X-001",
       "R-K-002",
-      "R-K-003"
+      "R-K-003",
+      "R-T-002"
     ],
     "anchors": [
       "dispatching-actions",
@@ -1861,7 +1862,8 @@
       "dfn-get-the-global-key-state",
       "dfn-dispatch-a-keydown-action",
       "dfn-code",
-      "dfn-key-location"
+      "dfn-key-location",
+      "dfn-computing-the-tick-duration"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2021,7 +2023,8 @@
       "R-K-002",
       "R-K-003",
       "R-K-005",
-      "R-M-003"
+      "R-M-003",
+      "R-T-002"
     ],
     "anchors": [
       "dispatching-actions",
@@ -2038,7 +2041,8 @@
       "dfn-get-the-global-key-state",
       "dfn-dispatch-a-keyup-action",
       "dfn-code",
-      "dfn-key-location"
+      "dfn-key-location",
+      "dfn-computing-the-tick-duration"
     ],
     "scope": "dispatch",
     "initial": {

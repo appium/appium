@@ -147,10 +147,13 @@ export function checkEntry(test, step, initial, evidence) {
       stop = {failedAt: invocation(item), notAttempted: items.slice(i + 1).map(invocation)};
       break;
     }
+    if (action.duration === undefined) {
+      assert(test.requirements.includes('R-T-002'), id + ' inherited duration evidence');
+    }
     if (step.completion) {
       durations.push(action.duration ?? step.tickMinimumMs[tick]);
     }
-    checkInstantMotion(test.id, step, ticks[tick], item, positions[source], x, y);
+    checkMotion(test.id, step, ticks[tick], item, positions[source], x, y);
     if (action.type === 'pointerMove') {
       Object.assign(positions[source], {x, y});
       moved.add(source);
@@ -246,17 +249,24 @@ function checkScrollRequest(test, step, items) {
   assert.deepEqual(step.result, {kind: 'success', data: null, scrollRequest}, label);
 }
 
-// Check the single logical manipulation only when subdivision cannot apply.
-function checkInstantMotion(id, step, items, {tick, id: source, action}, position, x, y) {
+// Subdivision changes wheel deltas but preserves the resolved viewport coordinates.
+function checkMotion(id, step, items, {tick, id: source, action}, position, x, y) {
   if (items.filter((a) => a.id === source).length !== 1) {
     return;
   }
   const timed = items.some(({action: a}) => ['pause', 'scroll', 'pointerMove'].includes(a.type) && a.duration > 0);
-  if (action.duration > 0 || (action.duration === undefined && timed)) {
-    return;
-  }
+  const subdividable = action.duration > 0 || (action.duration === undefined && timed);
   const events = step.events.items?.filter((e) => e.tick === tick && e.id === source) ?? [];
   const wheel = action.type === 'scroll';
+  if (wheel || !subdividable) {
+    for (const event of events) {
+      assert.equal(event.x, x, id + ' event x');
+      assert.equal(event.y, y, id + ' event y');
+    }
+  }
+  if (subdividable) {
+    return;
+  }
   const changed = wheel ? action.deltaX !== 0 || action.deltaY !== 0 : position.x !== x || position.y !== y;
   if (!changed) {
     assert(!events.length, id + ' stationary operation');
@@ -264,12 +274,8 @@ function checkInstantMotion(id, step, items, {tick, id: source, action}, positio
   if (changed && (wheel || position.subtype === 'mouse')) {
     assert(events.length === 1, id + ' missing motion');
   }
-  for (const event of events) {
-    assert.equal(event.x, x, id + ' event x');
-    assert.equal(event.y, y, id + ' event y');
-    if (wheel) {
-      assert.equal(event.deltaX, action.deltaX, id + ' wheel deltaX');
-      assert.equal(event.deltaY, action.deltaY, id + ' wheel deltaY');
-    }
+  if (changed && wheel) {
+    assert.equal(events[0].deltaX, action.deltaX, id + ' wheel deltaX');
+    assert.equal(events[0].deltaY, action.deltaY, id + ' wheel deltaY');
   }
 }

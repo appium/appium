@@ -74,6 +74,15 @@ export function checkProjection(test, step, initial) {
     );
   }
 
+  if (['duration', 'coordinates'].includes(test.scope)) {
+    for (const snapshot of transitions.values()) {
+      checkKnownState(snapshot, initial, id + ' calculation transition');
+    }
+    if (step.state.kind === 'snapshot') {
+      checkKnownState(step.state.value, initial, id + ' calculation');
+    }
+    return initial;
+  }
   if (!['command', 'dispatch'].includes(test.scope)) {
     return;
   }
@@ -160,6 +169,9 @@ function checkKnownActions(test, step, initial, guard, transitions, size) {
         const {x, y} = step.entry.resolved.find((p) => p.tick === tick && p.id === seq.id);
         Object.assign(source, {x, y});
       } else if (type === 'pointerCancel') {
+        assert.equal(matching.length, 1, id + ' logical cancellation');
+        assert.equal(event.pointerId, source.pointerId, id + ' cancellation pointer ID');
+        assert.equal(event.pointerType, source.subtype, id + ' cancellation pointer type');
         uncertain = true;
       }
       if (['pointer', 'wheel'].includes(source.type) && type !== 'pointerCancel') {

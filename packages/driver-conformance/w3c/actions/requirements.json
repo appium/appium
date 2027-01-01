@@ -739,7 +739,7 @@
     "section": "pointer-actions",
     "algorithm": "dfn-dispatch-a-pointercancel-action",
     "steps": "1–2",
-    "evidence": "The dispatch step requires a cancellation manipulation and then returns success.",
+    "evidence": "Step 1 identifies the pointer by the source’s pointerId. The local case stipulates the unbound pointerType. Step 2 returns success with null data.",
     "applicability": "logical",
     "status": "draft"
   },
@@ -843,11 +843,11 @@
     "id": "R-W-005",
     "category": "wheel",
     "classification": "normative",
-    "description": "At zero duration and zero initial cumulative deltas use the full deltas. Skip a zero pair. Otherwise apply global modifiers to the scroll manipulation.",
+    "description": "Keep the resolved viewport coordinates for every scroll increment. At zero duration and zero initial cumulative deltas use the full deltas. Skip a zero pair. Otherwise apply global modifiers to the scroll manipulation.",
     "section": "wheel-actions",
     "algorithm": "dfn-perform-a-scroll",
-    "steps": "1–6",
-    "evidence": "The ratio becomes one. The last increment is the remaining signed difference and step 5 checks for nonzero input.",
+    "steps": "1–7",
+    "evidence": "Steps 2–4 give the remaining signed difference at zero duration. Step 5.1 uses x and y for nonzero increments and step 7.2 passes both unchanged to the next scroll.",
     "applicability": "logical",
     "status": "draft"
   },

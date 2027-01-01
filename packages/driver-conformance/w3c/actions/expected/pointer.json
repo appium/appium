@@ -1703,7 +1703,7 @@
   {
     "id": "T-P-026",
     "description": "Stationary mouse movement.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-007", "R-P-008", "R-P-009", "R-P-005", "R-V-026"],
+    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-007", "R-P-008", "R-P-009", "R-P-005", "R-V-026", "R-T-002"],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -1715,7 +1715,8 @@
       "pointer-actions",
       "dfn-dispatch-a-pointermove-action",
       "dfn-perform-a-pointer-move",
-      "dfn-process-a-pointer-move-action"
+      "dfn-process-a-pointer-move-action",
+      "dfn-computing-the-tick-duration"
     ],
     "scope": "dispatch",
     "initial": {
@@ -1805,7 +1806,8 @@
       "R-P-009",
       "R-V-026",
       "R-M-004",
-      "R-P-017"
+      "R-P-017",
+      "R-T-002"
     ],
     "anchors": [
       "input-state",
@@ -1819,7 +1821,8 @@
       "pointer-actions",
       "dfn-dispatch-a-pointermove-action",
       "dfn-perform-a-pointer-move",
-      "dfn-get-the-global-key-state"
+      "dfn-get-the-global-key-state",
+      "dfn-computing-the-tick-duration"
     ],
     "scope": "dispatch",
     "initial": {
@@ -1957,7 +1960,8 @@
       "R-P-009",
       "R-V-026",
       "R-M-004",
-      "R-P-017"
+      "R-P-017",
+      "R-T-002"
     ],
     "anchors": [
       "input-state",
@@ -1971,7 +1975,8 @@
       "pointer-actions",
       "dfn-dispatch-a-pointermove-action",
       "dfn-perform-a-pointer-move",
-      "dfn-get-the-global-key-state"
+      "dfn-get-the-global-key-state",
+      "dfn-computing-the-tick-duration"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2527,7 +2532,18 @@
   {
     "id": "T-P-033",
     "description": "Update unpressed touch coordinates without requiring hover events.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-P-010", "R-V-026"],
+    "requirements": [
+      "R-S-004",
+      "R-S-006",
+      "R-S-007",
+      "R-P-005",
+      "R-P-007",
+      "R-P-008",
+      "R-P-009",
+      "R-P-010",
+      "R-V-026",
+      "R-T-002"
+    ],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2539,7 +2555,8 @@
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
       "dfn-dispatch-a-pointermove-action",
-      "dfn-perform-a-pointer-move"
+      "dfn-perform-a-pointer-move",
+      "dfn-computing-the-tick-duration"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2632,7 +2649,18 @@
   {
     "id": "T-P-034",
     "description": "Update unpressed pen coordinates without requiring hover events.",
-    "requirements": ["R-S-004", "R-S-006", "R-S-007", "R-P-005", "R-P-007", "R-P-008", "R-P-009", "R-P-010", "R-V-026"],
+    "requirements": [
+      "R-S-004",
+      "R-S-006",
+      "R-S-007",
+      "R-P-005",
+      "R-P-007",
+      "R-P-008",
+      "R-P-009",
+      "R-P-010",
+      "R-V-026",
+      "R-T-002"
+    ],
     "anchors": [
       "input-state",
       "dfn-get-or-create-an-input-source",
@@ -2644,7 +2672,8 @@
       "dfn-get-coordinates-relative-to-an-origin",
       "pointer-actions",
       "dfn-dispatch-a-pointermove-action",
-      "dfn-perform-a-pointer-move"
+      "dfn-perform-a-pointer-move",
+      "dfn-computing-the-tick-duration"
     ],
     "scope": "dispatch",
     "initial": {
@@ -2801,7 +2830,9 @@
             {
               "tick": 0,
               "id": "p",
-              "type": "pointerCancel"
+              "type": "pointerCancel",
+              "pointerId": 0,
+              "pointerType": "mouse"
             }
           ]
         },

@@ -596,3 +596,94 @@ change(
   (_, s) => (s.state = {kind: 'unchanged'}),
   /unknown recovery/,
 );
+
+change(
+  'require logical cancellation',
+  pointer,
+  'T-P-035',
+  (_, s) => (s.events = {kind: 'empty'}),
+  /logical cancellation/,
+);
+change(
+  'reject another pointer',
+  pointer,
+  'T-P-035',
+  (_, s) => (s.events.items[0].pointerId = 99),
+  /cancellation pointer ID/,
+);
+change(
+  'respect stipulated type',
+  pointer,
+  'T-P-035',
+  (_, s) => (s.events.items[0].pointerType = 'pen'),
+  /cancellation pointer type/,
+);
+change('cancel the supplied pointer without cleanup claims', pointer, 'T-P-035', (v, s) => {
+  v.initial.sources.p.pointerId = 99;
+  s.events.items[0].pointerId = 99;
+});
+
+for (const [file, id] of [
+  [timing, 'T-T-006'],
+  [pointer, 'T-P-040'],
+]) {
+  change(
+    'reject lost calculation sources ' + id,
+    file,
+    id,
+    (_, s) => {
+      s.state = {kind: 'snapshot', value: {sources: {}, cancel: []}};
+    },
+    /calculation sources/,
+  );
+  change('accept equivalent calculation state ' + id, file, id, (v, s) => {
+    s.state = {kind: 'snapshot', value: v.initial};
+  });
+  change('allow unobserved calculation state ' + id, file, id, (_, s) => (s.state = omitted));
+}
+
+change(
+  'check explicit timed wheel origin',
+  mixed,
+  'T-X-005',
+  (v, s, all) => {
+    const local = all.find((t) => t.id === v.localCase).steps[0];
+    for (const step of [s, local]) {
+      step.request.body.actions[1].actions[0].duration = 5;
+    }
+    local.events.items[1].x = -999;
+  },
+  /event x/,
+);
+for (const shifted of [false, true]) {
+  change(
+    'inherited duration with ' + (shifted ? 'shifted' : 'fixed') + ' wheel origin',
+    mixed,
+    'T-X-003',
+    (v, s, all) => {
+      const local = all.find((t) => t.id === v.localCase).steps[0];
+      for (const step of [s, local]) {
+        step.request.body.actions[1].actions.push({type: 'pause', duration: 5});
+      }
+      const wheelEvent = local.events.items[1];
+      wheelEvent.deltaX = 1;
+      local.events.items.push({...wheelEvent, deltaY: 0, y: wheelEvent.y + Number(shifted)});
+    },
+    shifted ? /event y/ : undefined,
+  );
+}
+for (const [file, id] of [
+  [pointer, 'T-P-027'],
+  [mixed, 'T-X-013'],
+]) {
+  change(
+    'require inherited duration evidence ' + id,
+    file,
+    id,
+    (v) => {
+      v.requirements = v.requirements.filter((r) => r !== 'R-T-002');
+      v.anchors = v.anchors.filter((a) => a !== 'dfn-computing-the-tick-duration');
+    },
+    /inherited duration evidence/,
+  );
+}

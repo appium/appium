@@ -126,5 +126,164 @@
     "dfn-element-not-interactable",
     "dfn-web-element-identifier",
     "dfn-error-response-data"
-  ]
+  ],
+  "stepCounts": {
+    "dfn-get-the-input-state": {
+      "root": 4
+    },
+    "dfn-create-an-input-state": {
+      "root": 2
+    },
+    "dfn-get-or-create-an-input-source": {
+      "root": 4
+    },
+    "dfn-add-an-input-source": {
+      "root": 2
+    },
+    "dfn-dispatch-tick-actions": {
+      "1": 10,
+      "root": 2
+    },
+    "dfn-dispatch-actions-inner": {
+      "1": 4,
+      "root": 2
+    },
+    "dfn-get-a-pointer-id": {
+      "4": 1,
+      "root": 5
+    },
+    "dfn-reset-the-input-state": {
+      "root": 3
+    },
+    "dfn-create-an-input-source": {
+      "root": 2
+    },
+    "dfn-get-an-input-source": {
+      "root": 3
+    },
+    "processing-model": {
+      "1": 6,
+      "1.5.2": 1,
+      "1.5": 3,
+      "1.6.3": 2,
+      "1.6": 10,
+      "root": 1
+    },
+    "dfn-send-a-response": {
+      "root": 6
+    },
+    "dfn-try": {
+      "root": 2
+    },
+    "dfn-perform-actions": {
+      "root": 7
+    },
+    "dfn-extract-an-action-sequence": {
+      "4": 2,
+      "4.2": 3,
+      "root": 5
+    },
+    "dfn-process-an-input-source-action-sequence": {
+      "11": 6,
+      "root": 12
+    },
+    "dfn-process-pointer-parameters": {
+      "5": 2,
+      "root": 6
+    },
+    "dfn-process-a-null-action": {
+      "root": 5
+    },
+    "dfn-process-a-key-action": {
+      "root": 8
+    },
+    "dfn-process-a-pause-action": {
+      "root": 4
+    },
+    "dfn-process-a-scrollintoview-action": {
+      "root": 16
+    },
+    "dfn-get-a-webelement-origin": {
+      "root": 3
+    },
+    "dfn-send-an-error": {
+      "root": 5
+    },
+    "dfn-dispatch-a-keydown-action": {
+      "root": 13
+    },
+    "dfn-dispatch-a-keyup-action": {
+      "root": 13
+    },
+    "dfn-get-the-global-key-state": {
+      "4": 6,
+      "root": 5
+    },
+    "dfn-process-a-pointer-action": {
+      "root": 9
+    },
+    "dfn-process-a-pointer-up-or-pointer-down-action": {
+      "root": 31
+    },
+    "dfn-process-a-pointer-move-action": {
+      "root": 41
+    },
+    "dfn-get-coordinates-relative-to-an-origin": {
+      "1": null,
+      "root": 2
+    },
+    "dfn-dispatch-a-pointermove-action": {
+      "root": 22
+    },
+    "dfn-perform-a-pointer-move": {
+      "7": 3,
+      "9": 2,
+      "root": 9
+    },
+    "dfn-dispatch-a-pointerdown-action": {
+      "root": 17
+    },
+    "dfn-dispatch-a-pointerup-action": {
+      "root": 8
+    },
+    "dfn-dispatch-a-pointercancel-action": {
+      "root": 2
+    },
+    "dfn-process-a-wheel-action": {
+      "root": 24
+    },
+    "dfn-dispatch-a-scroll-action": {
+      "root": 12
+    },
+    "dfn-perform-a-scroll": {
+      "5": 2,
+      "7": 2,
+      "root": 7
+    },
+    "dfn-dispatch-a-pause-action": {
+      "root": 1
+    },
+    "dfn-computing-the-tick-duration": {
+      "2": 3,
+      "root": 3
+    },
+    "dfn-wait-for-an-action-queue-token": {
+      "root": 3
+    },
+    "dfn-dispatch-actions": {
+      "root": 4
+    },
+    "dfn-release-actions": {
+      "root": 9
+    },
+    "dfn-handle-any-user-prompts": {
+      "root": 7
+    },
+    "dfn-dispatch-a-scrollintoview-action": {
+      "root": 8
+    },
+    "dfn-get-a-known-element": {
+      "root": 5
+    }
+  }
 }

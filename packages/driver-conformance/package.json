@@ -12,7 +12,7 @@
   "type": "module",
   "scripts": {
     "validate": "node scripts/validate.mjs",
-    "test": "npm run validate"
+    "test": "npm run validate && node --test test/*.test.mjs"
   },
   "devDependencies": {
     "ajv": "^8.20.0"

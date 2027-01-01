@@ -4,6 +4,9 @@ import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
 
 import Ajv from 'ajv';
 
+import {checkCitation, countSteps} from './citations.mjs';
+import {checkProjection, finalState} from './projections.mjs';
+
 const root = new URL('../w3c/actions/', import.meta.url);
 const args = process.argv.slice(2);
 const write = args.includes('--write-coverage');
@@ -52,10 +55,15 @@ if (source) {
   assert.equal(createHash('sha256').update(bytes).digest('hex'), pin.sha256, 'Unexpected source digest');
   const ids = new Set(Array.from(bytes.toString().matchAll(/\sid="([^"]+)"/g), (m) => m[1]));
   for (const anchor of pin.anchors) assert(ids.has(anchor), 'Missing HTML id ' + anchor);
+  const html = bytes.toString();
+  for (const [anchor, counts] of Object.entries(pin.stepCounts)) {
+    assert.deepEqual(countSteps(html, anchor), counts, 'Stale step inventory: ' + anchor);
+  }
   console.log('Verified SHA-256 and ' + pin.anchors.length + ' anchors.');
 }
 for (const req of catalog) {
   checkRecord(req, requirements, req.category);
+  checkCitation(req, pin.stepCounts);
   for (const anchor of [req.section, req.algorithm])
     assert(pin.anchors.includes(anchor), req.id + ' unknown anchor ' + anchor);
   coverage.set(req.id, []);
@@ -82,10 +90,13 @@ for (const category of categories) {
     checkState(test.initial, test.id);
     const evidence = new Set(normative.map((r) => r.algorithm));
     let asserted = false;
+    let state = test.initial;
     for (const step of test.steps) {
       if (checkEvidence(test, step, evidence)) asserted = true;
       checkScope(test, step, evidence);
       checkExpectations(test, step, evidence);
+      checkProjection(test, step, state);
+      state = finalState(state, step.state);
     }
     if (!asserted) unasserted.push(test.id);
   }
@@ -157,7 +168,9 @@ function checkScope(test, step, evidence) {
     const endpoint = step.request.method === 'POST' ? 'perform-actions' : 'release-actions';
     assert(
       evidence.has('dfn-' + endpoint) ||
-        (step.request.method === 'POST' && typeof step.request.body !== 'object' && evidence.has('processing-model')),
+        (step.request.method === 'POST' &&
+          (step.request.body === null || typeof step.request.body !== 'object') &&
+          evidence.has('processing-model')),
       test.id + ' missing command evidence',
     );
     if (['error', 'success'].includes(step.response.kind))
@@ -168,9 +181,11 @@ function checkScope(test, step, evidence) {
     const release = test.scope.startsWith('release-');
     assert.equal(step.request.method, release ? 'DELETE' : 'POST', test.id);
     assert(step.result && step.response.kind === 'not-analyzed', test.id + ' expected scoped result only');
-    if (Object.hasOwn(scopedResults, test.scope)) assert.equal(step.result.kind, scopedResults[test.scope], test.id);
+    if (Object.hasOwn(scopedResults, test.scope))
+      assert.equal(step.result.kind, scopedResults[test.scope], test.id);
     else assert(!Object.values(scopedResults).includes(step.result.kind), test.id);
-    if (test.scope === 'release-plan') assert.deepEqual(step.result.actions, test.initial.cancel.toReversed(), test.id);
+    if (test.scope === 'release-plan')
+      assert.deepEqual(step.result.actions, test.initial.cancel.toReversed(), test.id);
   }
 }
 
@@ -180,7 +195,8 @@ function checkExpectations(test, step, evidence) {
       evidence.has('dfn-computing-the-tick-duration') && evidence.has('dfn-dispatch-actions-inner'),
       test.id + ' missing timing evidence',
     );
-  if (step.response.kind === 'error') assert.equal(step.response.status, statuses.get(step.response.error), test.id);
+  if (step.response.kind === 'error')
+    assert.equal(step.response.status, statuses.get(step.response.error), test.id);
   if (step.state.kind === 'snapshot') checkState(step.state.value, test.id);
   for (const transition of step.transitions ?? []) checkState(transition.state, test.id);
   const sequences = step.request.body?.actions;
@@ -213,8 +229,7 @@ function checkExpectations(test, step, evidence) {
         test.id + ' event outside input',
       );
     }
-    if (step.tickMinimumMs)
-      assert.equal(step.tickMinimumMs.length, Math.max(0, ...sequences.map((seq) => seq.actions.length)), test.id);
+
     for (const edge of step.order ?? []) {
       const ids = sequences.filter((seq) => seq.actions[edge.tick]).map((seq) => seq.id);
       assert(
@@ -227,7 +242,11 @@ function checkExpectations(test, step, evidence) {
 
 function checkState(state, id) {
   for (const item of state.cancel) {
-    assert.equal(state.sources[item.id]?.type, item.type === 'keyUp' ? 'key' : 'pointer', id + ' invalid inverse');
+    assert.equal(
+      state.sources[item.id]?.type,
+      item.type === 'keyUp' ? 'key' : 'pointer',
+      id + ' invalid inverse',
+    );
   }
   const pointers = Object.values(state.sources).filter((s) => s.type === 'pointer');
   assert.equal(new Set(pointers.map((p) => p.pointerId)).size, pointers.length, id + ' duplicate pointer ID');

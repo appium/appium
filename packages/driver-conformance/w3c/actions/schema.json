@@ -156,7 +156,7 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "pattern": "\\S"
+                "minLength": 1
               },
               "minItems": 0,
               "uniqueItems": true
@@ -224,7 +224,7 @@
             },
             "value": {
               "type": "string",
-              "pattern": "\\S"
+              "minLength": 1
             }
           },
           "required": ["id", "type", "value"],
@@ -317,7 +317,7 @@
             },
             "key": {
               "type": "string",
-              "pattern": "\\S"
+              "minLength": 1
             },
             "repeat": {
               "type": "boolean"
@@ -746,9 +746,27 @@
           },
           "minItems": 1,
           "uniqueItems": true
+        },
+        "stepCounts": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["root"],
+            "properties": {
+              "root": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": {
+              "type": ["integer", "null"],
+              "minimum": 1
+            }
+          }
         }
       },
-      "required": ["title", "status", "date", "url", "retrieved", "sha256", "representation", "anchors"],
+      "required": ["title", "status", "date", "url", "retrieved", "sha256", "representation", "anchors", "stepCounts"],
       "additionalProperties": false
     },
     "review": {

@@ -7,6 +7,7 @@ import Ajv from 'ajv';
 import {checkCitation, countSteps, keyRows} from './citations.mjs';
 import {checkEntry, checkLocalCases} from './dispatch.mjs';
 import {checkProjection} from './projections.mjs';
+import {checkReview} from './review.mjs';
 
 const root = new URL('../w3c/actions/', import.meta.url);
 const args = process.argv.slice(2);
@@ -126,6 +127,7 @@ for (const category of categories) {
   }
 }
 checkLocalCases(tests);
+checkReview(review, pin, [...requirements.keys(), ...tests.keys()]);
 const report = renderCoverage();
 const path = new URL('review/coverage.md', root);
 if (write) {

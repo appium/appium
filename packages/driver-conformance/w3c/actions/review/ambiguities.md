@@ -2,7 +2,7 @@
 
 The [pin](../specification.json) applies throughout. The following questions limit the
 [draft mapping](coverage.md). A coverage link can refer to a premise or an unresolved issue.
-Formal review decisions for this revision remain empty.
+See the [decision ledger](review-status.json) for the current status. Open questions survive a review.
 
 ## Highest priority
 
@@ -29,7 +29,10 @@ Formal review decisions for this revision remain empty.
    T-X-014 and T-X-009 forbid later same-tick invocations. T-P-036 and T-T-014 cover
    later ticks and closure before dispatch, respectively.
 4. **Key semantics** — R-V-011, R-K-005, R-K-009, R-M-003. The draft questions the unit
-   for a key string. Multi-code-point graphemes, surrogate edge cases and composition
+   for a key string. T-V-019 assumes two code points and two separate grapheme clusters
+   in `ab`. The fixed text references external cluster boundaries but does not establish
+   this split. R-V-011 limits the case. T-V-020 uses a number for the second value so
+   that rejection does not require segmentation. Multi-code-point graphemes, surrogate edge cases and composition
    remain untested. The unpressed keyUp exits without an explicit result. T-K-004 stops
    there. The keyUp event table reads altKey from a source defined with alt. Omit that
    field even when Alt is released. Review both sides of a modifier held simultaneously

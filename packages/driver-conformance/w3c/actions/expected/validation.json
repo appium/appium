@@ -1222,6 +1222,7 @@
       "R-V-007",
       "R-S-003",
       "R-V-010",
+      "R-V-011",
       "R-V-016",
       "R-V-021"
     ],
@@ -1256,7 +1257,7 @@
       },
       "cancel": []
     },
-    "conditions": "Open context, no prompt, idle queue.",
+    "conditions": "Open context, no prompt, idle queue. Assume \"ab\" consists of two code points and two separate grapheme clusters.",
     "steps": [
       {
         "request": {
@@ -1359,7 +1360,7 @@
                   },
                   {
                     "type": "keyDown",
-                    "value": "ab"
+                    "value": 7
                   }
                 ]
               }

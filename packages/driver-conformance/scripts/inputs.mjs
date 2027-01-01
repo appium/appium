@@ -14,7 +14,7 @@ export function checkInputs(test, step, initial) {
   const sequences = step.request.body?.actions;
   assert.equal(!!context, scope === 'command', id + ' command context');
   if (scope === 'command') {
-    const outcome = commandGuard(context, step.request, initial);
+    const outcome = commandGuard(test, step.request, initial);
     const {kind, error} = step.response;
     if (kind === 'success') {
       assert.equal(outcome, 'ready', id + ' invalid success input or unresolved command path');
@@ -71,7 +71,8 @@ export function checkInputs(test, step, initial) {
   }
 }
 
-function commandGuard(context, request, initial) {
+function commandGuard(test, request, initial) {
+  const {context} = test;
   if (request.method === 'POST' && !object(request.body)) {
     return invalid;
   }
@@ -114,7 +115,7 @@ function commandGuard(context, request, initial) {
       outcome = 'registration';
     }
     for (const item of seq.actions) {
-      if (!validItem(seq.type, item)) {
+      if (!validItem(seq.type, item, test)) {
         return invalid;
       }
       if (['pause', 'scrollIntoView'].includes(item.type)) {
@@ -141,7 +142,7 @@ function unsigned(n) {
 }
 
 // Only the item fields represented by the draft. Do not segment grapheme clusters.
-function validItem(source, a) {
+function validItem(source, a, test) {
   if (!object(a) || !Object.hasOwn(subtypes, source)) {
     return false;
   }
@@ -154,7 +155,15 @@ function validItem(source, a) {
     return false;
   }
   if (source === 'key') {
-    if (typeof value !== 'string' || !value.length || /^[ -~]{2,}$/.test(value)) {
+    if (value === 'ab') {
+      assert(
+        test?.requirements.includes('R-V-011') &&
+          test.conditions.endsWith('Assume "ab" consists of two code points and two separate grapheme clusters.'),
+        'missing ASCII segmentation premise',
+      );
+      return false;
+    }
+    if (typeof value !== 'string' || !value.length) {
       return false;
     }
     assert(Array.from(value).length === 1, 'unresolved grapheme segmentation');

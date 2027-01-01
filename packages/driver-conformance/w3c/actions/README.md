@@ -1,6 +1,6 @@
 # W3C WebDriver Actions
 
-**Draft · actions-draft-3 · independent review pending**
+**actions-draft-3** · [Current review status](review/review-status.json)
 
 The sole WebDriver revision used here is the [23 December 2026 Working Draft, §15](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#actions).
 See [the pin](specification.json) for the exact URL, byte digest, retrieval date and fragment inventory.
@@ -163,11 +163,51 @@ It rejects unconditional successful command expectations that cross R-V-025 or R
 in this draft. This is a limit on the evidence available for those expectations. It
 does not predict a remote end failure. The validator carries derivable facts even when a
 snapshot is omitted. A partial failure with earlier mutations supplies no recovery state.
-Unsupported grapheme segmentation needs separate evidence. Duplicate source IDs within
-a tick are outside the matching model. A listed raw code is checked against its row.
+For §15.5 key step 6, the validator counts single code points and performs no segmentation.
+T-V-019 uses the only supported multi-code-point negative string, `ab`, with R-V-011 linked as a limitation
+and this explicit suffix in `conditions` — `Assume "ab" consists of two code points and two separate grapheme clusters.`
+Other multi-code-point strings, including printable ASCII, need separate evidence. T-V-020 uses
+a numeric second value. In both examples, source processing step 11.3 propagates the error
+through extraction step 4.1 and Perform Actions step 5 before step 6 can dispatch anything.
+The existing key source is reused. No input or cancellation changes have occurred, including
+for the earlier valid item. The §6.6 error table maps invalid argument to HTTP 400.
+
+Duplicate source IDs within a tick are outside the matching model. A listed raw code is
+checked against its row.
 For the two matches for `<`, the draft does not select one. No code is required for that
 ambiguous input and an unlisted raw key has undefined code.
 A passing mutation suite checks the corpus tooling, not any remote end.
-See the [review policy](../../README.md#review-policy). This draft schema deliberately permits only
-an empty decision history and a draft aggregate. Introduce a reviewed decision format as part of
-the independent review, binding each decision to an immutable corpus commit and this pin.
+
+## Recording a decision
+
+The [review policy](../../README.md#review-policy) applies to the entire corpus in one
+transition. A draft has no decisions. A review can cover an unresolved question without
+turning it into a behavioral requirement. The Git commit identifies the exact content
+under the stable label `actions-draft-3`.
+
+1. Review the full committed tree under `w3c/actions` at HEAD. Use the complete 40-digit
+   lowercase Git SHA as `reviewedCommit`. Keep this commit as the first parent of the
+   subsequent status-only recording commit. Never use the recording commit's own SHA.
+2. Append exactly one [decision](schema.json) to [the ledger](review/review-status.json).
+   Include a unique `id`, `previous` (null initially, then the first ID), `reviewer`
+   (identity email), `role`, UTC `date` in `YYYY-MM-DDTHH:mm:ssZ` form, a substantive
+   `reason`, `from`, `to`, and `reviewedCommit`. Repeat the exact `corpusRevision`,
+   `specification` URL and `sha256` from the ledger. List every requirement and vector ID
+   once in ascending ASCII order in `coveredIds`, including cases without assertions.
+3. An `independent-reviewer` moves `draft` to `independently-reviewed`. Only after that
+   change is committed may a different `acceptor` record a later transition from
+   `independently-reviewed` to `accepted` against the reviewed state. Retain the entire
+   first decision, including its original draft SHA. Set the aggregate and every record's
+   `status` to the new value. Validate before and after committing.
+4. Keep the first-parent history available. The validator checks the committed ledger
+   prefix and compares the working corpus with each decision's parent and recorded tree.
+   Only statuses and ledger appends may differ. Record arrays and the ledger compare as
+   parsed JSON. Other files, including generated coverage, must stay unchanged.
+   Content corrections require a fresh draft and review.
+
+Draft copies work offline without Git. Checking a non-draft requires local Git history.
+The validator compares reviewer emails case-insensitively with the authors of the reviewed
+commits and rejects reuse across roles. It cannot authenticate identities, detect aliases,
+establish independence from all contributors, or recover rewritten history. Verify those
+facts and the authority of the decision separately against trusted history. The scripts
+and tests are tooling outside the reviewed tree. No decision asserts native applicability.

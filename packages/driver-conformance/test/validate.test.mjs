@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {execFileSync, spawnSync} from 'node:child_process';
+import {cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {tmpdir} from 'node:os';
+import {devNull, tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {after, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -16,8 +16,30 @@ for (const folder of ['w3c', 'scripts']) {
 const require = createRequire(import.meta.url);
 symlinkSync(dirname(dirname(require.resolve('ajv/package.json'))), join(temp, 'node_modules'), 'junction');
 
+// Keep mutation tests independent of the actual ledger, including after a future transition.
+const actions = join(temp, 'w3c/actions');
+const ledger = join(actions, 'review/review-status.json');
+const draft = JSON.parse(readFileSync(ledger, 'utf8'));
+const records = ['requirements.json', ...readdirSync(join(actions, 'expected')).map((name) => 'expected/' + name)].map(
+  (name) => {
+    const path = join(actions, name);
+    return {path, data: JSON.parse(readFileSync(path, 'utf8'))};
+  },
+);
+function stageFixture(decisions) {
+  const status = draft.lifecycle[decisions.length];
+  for (const {path, data} of records) {
+    writeFileSync(path, JSON.stringify(data.map((record) => ({...record, status}))));
+  }
+  writeFileSync(ledger, JSON.stringify({...draft, status, decisions}));
+}
+stageFixture([]);
+const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+env.GIT_CONFIG_GLOBAL = devNull;
+env.GIT_CONFIG_NOSYSTEM = '1';
+
 function run() {
-  const result = spawnSync(process.execPath, ['scripts/validate.mjs'], {cwd: temp, encoding: 'utf8'});
+  const result = spawnSync(process.execPath, ['scripts/validate.mjs'], {cwd: temp, env, encoding: 'utf8'});
   assert.ifError(result.error);
   return result;
 }
@@ -711,3 +733,180 @@ for (const [file, id] of [
     /inherited duration evidence/,
   );
 }
+
+change(
+  'require the ASCII premise',
+  validation,
+  'T-V-019',
+  (v) => (v.conditions = 'Open context.'),
+  /ASCII segmentation/,
+);
+change(
+  'require the limitation link',
+  validation,
+  'T-V-019',
+  (v) => {
+    v.requirements = v.requirements.filter((id) => id !== 'R-V-011');
+  },
+  /ASCII segmentation/,
+);
+for (const value of ['ab', 'xy', 'a\u0301']) {
+  change(
+    'reject unsupported segmentation ' + value,
+    validation,
+    'T-V-020',
+    (_, s) => {
+      s.request.body.actions[0].actions[1].value = value;
+    },
+    /segmentation/,
+  );
+}
+change('non-string second key fails extraction', validation, 'T-V-020', (_, s) => {
+  s.request.body.actions[0].actions[1].value = false;
+});
+for (const id of ['T-S-010', 'T-S-014']) {
+  change(id + ' equivalent snapshot', input, id, (v, s) => {
+    s.state = {kind: 'snapshot', value: v.initial};
+  });
+  change(id + ' omit state comparison', input, id, (_, s) => {
+    s.state = {kind: 'not-analyzed', reason: 'Compare only the returned result.'};
+  });
+  change(
+    id + ' premature mutation',
+    input,
+    id,
+    (v, s) => {
+      const value = structuredClone(v.initial);
+      if (s.result.kind === 'created') {
+        value.sources.new = s.result.source;
+      } else {
+        value.cancel.reverse();
+      }
+      s.state = {kind: 'snapshot', value};
+    },
+    /before dispatch or registration/,
+  );
+}
+
+test('synthetic atomic decisions in an isolated Git repository', () => {
+  function git(...args) {
+    return execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=author@example.invalid', ...args], {
+      cwd: temp,
+      env,
+      encoding: 'utf8',
+    }).trim();
+  }
+  function commit() {
+    git('add', 'w3c');
+    git('commit', '-qm', 'Synthetic fixture');
+    return git('rev-parse', 'HEAD');
+  }
+  function verify(error) {
+    const result = run();
+    assert.equal(result.status, error ? 1 : 0, result.stderr);
+    if (error) {
+      assert.match(result.stderr, error);
+    }
+  }
+  function reject(decisions, error) {
+    stageFixture(decisions);
+    verify(error);
+  }
+  git('init', '-q');
+  const coveredIds = records.flatMap(({data}) => data.map(({id}) => id)).sort((a, b) => a.localeCompare(b, 'en'));
+  const first = {
+    id: 'fixture-1',
+    previous: null,
+    reviewer: 'independent@example.invalid',
+    role: 'independent-reviewer',
+    date: '2027-01-01T00:00:00Z',
+    reason: 'Synthetic test only',
+    from: 'draft',
+    to: 'independently-reviewed',
+    reviewedCommit: commit(),
+    specification: draft.specification,
+    sha256: draft.sha256,
+    corpusRevision: draft.corpusRevision,
+    coveredIds,
+  };
+  /** @type {Array<[Partial<typeof first>, RegExp]>} */
+  const invalidDecisions = [
+    [{reviewedCommit: '0'.repeat(40)}, /wrong reviewed commit/],
+    [{reviewer: 'AUTHOR@example.invalid'}, /self approval/],
+    [{date: '2027-02-30T00:00:00Z'}, /UTC date/],
+    [{to: 'accepted'}, /decision target/],
+    [{role: 'acceptor'}, /decision role/],
+    [{previous: 'unknown'}, /previous decision/],
+    [{reason: ' '}, /review-status/],
+    [{sha256: '0'.repeat(64)}, /review-status/],
+    [{specification: 'https://example.invalid/'}, /review-status/],
+    [{corpusRevision: 'other'}, /review-status/],
+    [{coveredIds: coveredIds.slice(1)}, /decision coverage/],
+    [{coveredIds: [...coveredIds, coveredIds[0]]}, /review-status/],
+  ];
+  for (const [patch, error] of invalidDecisions) {
+    reject([{...first, ...patch}], error);
+  }
+  stageFixture([first]);
+  writeFileSync(ledger, JSON.stringify({...draft, status: first.to, decisions: []}));
+  verify(/review history length/);
+  stageFixture([first]);
+  const {path, data} = records[0];
+  writeFileSync(path, JSON.stringify(data.map((record) => ({...record, status: 'draft'}))));
+  verify(/R-S-001/);
+  stageFixture([first]);
+  const changed = JSON.parse(readFileSync(path, 'utf8'));
+  changed[0].description += ' Silent change.';
+  writeFileSync(path, JSON.stringify(changed));
+  verify(/reviewed records/);
+  stageFixture([first]);
+  verify();
+  // A second transition cannot be bundled into the first recording commit.
+  reject(
+    [
+      first,
+      {
+        ...first,
+        id: 'premature',
+        previous: first.id,
+        from: first.to,
+        to: 'accepted',
+        role: 'acceptor',
+        reviewer: 'other@example.invalid',
+        date: '2027-01-02T00:00:00Z',
+      },
+    ],
+    /append one/,
+  );
+  stageFixture([first]);
+  const second = {
+    ...first,
+    id: 'fixture-2',
+    previous: first.id,
+    from: first.to,
+    to: 'accepted',
+    role: 'acceptor',
+    reviewer: 'acceptor@example.invalid',
+    date: '2027-01-02T00:00:00Z',
+    reviewedCommit: commit(),
+  };
+  verify();
+  reject([], /append one/);
+  reject([{...first, reason: 'Replacement'}], /decision history/);
+  reject([first, {...second, reviewer: first.reviewer}], /separate acceptor/);
+  reject([first, {...second, date: first.date}], /chronology/);
+  reject([first, {...second, id: first.id}], /duplicate decision/);
+  reject([first, {...second, previous: null}], /previous decision/);
+  reject([first, {...second, reviewedCommit: first.reviewedCommit}], /wrong reviewed commit/);
+  stageFixture([first, second]);
+  verify();
+  commit();
+  verify();
+  reject([first], /append one/);
+  stageFixture([first, second]);
+  writeFileSync(join(actions, 'review/ambiguities.md'), 'Changed');
+  verify(/reviewed content/);
+  stageFixture([]);
+  commit();
+  verify(/recorded history must advance/);
+});

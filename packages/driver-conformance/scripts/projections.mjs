@@ -16,6 +16,9 @@ export function checkProjection(test, step, initial) {
     }
     return initial;
   }
+  if (['release-plan', 'constructor'].includes(test.scope) && step.state.kind === 'snapshot') {
+    checkKnownState(step.state.value, initial, id + ' before dispatch or registration');
+  }
   if (test.scope === 'release-tail') {
     assert.deepEqual(finalState(initial, step.state), {sources: {}, cancel: []}, id + ' reset');
   }

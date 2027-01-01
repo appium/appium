@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFileSync, readdirSync} from 'node:fs';
+import {join, relative, sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = new URL('../w3c/actions/', import.meta.url);
+const ledger = 'review/review-status.json';
+
+/** Verify an atomic transition against the preceding Git snapshot and any recorded decisions. */
+export function checkReview(review, pin, ids) {
+  const {decisions, lifecycle, status} = review;
+  assert.equal(status, lifecycle[decisions.length], 'review history length');
+  assert.equal(review.specification, pin.url);
+  assert.equal(review.sha256, pin.sha256);
+  ids.sort();
+  for (const [i, decision] of decisions.entries()) {
+    const previous = decisions[i - 1];
+    assert.equal(decision.from, lifecycle[i], 'decision source');
+    assert.equal(decision.to, lifecycle[i + 1], 'decision target');
+    assert.equal(decision.role, i ? 'acceptor' : 'independent-reviewer', 'decision role');
+    assert.equal(decision.previous, previous?.id ?? null, 'previous decision');
+    assert.equal(new Date(decision.date).toISOString(), decision.date.replace('Z', '.000Z'), 'UTC date');
+    assert.deepEqual(decision.coveredIds, ids, 'decision coverage');
+    if (previous) {
+      assert.notEqual(decision.id, previous.id, 'duplicate decision');
+      assert(decision.date > previous.date, 'decision chronology');
+      assert.notEqual(decision.reviewer.toLowerCase(), previous.reviewer.toLowerCase(), 'separate acceptor');
+    }
+  }
+
+  // A standalone draft needs no Git checkout. In a checkout also detect a ledger rollback.
+  let history;
+  try {
+    history = git('log', '--first-parent', '-2', '--format=%H', '--', ledger).trim().split('\n').filter(Boolean);
+  } catch (err) {
+    if (!decisions.length) {
+      return;
+    }
+    throw err;
+  }
+  const depth = history.length ? JSON.parse(blob(history[0], ledger)).decisions.length : 0;
+  if (history.length > 1) {
+    const prior = JSON.parse(blob(history[1], ledger));
+    if (prior.corpusRevision === review.corpusRevision && prior.decisions.length) {
+      assert.equal(depth, prior.decisions.length + 1, 'recorded history must advance');
+    }
+  }
+  assert(depth <= decisions.length && decisions.length <= depth + 1, 'append one decision at a time');
+  if (!decisions.length) {
+    return;
+  }
+
+  const files = readdirSync(root, {recursive: true, withFileTypes: true})
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => {
+      assert(entry.isFile(), 'regular corpus files only');
+      return relative(fileURLToPath(root), join(entry.parentPath, entry.name)).split(sep).join('/');
+    })
+    .sort();
+  const snapshots = new Map();
+  const authors = new Set();
+  for (const [i, decision] of decisions.entries()) {
+    // A pending decision reviews HEAD. Once recorded, its immutable base is the recording commit's parent.
+    const recording = history[depth - i - 1];
+    const base = git('rev-parse', recording ? recording + '^1' : 'HEAD').trim();
+    assert.equal(decision.reviewedCommit, base, 'wrong reviewed commit');
+    authors.add(git('show', '-s', '--format=%ae', base).trim().toLowerCase());
+    assert(!authors.has(decision.reviewer.toLowerCase()), 'self approval');
+    snapshots.set(base, i);
+    if (recording) {
+      snapshots.set(recording, i + 1);
+    }
+  }
+  for (const [sha, index] of snapshots) {
+    checkSnapshot(sha, index, review, files);
+  }
+}
+
+function git(...args) {
+  return execFileSync('git', ['--no-replace-objects', ...args], {
+    cwd: root,
+    env: {...process.env, GIT_NO_LAZY_FETCH: '1'},
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+}
+
+function blob(sha, path) {
+  return git('cat-file', 'blob', sha + ':./' + path);
+}
+
+function checkSnapshot(sha, depth, review, files) {
+  const status = review.lifecycle[depth];
+  assert.deepEqual(
+    git('ls-tree', '-r', '--name-only', '-z', sha, '--', '.').split('\0').slice(0, -1).sort(),
+    files,
+    'corpus files',
+  );
+  for (const path of files) {
+    const original = blob(sha, path);
+    if (path === ledger) {
+      assert.deepEqual(
+        JSON.parse(original),
+        {...review, status, decisions: review.decisions.slice(0, depth)},
+        'decision history',
+      );
+      continue;
+    }
+    const current = readFileSync(join(fileURLToPath(root), path), 'utf8');
+    if (path === 'requirements.json' || path.startsWith('expected/')) {
+      const records = JSON.parse(current).map((record) => ({...record, status}));
+      assert.deepEqual(JSON.parse(original), records, 'reviewed records ' + path);
+    } else {
+      assert(original === current, 'reviewed content ' + path);
+    }
+  }
+}

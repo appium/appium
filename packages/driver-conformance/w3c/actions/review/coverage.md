@@ -103,7 +103,7 @@ The traceability links below include premises and limitations. For the revised c
 | R-V-008 | protocol | normative | [dfn-process-pointer-parameters 1–6](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-pointer-parameters) | T-S-004, T-V-009, T-V-010, T-V-011 |
 | R-V-009 | protocol | normative | [dfn-process-a-null-action 1–5](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-null-action) | T-V-021, T-V-022, T-V-023, T-V-024, T-V-025, T-V-026, T-V-027, T-V-028, T-V-029, T-V-030, T-V-031, T-V-032, T-T-001, T-T-002, T-T-003, T-T-004, T-T-005 |
 | R-V-010 | protocol | normative | [dfn-process-a-key-action 1–8](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-key-action) | T-S-017, T-V-015, T-V-016, T-V-017, T-V-018, T-V-019, T-V-020, T-V-033, T-K-001, T-K-002, T-K-003, T-K-005, T-K-006, T-K-007, T-K-008, T-K-009, T-M-001, T-M-002, T-M-003, T-M-004, T-M-005, T-M-006, T-M-007, T-T-004, T-T-008, T-X-001, T-X-002, T-X-003, T-X-004, T-X-005, T-X-006, T-X-008, T-X-016 |
-| R-V-011 | protocol | insufficient-context | [dfn-process-a-key-action 6](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-key-action) | **None** |
+| R-V-011 | protocol | insufficient-context | [dfn-process-a-key-action 6](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-key-action) | T-V-019 |
 | R-V-012 | protocol | normative | [dfn-process-a-pause-action 1–4](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-pause-action) | T-V-021, T-V-022, T-V-023, T-V-024, T-V-025, T-V-026, T-V-041, T-V-042, T-V-043, T-K-009, T-W-017, T-T-001, T-T-002, T-T-003, T-T-004, T-T-005, T-T-007, T-T-008, T-X-003 |
 | R-V-013 | protocol | normative | [dfn-integer Integer definition](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-integer) | T-V-021, T-V-022, T-V-023, T-V-024, T-V-025, T-V-026, T-V-041, T-V-042, T-V-043, T-K-009, T-P-001, T-P-002, T-P-003, T-P-004, T-P-005, T-P-006, T-P-007, T-P-008, T-P-009, T-P-010, T-P-011, T-P-012, T-P-013, T-P-014, T-P-015, T-P-016, T-P-017, T-P-018, T-P-019, T-P-020, T-P-021, T-P-022, T-W-001, T-W-002, T-W-003, T-W-004, T-W-005, T-W-006, T-W-007, T-W-008, T-W-009, T-W-010, T-T-007 |
 | R-V-014 | browser | normative | [dfn-process-a-scrollintoview-action 1–16](https://www.w3.org/TR/2026/WD-webdriver2-20261223/#dfn-process-a-scrollintoview-action) | T-V-028, T-V-029, T-V-030, T-V-031, T-V-032, T-V-034, T-V-035, T-V-036, T-V-037, T-V-038, T-V-039, T-V-040 |
@@ -186,7 +186,7 @@ The traceability links below include premises and limitations. For the revised c
 
 ## Review queue
 
-- Without a vector — R-V-011, R-V-015, R-V-017, R-V-019, R-K-007, R-K-008, R-K-010, R-W-007, R-X-002, R-S-021, R-V-023, R-V-024
+- Without a vector — R-V-015, R-V-017, R-V-019, R-K-007, R-K-008, R-K-010, R-W-007, R-X-002, R-S-021, R-V-023, R-V-024
 - Without a normative link — none
 - Without an assertable outcome — T-S-017, T-W-011, T-W-012, T-W-013, T-W-014, T-W-015, T-W-016, T-W-017, T-W-018, T-T-001, T-T-002, T-T-003, T-T-004, T-T-005, T-T-008, T-X-002, T-X-003, T-X-006
 - Algorithm-only cases, browser assumptions, unresolved dependencies and gaps are discussed in [ambiguities](ambiguities.md). Normative links need human review for sufficiency.

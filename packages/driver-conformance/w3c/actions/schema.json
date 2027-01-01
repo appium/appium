@@ -1047,11 +1047,89 @@
       ],
       "additionalProperties": false
     },
+    "decision": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
+        },
+        "reviewer": {
+          "type": "string",
+          "pattern": "^[^\\s@]+@[^\\s@]+$"
+        },
+        "role": {
+          "enum": ["independent-reviewer", "acceptor"]
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "from": {
+          "enum": ["draft", "independently-reviewed"]
+        },
+        "to": {
+          "enum": ["independently-reviewed", "accepted"]
+        },
+        "reviewedCommit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "specification": {
+          "$ref": "#/definitions/review/properties/specification"
+        },
+        "sha256": {
+          "$ref": "#/definitions/review/properties/sha256"
+        },
+        "corpusRevision": {
+          "$ref": "#/definitions/review/properties/corpusRevision"
+        },
+        "coveredIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "previous",
+        "reviewer",
+        "role",
+        "date",
+        "reason",
+        "from",
+        "to",
+        "reviewedCommit",
+        "specification",
+        "sha256",
+        "corpusRevision",
+        "coveredIds"
+      ],
+      "additionalProperties": false
+    },
     "review": {
       "type": "object",
       "properties": {
         "status": {
-          "const": "draft"
+          "enum": ["draft", "independently-reviewed", "accepted"]
         },
         "lifecycle": {
           "const": ["draft", "independently-reviewed", "accepted"]
@@ -1063,12 +1141,14 @@
           "const": "729cc96f421d7d65fee992b67010e898d1eca2e5b071a46ff601daf8f8de5726"
         },
         "corpusRevision": {
-          "type": "string",
-          "pattern": "\\S"
+          "const": "actions-draft-3"
         },
         "decisions": {
           "type": "array",
-          "maxItems": 0
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/definitions/decision"
+          }
         }
       },
       "required": ["status", "lifecycle", "specification", "sha256", "corpusRevision", "decisions"],

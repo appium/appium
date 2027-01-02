@@ -16,7 +16,7 @@ import {BASEDRIVER_VER} from './version.js';
 
 const CACHED_APPS_MAX_AGE_MS = 1000 * 60 * toNaturalNumber(60 * 24, 'APPIUM_APPS_CACHE_MAX_AGE');
 const MAX_CACHED_APPS = toNaturalNumber(1024, 'APPIUM_APPS_CACHE_MAX_ITEMS');
-// The time a session has to install an app after another session has replaced it in the cache
+// The time a session has to install an app after it has been removed from the cache
 const REPLACED_APPS_MAX_AGE_MS = Math.min(CACHED_APPS_MAX_AGE_MS, 1000 * 60 * 10);
 const HTTP_STATUS_NOT_MODIFIED = 304;
 const DEFAULT_REQ_HEADERS: RawAxiosRequestHeaders = Object.freeze({
@@ -29,15 +29,13 @@ const APPLICATIONS_CACHE = new LRUCache<string, CachedAppInfoEntry>({
   ttlAutopurge: true,
   updateAgeOnGet: true,
   dispose: ({fullPath}, app, reason) => {
-    if (reason === 'delete') {
-      if (fullPath) {
-        scheduleReplacedAppRemoval(fullPath, app);
-      }
-      return;
+    if (reason !== 'delete') {
+      logger.info(
+        `The application '${app}' cached at '${fullPath}' has ` + `expired after ${CACHED_APPS_MAX_AGE_MS}ms`,
+      );
     }
-    logger.info(`The application '${app}' cached at '${fullPath}' has ` + `expired after ${CACHED_APPS_MAX_AGE_MS}ms`);
     if (fullPath) {
-      void removeExpiredApp(fullPath, app);
+      scheduleReplacedAppRemoval(fullPath, app);
     }
   },
   noDisposeOnSet: true,
@@ -314,39 +312,29 @@ export async function configureApp(
 
 // #region Private helpers
 
-/** Deletes the local copy of an expired app, unless another link in the cache uses the same file. */
-async function removeExpiredApp(appPath: string, appCacheKey: string): Promise<void> {
-  if ([...APPLICATIONS_CACHE.entries()].some(([key, {fullPath}]) => key !== appCacheKey && fullPath === appPath)) {
-    return;
-  }
-  try {
-    await fs.rimraf(appPath);
-  } catch (e) {
-    logger.warn(`Cannot delete the expired application at '${appPath}': ${(e as Error).message}`);
-  }
-}
-
 /**
  * Deletes the local copy of an app, which is not in the cache anymore. It does not happen immediately,
  * because `configureApp` has already returned this path to other sessions, and they might still
  * be about to install the app.
  */
 function scheduleReplacedAppRemoval(appPath: string, appCacheKey: string): void {
-  if (REPLACED_APPS.has(appPath)) {
-    return;
-  }
+  // Another link might have returned the same path shortly before, so the time starts again
+  clearTimeout(REPLACED_APPS.get(appPath));
   const timer = setTimeout(async () => {
     try {
       await APPLICATIONS_CACHE_GUARD.acquire(appCacheKey, async () => {
         // A session might have returned the app to the cache while this call was waiting for the lock
         if (REPLACED_APPS.get(appPath) === timer) {
-          await fs.rimraf(appPath);
+          // If another link still uses the same file, its removal is scheduled when that link leaves the cache
+          if (!APPLICATIONS_CACHE.dump().some(([, {value}]) => value.fullPath === appPath)) {
+            await fs.rimraf(appPath);
+          }
           REPLACED_APPS.delete(appPath);
         }
       });
     } catch (e) {
       // There is one more attempt when the process exits
-      logger.warn(`Cannot delete the replaced application at '${appPath}': ${(e as Error).message}`);
+      logger.warn(`Cannot delete the application at '${appPath}': ${(e as Error).message}`);
     }
   }, REPLACED_APPS_MAX_AGE_MS);
   timer.unref();

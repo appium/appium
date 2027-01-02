@@ -43,16 +43,18 @@ describe('util lock file guard and base64', function () {
     let guardTmpRoot: string;
     let clock: SinonFakeTimers;
     const sandbox = createSandbox();
+    const realSetTimeout = setTimeout;
+    const releaseGates: (() => void)[] = [];
+    const pending: Promise<unknown>[] = [];
 
     /** A promise that is settled from the outside, so tests do not depend on elapsed time. */
     function gate() {
       let open!: () => void;
-      let fail!: (err: Error) => void;
-      const promise = new Promise<void>((resolve, reject) => {
+      const promise = new Promise<void>((resolve) => {
         open = resolve;
-        fail = reject;
       });
-      return {promise, open, fail};
+      releaseGates.push(open);
+      return {promise, open};
     }
 
     async function append(text: string) {
@@ -64,26 +66,64 @@ describe('util lock file guard and base64', function () {
       return (await fs.readFile(testFile)).toString('utf8');
     }
 
-    /** Lets the fake lock polling run (real file system calls need real turns) for `ms` ms. */
-    async function advance(ms: number) {
-      for (let elapsed = 0; elapsed < ms; elapsed += 100) {
-        await clock.tickAsync(100);
-        await new Promise((resolve) => setImmediate(resolve));
+    /** Observe rejections immediately and keep all guard calls available for cleanup. */
+    function track<T>(promise: Promise<T>): Promise<T> {
+      pending.push(promise);
+      void promise.catch(() => {});
+      return promise;
+    }
+
+    /** Wait for actual filesystem callbacks before moving the fake clock. */
+    async function until(condition: () => boolean, advanceClock = false, guard?: Promise<unknown>) {
+      let finished: PromiseSettledResult<unknown> | undefined;
+      void guard?.then(
+        (value) => (finished = {status: 'fulfilled', value}),
+        (reason) => (finished = {status: 'rejected', reason}),
+      );
+      const deadline = performance.now() + 15_000;
+      while (!condition()) {
+        if (finished?.status === 'rejected') {
+          throw finished.reason;
+        }
+        assert.ok(!finished, 'the guard settled before the condition became true');
+        assert.ok(performance.now() < deadline, 'the condition did not become true');
+        if (advanceClock && clock.countTimers()) {
+          await clock.nextAsync();
+        } else {
+          await new Promise((resolve) => realSetTimeout(resolve, 1));
+        }
       }
     }
 
-    /** Advances the fake time until the promise settles. */
+    /** Advance only scheduled timers; a pending filesystem call needs real time. */
     async function settle<T>(promise: Promise<T>): Promise<T> {
       let settled = false;
-      promise.then(
+      void promise.then(
         () => (settled = true),
         () => (settled = true),
       );
-      for (let i = 0; i < 1000 && !settled; i++) {
-        await advance(100);
-      }
-      assert.ok(settled, 'the promise did not settle');
+      await until(() => settled, true);
       return await promise;
+    }
+
+    /** Start a holder and wait until its behavior has actually acquired the lock. */
+    async function startHeld<T>(guard: (behavior: () => Promise<T>) => Promise<T>, behavior: () => Promise<T>) {
+      const hold = gate();
+      let entered = false;
+      const promise = track(
+        guard(async () => {
+          entered = true;
+          await hold.promise;
+          return await behavior();
+        }),
+      );
+      await until(() => entered, false, promise);
+      return {release: hold.open, promise};
+    }
+
+    /** Prove the contender reached the polling/retry path before releasing the holder. */
+    async function waitForRetry(guard: Promise<unknown>) {
+      await until(() => clock.countTimers() > 0, false, guard);
     }
 
     /**
@@ -129,22 +169,25 @@ describe('util lock file guard and base64', function () {
     });
 
     afterEach(async function () {
-      sandbox.restore();
-      await fs.rimraf(guardTmpRoot);
+      try {
+        for (const release of releaseGates.splice(0)) {
+          release();
+        }
+        await settle(Promise.allSettled(pending.splice(0)));
+      } finally {
+        sandbox.restore();
+        await fs.rimraf(guardTmpRoot);
+      }
     });
 
     it('should lock a file during the given behavior', async function () {
       const guard = util.getLockFileGuard(lockFile);
       assert.strictEqual(await guard.check(), false);
-      const hold = gate();
-      const guardPromise = guard(async () => {
-        await hold.promise;
-        return await append('b');
-      });
+      const {release, promise: guardPromise} = await startHeld(guard, async () => append('b'));
       try {
         assert.strictEqual(await guard.check(), true);
       } finally {
-        hold.open();
+        release();
       }
       await guardPromise;
       assert.strictEqual(await guard.check(), false);
@@ -154,7 +197,7 @@ describe('util lock file guard and base64', function () {
     it('should recover a broken lock file', async function () {
       await fs.writeFile(lockFile, 'dummy', 'utf8');
       const guard = util.getLockFileGuard(lockFile, {timeout: 3, tryRecovery: true});
-      await settle(guard(async () => await append('b')));
+      await settle(track(guard(async () => await append('b'))));
       assert.strictEqual(await guard.check(), false);
       assert.strictEqual(await testFileContents(), 'ab');
     });
@@ -163,7 +206,7 @@ describe('util lock file guard and base64', function () {
       // First prove that without a lock, we get races.
       assert.strictEqual(await testFileContents(), 'a');
       const unguardedHold = gate();
-      const unguardedPromise1 = unguardedHold.promise.then(() => append('b'));
+      const unguardedPromise1 = track(unguardedHold.promise.then(() => append('b')));
       await append('c');
       unguardedHold.open();
       await unguardedPromise1;
@@ -171,62 +214,56 @@ describe('util lock file guard and base64', function () {
 
       // Now prove that with a lock, we don't get any interlopers.
       const guard = util.getLockFileGuard(lockFile);
-      const hold = gate();
-      const guardPromise1 = guard(async () => {
-        await hold.promise;
-        return await append('b');
-      });
-      const guardPromise2 = guard(async () => await append('c'));
-      await advance(500);
+      const {release, promise: guardPromise1} = await startHeld(guard, async () => append('b'));
+      const guardPromise2 = track(guard(async () => await append('c')));
+      await waitForRetry(guardPromise2);
+      await clock.nextAsync();
+      await waitForRetry(guardPromise2);
       assert.strictEqual(await testFileContents(), 'acb');
-      hold.open();
-      await settle(Promise.all([guardPromise1, guardPromise2]));
+      release();
+      await guardPromise1;
+      await settle(guardPromise2);
       assert.strictEqual(await testFileContents(), 'acbbc');
     });
 
     it('should return the result of the guarded behavior', async function () {
       const guard = util.getLockFileGuard(lockFile);
-      const hold = gate();
-      const guardPromise1 = guard(async () => {
-        await hold.promise;
-        return await append('hello');
-      });
-      const guardPromise2 = guard(async () => await append('world'));
-      await advance(200);
-      hold.open();
-      const [ret1, ret2] = await settle(Promise.all([guardPromise1, guardPromise2]));
+      const {release, promise: guardPromise1} = await startHeld(guard, async () => append('hello'));
+      const guardPromise2 = track(guard(async () => await append('world')));
+      await waitForRetry(guardPromise2);
+      release();
+      const ret1 = await guardPromise1;
+      const ret2 = await settle(guardPromise2);
       assert.strictEqual(ret1, 'hello');
       assert.strictEqual(ret2, 'world');
     });
 
     it('should time out if the lock is not released', async function () {
       const guard = util.getLockFileGuard(lockFile, {timeout: 0.5});
-      const hold = gate();
-      const p1 = guard(async () => {
-        await hold.promise;
-        return await append('hello');
-      });
-      const p2 = guard(async () => await append('world'));
+      const {release, promise: p1} = await startHeld(guard, async () => append('hello'));
+      const p2 = track(guard(async () => await append('world')));
       await assert.rejects(settle(p2), /not acquire lock/);
-      hold.open();
+      release();
       assert.strictEqual(await p1, 'hello');
+      assert.strictEqual(await testFileContents(), 'ahello');
+      assert.strictEqual(await guard.check(), false);
     });
 
     it('should retry EPERM on Windows while the lock file is being released', async function () {
       sandbox.stub(os, 'type').returns('Windows_NT');
       const guard = util.getLockFileGuard(lockFile);
-      const hold = gate();
-      const p1 = guard(async () => {
-        await hold.promise;
-        return await append('b');
-      });
+      const {release, promise: p1} = await startHeld(guard, async () => append('b'));
       const attempts = failLockCreationWithEperm(2);
-      const p2 = guard(async () => await append('c'));
-      await advance(200);
-      hold.open();
-      assert.deepStrictEqual(await settle(Promise.all([p1, p2])), ['b', 'c']);
+      const p2 = track(guard(async () => await append('c')));
+      // Get past both synchronous EPERMs and enter the held-lock polling path.
+      await until(() => attempts() > 2, true, p2);
+      await waitForRetry(p2);
+      assert.strictEqual(await testFileContents(), 'a');
+      release();
+      assert.strictEqual(await p1, 'b');
+      assert.strictEqual(await settle(p2), 'c');
       assert.strictEqual(await testFileContents(), 'abc');
-      assert.ok(attempts() > 2);
+      assert.ok(attempts() > 3);
       assert.strictEqual(await guard.check(), false);
     });
 
@@ -235,7 +272,7 @@ describe('util lock file guard and base64', function () {
       const attempts = failLockCreationWithEperm(Infinity);
       const guard = util.getLockFileGuard(lockFile);
       await assert.rejects(
-        settle(guard(async () => await append('b'))),
+        settle(track(guard(async () => await append('b')))),
         (err: Error) => (err.cause as NodeJS.ErrnoException).code === 'EPERM',
       );
       assert.strictEqual(attempts(), LOCK_EPERM_RETRIES + 1);
@@ -248,7 +285,7 @@ describe('util lock file guard and base64', function () {
       const guard = util.getLockFileGuard(lockFile);
       const elapsed = ((LOCK_EPERM_RETRIES * LOCK_EPERM_RETRY_DELAY_MS) / 1000).toFixed(1);
       const expected = `after ${elapsed}s (EPERM persisted through ${LOCK_EPERM_RETRIES} retries)`;
-      await assert.rejects(settle(guard(async () => await append('b'))), (err: Error) => {
+      await assert.rejects(settle(track(guard(async () => await append('b')))), (err: Error) => {
         assert.ok(err.message.includes(expected), err.message);
         return true;
       });
@@ -263,7 +300,7 @@ describe('util lock file guard and base64', function () {
       const timeout = (delaysInTimeout * LOCK_EPERM_RETRY_DELAY_MS) / 1000;
       const guard = util.getLockFileGuard(lockFile, {timeout});
       await assert.rejects(
-        settle(guard(async () => await append('b'))),
+        settle(track(guard(async () => await append('b')))),
         (err: Error) => (err.cause as NodeJS.ErrnoException).code === 'EPERM',
       );
       assert.strictEqual(attempts(), delaysInTimeout);
@@ -278,10 +315,12 @@ describe('util lock file guard and base64', function () {
       let ran = false;
       await assert.rejects(
         settle(
-          guard(async () => {
-            ran = true;
-            return await append('b');
-          }),
+          track(
+            guard(async () => {
+              ran = true;
+              return await append('b');
+            }),
+          ),
         ),
         (err: Error) => (err.cause as NodeJS.ErrnoException).code === 'EPERM',
       );
@@ -294,21 +333,15 @@ describe('util lock file guard and base64', function () {
     it('should only count consecutive EPERM errors on Windows', async function () {
       sandbox.stub(os, 'type').returns('Windows_NT');
       const guard = util.getLockFileGuard(lockFile);
-      const hold = gate();
-      const p1 = guard(async () => {
-        await hold.promise;
-        return await append('b');
-      });
+      const {release, promise: p1} = await startHeld(guard, async () => append('b'));
       // Each wait sees the lock held (EEXIST), then an EPERM: more than LOCK_EPERM_RETRIES in total
       const epermCount = LOCK_EPERM_RETRIES + 5;
       const attempts = failLockCreationWithEperm(epermCount, {asyncOnly: true});
-      const p2 = guard(async () => await append('c'));
-      for (let i = 0; i < 100 && attempts() < epermCount; i++) {
-        await advance(100);
-      }
-      assert.ok(attempts() >= epermCount, `${attempts()} attempts`);
-      hold.open();
-      assert.deepStrictEqual(await settle(Promise.all([p1, p2])), ['b', 'c']);
+      const p2 = track(guard(async () => await append('c')));
+      await until(() => attempts() >= epermCount, true, p2);
+      release();
+      assert.strictEqual(await p1, 'b');
+      assert.strictEqual(await settle(p2), 'c');
       assert.strictEqual(await testFileContents(), 'abc');
       assert.strictEqual(await guard.check(), false);
     });
@@ -327,16 +360,16 @@ describe('util lock file guard and base64', function () {
 
     it('should still release lock if guarded behavior fails', async function () {
       const guard = util.getLockFileGuard(lockFile);
-      const hold = gate();
-      const p1 = guard(async () => {
-        await hold.promise;
+      const {release, promise: p1} = await startHeld(guard, async () => {
         throw new Error('bad');
       });
-      const p2 = guard(async () => await append('world'));
-      await advance(200);
-      hold.open();
-      await assert.rejects(settle(p1), /bad/);
+      const p2 = track(guard(async () => await append('world')));
+      await waitForRetry(p2);
+      release();
+      await assert.rejects(p1, /bad/);
       assert.strictEqual(await settle(p2), 'world');
+      assert.strictEqual(await testFileContents(), 'aworld');
+      assert.strictEqual(await guard.check(), false);
     });
   });
 });

@@ -1,19 +1,22 @@
 import {util} from '@appium/support';
-import type {
-  Capabilities,
-  Constraints,
-  KeyAsString,
-  MergeExclusive,
-  NSCapabilities,
-  StandardCapabilities,
-  W3CCapabilities,
+import {
+  BASE_DESIRED_CAP_CONSTRAINTS,
+  type BaseDriverCapConstraints,
+  type Capabilities,
+  type Constraints,
+  type KeyAsString,
+  type MergeExclusive,
+  type NSCapabilities,
+  type StandardCapabilities,
+  type W3CCapabilities,
 } from '@appium/types';
 
+import {getLevenshteinSuggestion} from '../helpers/levenshtein-match.js';
 import {log} from '../helpers/logger.js';
 import {errors} from '../protocol/errors.js';
-import {omit, omitKeys, pickBy} from '../utils.js';
+import {mergePlainObjects, omit, omitKeys, pickBy} from '../utils.js';
 import {deserializeTimeouts} from './helpers/timeouts.js';
-import {validator} from './validation.js';
+import {type ValidationWarning, type ValidationWarningCode, validator} from './validation.js';
 
 export const APPIUM_VENDOR_PREFIX = 'appium:';
 export const PREFIXED_APPIUM_OPTS_CAP = `${APPIUM_VENDOR_PREFIX}options`;
@@ -29,6 +32,60 @@ export type ValidateCapsOpts = {
   /** if true, skip the presence constraint */
   skipPresenceConstraint?: boolean;
 };
+
+/** Validation error reported by {@linkcode diagnoseCaps}. */
+export type CapValidationError = {
+  /** Capability name that failed validation, or `null` for top-level input errors. */
+  capability: string | null;
+  /** Human-readable description of the validation failure. */
+  message: string;
+};
+
+/** Category for non-fatal constraint warnings reported by {@linkcode diagnoseCaps}. */
+export type CapWarningCode = ValidationWarningCode;
+
+/** Non-fatal constraint warning reported by {@linkcode diagnoseCaps}. */
+export type CapValidationWarning = ValidationWarning;
+
+/** Unrecognized non-standard capability entry returned by {@linkcode diagnoseCaps}. */
+export type UnknownCap = {
+  /** Capability name that was not found in constraints. */
+  name: string;
+  /** Closest known capability name within Levenshtein edit distance, if any. */
+  suggestion?: string;
+};
+
+/**
+ * Structured result returned by {@linkcode diagnoseCaps}.
+ *
+ * Narrow on `valid` to access typed normalized capabilities (`Capabilities<C>`) when valid,
+ * or non-empty structured errors when invalid.
+ */
+export type CapDiagnostics<C extends Constraints = Constraints> =
+  | {
+      /** `true` when {@linkcode errors} is empty. */
+      valid: true;
+      /** Normalized capabilities (with top-level `null` values omitted). */
+      caps: Capabilities<C>;
+      /** Empty when valid. */
+      errors: [];
+      /** Non-fatal constraint warnings (`deprecated` and `coercion`). */
+      warnings: CapValidationWarning[];
+      /** Unrecognized non-standard capabilities paired with optional typo suggestions. */
+      unknownCaps: UnknownCap[];
+    }
+  | {
+      /** `false` when one or more validation errors occurred. */
+      valid: false;
+      /** Normalized capabilities (with top-level `null` values omitted), or `null` if input was not a plain object. */
+      caps: Record<string, unknown> | null;
+      /** Structured validation errors. */
+      errors: CapValidationError[];
+      /** Non-fatal constraint warnings (`deprecated` and `coercion`). */
+      warnings: CapValidationWarning[];
+      /** Unrecognized non-standard capabilities paired with optional typo suggestions. */
+      unknownCaps: UnknownCap[];
+    };
 
 /**
  * Takes primary caps object and merges it into a secondary caps object.
@@ -64,6 +121,21 @@ export function mergeCaps<
 }
 
 /**
+ * Returns a frozen constraints object combining {@linkcode BASE_DESIRED_CAP_CONSTRAINTS}
+ * with a driver's `desiredCapConstraints`.
+ *
+ * Useful with {@linkcode diagnoseCaps} when testing a driver's full capability surface
+ * without accessing `BaseDriver`'s protected `_desiredCapConstraints`.
+ */
+export function getMergedConstraints<C extends Constraints = Constraints>(driver: {
+  readonly desiredCapConstraints?: C;
+}): Readonly<BaseDriverCapConstraints & C> {
+  return Object.freeze(
+    mergePlainObjects({}, BASE_DESIRED_CAP_CONSTRAINTS, driver.desiredCapConstraints) as BaseDriverCapConstraints & C,
+  );
+}
+
+/**
  * Validates caps against a set of constraints
  */
 export function validateCaps<C extends Constraints>(
@@ -71,52 +143,114 @@ export function validateCaps<C extends Constraints>(
   constraints: C | undefined = {} as C,
   opts: ValidateCapsOpts | undefined = {},
 ): Capabilities<C> {
-  const {skipPresenceConstraint} = opts;
+  const diagnostics = diagnoseCaps(caps, constraints, opts);
+  for (const warning of diagnostics.warnings) {
+    log.warn(warning.message);
+  }
+  if (!diagnostics.valid) {
+    throw new errors.InvalidArgumentError(diagnostics.errors.map((e) => e.message).join('; '));
+  }
+  return diagnostics.caps;
+}
 
+/**
+ * Finds non-standard capabilities that are not declared in `constraints`, paired with
+ * closest-match spelling suggestions when available.
+ */
+function findUnknownCaps<C extends Constraints>(
+  caps: Record<string, unknown>,
+  constraints: C | undefined = {} as C,
+): UnknownCap[] {
+  const knownCaps = Object.keys(constraints ?? {});
+  const knownCapsSet = new Set(knownCaps);
+  const unknownCaps: UnknownCap[] = [];
+
+  for (const [name, value] of Object.entries(caps)) {
+    if (value === undefined || knownCapsSet.has(name) || isStandardCap(name)) {
+      continue;
+    }
+    const suggestion = getLevenshteinSuggestion(name, knownCaps);
+    unknownCaps.push(suggestion ? {name, suggestion} : {name});
+  }
+
+  return unknownCaps;
+}
+
+/**
+ * Validates normalized capabilities against `constraints` and returns structured errors,
+ * constraint warnings, and unrecognized capability details without throwing or writing to logs.
+ *
+ * Like {@linkcode validateCaps}, `caps` must already be normalized (a flat capability object with
+ * W3C `alwaysMatch`/`firstMatch` merged and `appium:` vendor prefixes stripped). To test raw W3C
+ * session payloads, preprocess them with {@linkcode processCapabilities} first.
+ *
+ * Standard W3C capabilities (as recognized by {@linkcode isStandardCap}) are not reported in
+ * `unknownCaps` even when omitted from `constraints`, though invalid `timeouts` values are still
+ * reported in `errors`.
+ */
+export function diagnoseCaps<C extends Constraints>(
+  caps: Record<string, unknown>,
+  constraints: C | undefined = {} as C,
+  opts: ValidateCapsOpts | undefined = {},
+): CapDiagnostics<C> {
   if (!util.isPlainObject(caps)) {
-    throw new errors.InvalidArgumentError(`must be a JSON object`);
+    return {
+      valid: false,
+      caps: null,
+      errors: [{capability: null, message: 'must be a JSON object'}],
+      warnings: [],
+      unknownCaps: [],
+    };
   }
 
   const normalizedCaps = omitNullCapabilities(caps);
-  // Timeout objects in every candidate must be valid before capability matching.
-  deserializeTimeouts(normalizedCaps.timeouts);
+  const validationErrors: CapValidationError[] = [];
 
-  // Remove the 'presence' constraint if we're not checking for it
-  constraints = Object.fromEntries(
-    Object.entries(constraints ?? {}).map(([key, constraint]) => {
-      if (skipPresenceConstraint) {
-        return [key, omit(constraint as Record<string, unknown>, 'presence')];
-      }
-      if ((constraint as {presence?: unknown}).presence === true) {
-        return [
-          key,
-          {
-            ...omit(constraint as Record<string, unknown>, 'presence'),
-            presence: {allowEmpty: false},
-          },
-        ];
-      }
-      return [key, constraint];
-    }),
-  ) as C;
-
-  const validationErrors = validator.validate(
-    pickBy(normalizedCaps, (value) => util.hasValue(value)),
-    constraints,
-  );
-
-  if (validationErrors) {
-    const message: string[] = [];
-    for (const [attribute, reasons] of Object.entries(validationErrors)) {
-      for (const reason of reasons as string[]) {
-        message.push(`'${attribute}' ${reason}`);
-      }
-    }
-    throw new errors.InvalidArgumentError(message.join('; '));
+  try {
+    deserializeTimeouts(normalizedCaps.timeouts);
+  } catch (err) {
+    validationErrors.push({
+      capability: 'timeouts',
+      message: err instanceof Error ? err.message : String(err),
+    });
   }
 
-  // Return caps
-  return normalizedCaps;
+  const normalizedConstraints = normalizeConstraints(constraints, opts?.skipPresenceConstraint);
+  const {errors: constraintErrors, warnings} = validator.validateWithWarnings(
+    pickBy(normalizedCaps, (value) => util.hasValue(value)),
+    normalizedConstraints,
+  );
+
+  if (constraintErrors) {
+    for (const [attribute, reasons] of Object.entries(constraintErrors)) {
+      for (const reason of reasons) {
+        validationErrors.push({
+          capability: attribute,
+          message: `'${attribute}' ${reason}`,
+        });
+      }
+    }
+  }
+
+  const unknownCaps = findUnknownCaps(normalizedCaps, constraints);
+
+  if (validationErrors.length > 0) {
+    return {
+      valid: false,
+      caps: normalizedCaps,
+      errors: validationErrors,
+      warnings,
+      unknownCaps,
+    };
+  }
+
+  return {
+    valid: true,
+    caps: normalizedCaps as Capabilities<C>,
+    errors: [],
+    warnings,
+    unknownCaps,
+  };
 }
 
 /**
@@ -435,4 +569,25 @@ class CapabilityParser<C extends Constraints> {
 /** Omit only top-level null values; nested values belong to capability-specific deserializers. */
 function omitNullCapabilities<T extends Record<string, unknown>>(caps: T): T {
   return util.isPlainObject(caps) ? (pickBy(caps, (value) => value !== null) as T) : caps;
+}
+
+/** Normalize presence constraints before passing them to the capability validator. */
+function normalizeConstraints<C extends Constraints>(constraints: C | undefined, skipPresenceConstraint?: boolean): C {
+  return Object.fromEntries(
+    Object.entries(constraints ?? {}).map(([key, constraint]) => {
+      if (skipPresenceConstraint) {
+        return [key, omit(constraint as Record<string, unknown>, 'presence')];
+      }
+      if ((constraint as {presence?: unknown}).presence === true) {
+        return [
+          key,
+          {
+            ...omit(constraint as Record<string, unknown>, 'presence'),
+            presence: {allowEmpty: false},
+          },
+        ];
+      }
+      return [key, constraint];
+    }),
+  ) as C;
 }

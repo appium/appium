@@ -142,6 +142,20 @@ Supported by: `@chinmayajha`
 pip install "optics-framework[mobile]"
 ```
 
+### [XPath to Android Class Chain](https://github.com/domovou69/xpath-to-android-class-chain)
+
+XPath to Android Class Chain is a command-line tool for migrating Android XPath locators in test
+code to `-android class chain` selectors. It converts the XPaths that have an exact class chain
+equivalent, converts with a warning those that only have a close one, and skips the rest with a
+reason. The strategy call is rewritten together with the string, for example `AppiumBy.xpath`
+becomes `AppiumBy.androidClassChain`.
+
+Supported by: `@domovou69`
+
+```sh title="Install This Tool"
+npm install -g xpath-to-android-class-chain
+```
+
 ### [XPath to Class Chain](https://github.com/domovou69/xpath-to-class-chain)
 
 XPath to Class Chain is a command-line tool for migrating iOS XPath locators in test code to

@@ -4,6 +4,7 @@ import http from 'node:http';
 import type {AddressInfo} from 'node:net';
 import path from 'node:path';
 import {after, before, describe, it} from 'node:test';
+import {inspect} from 'node:util';
 
 import axios, {AxiosError} from 'axios';
 import sinon from 'sinon';
@@ -12,6 +13,8 @@ import {fs, tempDir} from '../../../lib/index.js';
 import {
   closeStream,
   DEFAULT_TIMEOUT_MS,
+  redactUrl,
+  sanitizeHttpError,
   toAxiosAuth,
   uploadFileToHttp,
   type AuthLike,
@@ -67,6 +70,82 @@ function makeLog() {
 }
 
 describe('http-upload', function () {
+  describe('redactUrl', function () {
+    it('should strip username and password from URL and string inputs', function () {
+      const input = new URL('http://alice:secret@127.0.0.1:8080/upload?x=1');
+      assert.equal(redactUrl(input), 'http://127.0.0.1:8080/upload?x=1');
+      assert.equal(input.username, 'alice');
+      assert.equal(input.password, 'secret');
+      assert.equal(redactUrl('http://alice:secret@127.0.0.1:8080/upload?x=1'), 'http://127.0.0.1:8080/upload?x=1');
+    });
+
+    it('should strip username-only and password-only credentials', function () {
+      assert.equal(redactUrl('http://alice@127.0.0.1/upload'), 'http://127.0.0.1/upload');
+      assert.equal(redactUrl('http://:secret@127.0.0.1/upload'), 'http://127.0.0.1/upload');
+    });
+
+    it('should leave credential-free string URLs and unparseable strings unchanged', function () {
+      assert.equal(redactUrl('http://example.com'), 'http://example.com');
+      assert.equal(redactUrl('not a url'), 'not a url');
+    });
+
+    it('should redact unparseable URLs containing @ while preserving the scheme', function () {
+      assert.equal(redactUrl('http://alice:pa#ss@host/a'), 'http://host/a');
+      assert.equal(redactUrl('http://alice:pa#ss@host/a?token=secret-tok#frag'), 'http://host/a?token=<redacted>#frag');
+    });
+
+    it('should redact scheme-less inputs containing @', function () {
+      assert.equal(redactUrl('alice:secret@example.com/up'), 'example.com/up');
+      assert.equal(
+        redactUrl('alice:secret@example.com/up?api_key=k123&keep=1'),
+        'example.com/up?api_key=<redacted>&keep=1',
+      );
+    });
+
+    it('should redact sensitive query parameters without encoding <redacted>', function () {
+      const presigned =
+        'https://bucket.s3.amazonaws.com/app.apk?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIASECRET%2F2027&X-Amz-Signature=sig123&X-Amz-Security-Token=tok456&keep=yes#frag';
+      assert.equal(
+        redactUrl(presigned),
+        'https://bucket.s3.amazonaws.com/app.apk?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=<redacted>&X-Amz-Signature=<redacted>&X-Amz-Security-Token=<redacted>&keep=yes#frag',
+      );
+      assert.equal(
+        redactUrl('https://example.com/file?token=my-secret&ok=1'),
+        'https://example.com/file?token=<redacted>&ok=1',
+      );
+    });
+
+    it('should preserve legitimate @ characters in URL paths', function () {
+      assert.equal(redactUrl('https://example.com/@alice/app.apk?ok=1'), 'https://example.com/@alice/app.apk?ok=1');
+    });
+
+    it('should redact credentials and sensitive query params on non-http schemes such as ftp://', function () {
+      assert.equal(
+        redactUrl('ftp://alice:secret@ftp.example.com/file.zip?token=ftp-tok&mode=bin'),
+        'ftp://ftp.example.com/file.zip?token=<redacted>&mode=bin',
+      );
+    });
+  });
+
+  describe('sanitizeHttpError', function () {
+    it('should redact input and stack on ERR_INVALID_URL errors', function () {
+      let invalidUrlError: unknown;
+      try {
+        new URL('http://alice:pa#ss@host/a?token=query-secret');
+      } catch (err) {
+        invalidUrlError = err;
+      }
+      const sanitized = sanitizeHttpError(invalidUrlError) as TypeError & {code?: string; input?: string};
+      assert.ok(sanitized instanceof TypeError);
+      assert.equal(sanitized.code, 'ERR_INVALID_URL');
+      assert.equal(sanitized.input, 'http://host/a?token=<redacted>');
+      const inspected = inspect(sanitized, {depth: null});
+      for (const secret of ['alice', 'pa#ss', 'query-secret']) {
+        assert.equal(inspected.includes(secret), false, inspected);
+      }
+    });
+  });
+
   describe('toAxiosAuth', function () {
     const valid: [string, AuthLike, {username: string; password: string}][] = [
       ['user/pass', {user: 'alice', pass: 'secret'}, {username: 'alice', password: 'secret'}],
@@ -148,16 +227,28 @@ describe('http-upload', function () {
       await fs.rimraf(tmpDir);
     });
 
-    async function upload(options: HttpUploadParams, {localPath = jsonPath, status = 201} = {}) {
+    async function upload(
+      options: HttpUploadParams,
+      {
+        localPath = jsonPath,
+        status = 201,
+        credentials,
+      }: {localPath?: string; status?: number; credentials?: {username?: string; password?: string}} = {},
+    ) {
       const server = await startServer(status);
+      const url = new URL(server.url);
+      if (credentials) {
+        url.username = credentials.username ?? '';
+        url.password = credentials.password ?? '';
+      }
       const log = makeLog();
       try {
-        await uploadFileToHttp({localPath, url: server.url, options, log});
+        await uploadFileToHttp({localPath, url, options, log});
       } finally {
         await server.close();
       }
       assert.equal(server.requests.length, 1);
-      return {request: server.requests[0], log};
+      return {request: server.requests[0], log, url: server.url};
     }
 
     describe('multipart body', function () {
@@ -332,14 +423,81 @@ describe('http-upload', function () {
         return JSON.parse(message.slice(message.indexOf('{')));
       }
 
-      // The URL, headers and auth are left out on purpose: the logged options currently include
-      // them unredacted (with a plaintext password when auth is set), which should not be pinned.
       it('should log the method and given timeout without the body', async function () {
         const {log} = await upload({method: 'PATCH', timeout: 12345});
         const options = loggedOptions(log);
         assert.equal(options.method, 'PATCH');
         assert.equal(options.timeout, 12345);
         assert.equal('data' in options, false);
+      });
+
+      it('should redact auth credentials in debug logs while still sending Basic auth', async function () {
+        const {request, log} = await upload({auth: {user: 'alice', pass: 'secret-pass'}});
+        const message: string = log.debug.firstCall.args[0];
+        assert.equal(message.includes('secret-pass'), false, message);
+        assert.equal(message.includes('alice'), false, message);
+        assert.equal(loggedOptions(log).auth, '<redacted>');
+        assert.equal(request.headers.authorization, `Basic ${Buffer.from('alice:secret-pass').toString('base64')}`);
+      });
+
+      it('should redact URL credentials in debug logs while preserving request auth', async function () {
+        const {request, log, url} = await upload({}, {credentials: {username: 'alice', password: 'secret-pass'}});
+        const message: string = log.debug.firstCall.args[0];
+        assert.equal(message.includes('alice'), false, message);
+        assert.equal(message.includes('secret-pass'), false, message);
+        assert.equal(loggedOptions(log).url, url.href);
+        assert.equal(request.headers.authorization, `Basic ${Buffer.from('alice:secret-pass').toString('base64')}`);
+      });
+
+      it('should redact sensitive headers case-insensitively without mutating caller headers', async function () {
+        const headers = {
+          Authorization: 'Bearer secret-token',
+          'proxy-authorization': 'Basic proxy-secret',
+          Cookie: 'sid=secret-cookie',
+          'X-Api-Key': 'secret-api-key',
+          'Private-Token': 'secret-private-token',
+          'X-JFrog-Art-Api': 'secret-jfrog-key',
+          'Api-Key': 'secret-generic-api-key',
+          'X-Access-Token': 'secret-access-token',
+          'X-Custom-Secret': 'secret-custom-value',
+          'X-Service-Token': 'secret-service-token',
+          'X-Trace-Id': 'trace-1',
+        };
+        const {request, log} = await upload({headers});
+        const message: string = log.debug.firstCall.args[0];
+        for (const secret of [
+          'secret-token',
+          'proxy-secret',
+          'secret-cookie',
+          'secret-api-key',
+          'secret-private-token',
+          'secret-jfrog-key',
+          'secret-generic-api-key',
+          'secret-access-token',
+          'secret-custom-value',
+          'secret-service-token',
+        ]) {
+          assert.equal(message.includes(secret), false, message);
+        }
+        assert.deepEqual(loggedOptions(log).headers, {
+          Authorization: '<redacted>',
+          'proxy-authorization': '<redacted>',
+          Cookie: '<redacted>',
+          'X-Api-Key': '<redacted>',
+          'Private-Token': '<redacted>',
+          'X-JFrog-Art-Api': '<redacted>',
+          'Api-Key': '<redacted>',
+          'X-Access-Token': '<redacted>',
+          'X-Custom-Secret': '<redacted>',
+          'X-Service-Token': '<redacted>',
+          'X-Trace-Id': 'trace-1',
+        });
+        assert.equal(headers.Authorization, 'Bearer secret-token');
+        assert.equal(request.headers.authorization, 'Bearer secret-token');
+        assert.equal(request.headers['proxy-authorization'], 'Basic proxy-secret');
+        assert.equal(request.headers.cookie, 'sid=secret-cookie');
+        assert.equal(request.headers['x-api-key'], 'secret-api-key');
+        assert.equal(request.headers['x-trace-id'], 'trace-1');
       });
 
       it('should log the default timeout when none is given', async function () {
@@ -358,15 +516,32 @@ describe('http-upload', function () {
     });
 
     describe('errors', function () {
-      it('should reject a failed request without logging a server response', async function () {
+      it('should reject a failed request without logging a server response or leaking secrets', async function () {
         const server = await startServer(500);
         const log = makeLog();
+        const url = new URL(server.url);
+        url.username = 'alice';
+        url.password = 'secret-pass';
+        url.searchParams.set('X-Amz-Signature', 'sig-secret');
+        const expectedBasic = Buffer.from('alice:secret-pass').toString('base64');
         try {
-          await assert.rejects(uploadFileToHttp({localPath: jsonPath, url: server.url, options: {}, log}), (err) => {
-            assert.ok(err instanceof AxiosError);
-            assert.equal(err.response?.status, 500);
-            return true;
-          });
+          await assert.rejects(
+            uploadFileToHttp({
+              localPath: jsonPath,
+              url,
+              options: {headers: {'Private-Token': 'priv-secret'}},
+              log,
+            }),
+            (err) => {
+              assert.ok(err instanceof AxiosError);
+              assert.equal(err.response?.status, 500);
+              const inspected = inspect(err, {depth: null});
+              for (const secret of ['alice', 'secret-pass', expectedBasic, 'sig-secret', 'priv-secret']) {
+                assert.equal(inspected.includes(secret), false, inspected);
+              }
+              return true;
+            },
+          );
         } finally {
           await server.close();
         }

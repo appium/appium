@@ -3,10 +3,13 @@ import http from 'node:http';
 import net, {type AddressInfo} from 'node:net';
 import path from 'node:path';
 import {after, before, describe, it} from 'node:test';
-import {promisify} from 'node:util';
+import {inspect, promisify} from 'node:util';
 import {gzip} from 'node:zlib';
 
+import sinon from 'sinon';
+
 import {fs, tempDir} from '../../lib/index.js';
+import log from '../../lib/logger.js';
 import {
   checkPortStatus,
   downloadFile,
@@ -164,6 +167,91 @@ describe('net', function () {
         assert.strictEqual(received, FILE_BYTES);
         assert.strictEqual(headerLength, FILE_BYTES);
       });
+
+      it('should not mutate caller uploadOptions or headers on raw uploads', async function () {
+        const headers = Object.freeze({'X-Trace-Id': 'trace-1', 'content-length': 999});
+        const options = Object.freeze({isMetered: false, fileFieldName: '', headers});
+        const {headerLength, received} = await receiveUpload((url) => uploadFile(localPath, url, options));
+        assert.strictEqual(received, FILE_BYTES);
+        assert.strictEqual(headerLength, FILE_BYTES);
+        assert.deepStrictEqual(headers, {'X-Trace-Id': 'trace-1', 'content-length': 999});
+        assert.strictEqual(options.headers, headers);
+      });
+
+      it('should redact embedded URL credentials in metered info logs and unsupported protocol errors', async function () {
+        const infoSpy = sinon.spy(log, 'info');
+        try {
+          await receiveUpload((url) => {
+            const credentialedUrl = url.replace('http://', 'http://alice:secret-pass@');
+            return uploadFile(localPath, credentialedUrl, {isMetered: true});
+          });
+          assert.ok(infoSpy.called);
+          for (const call of infoSpy.getCalls()) {
+            const msg = call.args.map(String).join(' ');
+            assert.equal(msg.includes('alice'), false, msg);
+            assert.equal(msg.includes('secret-pass'), false, msg);
+          }
+        } finally {
+          infoSpy.restore();
+        }
+
+        await assert.rejects(
+          uploadFile(localPath, 'ftp://alice:secret-pass@example.com/upload', {isMetered: false}),
+          (err: unknown) => {
+            assert.ok(err instanceof Error);
+            assert.match(err.message, /Unsupported remote protocol/);
+            assert.equal(err.message.includes('alice'), false, err.message);
+            assert.equal(err.message.includes('secret-pass'), false, err.message);
+            return true;
+          },
+        );
+      });
+
+      it('should redact scheme-less URLs with @ and S3 presigned query params in errors and logs', async function () {
+        await assert.rejects(
+          uploadFile(localPath, 'alice:secret@example.com/up', {isMetered: false}),
+          (err: unknown) => {
+            assert.ok(err instanceof Error);
+            assert.equal(err.message.includes('alice'), false, err.message);
+            assert.equal(err.message.includes('secret'), false, err.message);
+            return true;
+          },
+        );
+
+        const infoSpy = sinon.spy(log, 'info');
+        try {
+          await receiveUpload((url) =>
+            uploadFile(localPath, `${url}?X-Amz-Signature=sig-secret&X-Amz-Security-Token=tok-secret`, {
+              isMetered: true,
+            }),
+          );
+          assert.ok(infoSpy.called);
+          for (const call of infoSpy.getCalls()) {
+            const msg = call.args.map(String).join(' ');
+            assert.equal(msg.includes('sig-secret'), false, msg);
+            assert.equal(msg.includes('tok-secret'), false, msg);
+          }
+        } finally {
+          infoSpy.restore();
+        }
+      });
+
+      it('should redact credentials in ERR_INVALID_URL errors when inspected', async function () {
+        await assert.rejects(
+          uploadFile(localPath, 'http://alice:pa#ss@host/a?token=query-secret', {isMetered: false}),
+          (err: unknown) => {
+            assert.ok(err instanceof TypeError);
+            const typedErr = err as TypeError & {code?: string; input?: string};
+            assert.equal(typedErr.code, 'ERR_INVALID_URL');
+            assert.equal(typedErr.input, 'http://host/a?token=<redacted>');
+            const inspected = inspect(err, {depth: null});
+            for (const secret of ['alice', 'pa#ss', 'query-secret']) {
+              assert.equal(inspected.includes(secret), false, inspected);
+            }
+            return true;
+          },
+        );
+      });
     });
   });
 
@@ -281,6 +369,114 @@ describe('net', function () {
       assert.strictEqual(writers.length, 1);
       assert.strictEqual(writers[0].closed, true);
       assert.strictEqual(await fs.exists(dstPath), false);
+    });
+
+    it('should redact embedded URL credentials in metered debug logs and failure errors', async function () {
+      const dstPath = path.join(tmpDir, 'redacted.bin');
+      const debugSpy = sinon.spy(log, 'debug');
+      try {
+        await withServer(
+          (res) => {
+            res.writeHead(200, {'Content-Type': 'text/plain'});
+            res.end('ok');
+          },
+          (url) => {
+            const credentialedUrl = url.replace('http://', 'http://alice:secret-pass@');
+            return downloadFile(credentialedUrl, dstPath, {isMetered: true});
+          },
+        );
+        for (const call of debugSpy.getCalls()) {
+          const msg = call.args.map(String).join(' ');
+          assert.equal(msg.includes('alice'), false, msg);
+          assert.equal(msg.includes('secret-pass'), false, msg);
+        }
+      } finally {
+        debugSpy.restore();
+      }
+
+      const missingPath = path.join(tmpDir, 'redacted-missing.bin');
+      const expectedBasic = Buffer.from('alice:secret-pass').toString('base64');
+      await assert.rejects(
+        withServer(
+          (res) => {
+            res.writeHead(404, {'Content-Type': 'text/plain'});
+            res.end('not found');
+          },
+          (url) => {
+            const credentialedUrl = `${url.replace('http://', 'http://alice:secret-pass@')}?token=query-secret`;
+            return downloadFile(credentialedUrl, missingPath, {
+              isMetered: false,
+              headers: {Authorization: 'Bearer bearer-secret'},
+            });
+          },
+        ),
+        (err: unknown) => {
+          assert.ok(err instanceof Error);
+          assert.match(err.message, /Cannot download the file/);
+          assert.equal(err.message.includes('alice'), false, err.message);
+          assert.equal(err.message.includes('secret-pass'), false, err.message);
+          assert.equal(err.message.includes('query-secret'), false, err.message);
+          assert.equal(err.message.includes('bearer-secret'), false, err.message);
+          const inspected = inspect(err, {depth: null});
+          for (const secret of ['alice', 'secret-pass', expectedBasic, 'query-secret', 'bearer-secret']) {
+            assert.equal(inspected.includes(secret), false, inspected);
+          }
+          const cause = (err as Error & {cause?: {status?: number; code?: string; response?: {status?: number}}}).cause;
+          assert.ok(cause);
+          assert.equal(cause.response?.status, 404);
+          assert.equal(cause.status, 404);
+          assert.equal(typeof cause.code, 'string');
+          return true;
+        },
+      );
+
+      await assert.rejects(
+        downloadFile('http://alice:pa#ss@host/a?token=query-secret', path.join(tmpDir, 'unparseable.bin'), {
+          isMetered: false,
+        }),
+        (err: unknown) => {
+          assert.ok(err instanceof Error);
+          assert.match(err.message, /Cannot download the file/);
+          assert.equal(err.message.includes('alice'), false, err.message);
+          assert.equal(err.message.includes('pa#ss'), false, err.message);
+          assert.equal(err.message.includes('query-secret'), false, err.message);
+          const inspected = inspect(err, {depth: null});
+          for (const secret of ['alice', 'pa#ss', 'query-secret']) {
+            assert.equal(inspected.includes(secret), false, inspected);
+          }
+          const cause = (err as Error & {cause?: TypeError & {code?: string; input?: string}}).cause;
+          assert.ok(cause instanceof TypeError);
+          assert.equal(cause.code, 'ERR_INVALID_URL');
+          assert.equal(cause.input, 'http://host/a?token=<redacted>');
+          return true;
+        },
+      );
+    });
+
+    it('should destroy the response stream when a non-2xx download rejects', {timeout: 5000}, async function () {
+      const dstPath = path.join(tmpDir, 'error-stream.bin');
+      let resolveResponseClosed!: () => void;
+      const responseClosed = new Promise<void>((resolve) => {
+        resolveResponseClosed = resolve;
+      });
+      const server = http.createServer((_req, res) => {
+        res.once('close', () => resolveResponseClosed());
+        res.writeHead(500, {'Content-Type': 'text/plain'});
+        res.flushHeaders();
+        res.write('partial error body');
+      });
+      await new Promise<void>((resolve) => {
+        server.listen(0, '127.0.0.1', () => resolve());
+      });
+      const {port} = server.address() as AddressInfo;
+      try {
+        await assert.rejects(downloadFile(`http://127.0.0.1:${port}/error-stream`, dstPath, {isMetered: false}), /500/);
+        await responseClosed;
+        assert.strictEqual(await fs.exists(dstPath), false);
+      } finally {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
     });
   });
 });

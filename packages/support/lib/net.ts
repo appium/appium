@@ -4,13 +4,15 @@ import type {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 
 import type {HTTPHeaders} from '@appium/types';
-import axios, {type Method, type RawAxiosRequestConfig} from 'axios';
+import axios, {AxiosError, type Method, type RawAxiosRequestConfig} from 'axios';
 
 import {fs} from './fs.js';
 import {
   closeStream,
   DEFAULT_FILE_FIELD_NAME,
   DEFAULT_TIMEOUT_MS,
+  redactUrl,
+  sanitizeHttpError,
   toAxiosAuth,
   uploadFileToHttp,
 } from './internal/index.js';
@@ -239,16 +241,23 @@ export async function uploadFile(
   }
 
   const {isMetered = true} = uploadOptions;
-  const url = new URL(remoteUri);
+  let url: URL;
+  try {
+    url = new URL(remoteUri);
+  } catch (err) {
+    throw sanitizeHttpError(err);
+  }
+  const redactedUri = redactUrl(url);
   const {size} = await fs.stat(localPath);
   if (isMetered) {
-    log.info(`Uploading '${localPath}' of ${toReadableSizeString(size)} size to '${remoteUri}'`);
+    log.info(`Uploading '${localPath}' of ${toReadableSizeString(size)} size to '${redactedUri}'`);
   }
   const timer = new Timer().start();
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    const protocolDetail = url.host ? `Unsupported remote protocol '${url.protocol}'.` : 'Unsupported remote protocol.';
     throw new Error(
-      `Cannot upload the file at '${localPath}' to '${remoteUri}'. ` +
-        `Unsupported remote protocol '${url.protocol}'. ` +
+      `Cannot upload the file at '${localPath}' to '${redactedUri}'. ` +
+        `${protocolDetail} ` +
         `Only http/https protocols are supported.`,
     );
   }
@@ -256,13 +265,21 @@ export async function uploadFile(
   // so an explicitly falsy one (e.g. `null`) still means a raw body that needs Content-Length.
   const fileFieldName =
     uploadOptions.fileFieldName === undefined ? DEFAULT_FILE_FIELD_NAME : uploadOptions.fileFieldName;
+  let effectiveUploadOptions: HttpUploadOptions = uploadOptions;
   if (!fileFieldName) {
-    uploadOptions.headers = {
-      ...(isPlainObject(uploadOptions.headers) ? uploadOptions.headers : {}),
-      'Content-Length': size,
+    const existingHeaders = isPlainObject(uploadOptions.headers) ? uploadOptions.headers : {};
+    const headersWithoutContentLength = Object.fromEntries(
+      Object.entries(existingHeaders).filter(([name]) => name.toLowerCase() !== 'content-length'),
+    );
+    effectiveUploadOptions = {
+      ...uploadOptions,
+      headers: {
+        ...headersWithoutContentLength,
+        'Content-Length': size,
+      },
     };
   }
-  await uploadFileToHttp({localPath, url, options: uploadOptions, log});
+  await uploadFileToHttp({localPath, url, options: effectiveUploadOptions, log});
   if (isMetered) {
     log.info(
       `Uploaded '${localPath}' of ${toReadableSizeString(size)} size in ` +
@@ -312,8 +329,14 @@ export async function downloadFile(
     // so the saved size cannot be compared with the wire Content-Length.
     await pipeline(responseStream, writer);
   } catch (err) {
+    responseStream?.destroy();
+    if (err instanceof AxiosError) {
+      const errorResponseStream = err.response?.data as Partial<Readable> | undefined;
+      if (errorResponseStream && typeof errorResponseStream.destroy === 'function') {
+        errorResponseStream.destroy();
+      }
+    }
     if (writer) {
-      responseStream?.destroy();
       await closeStream(writer);
       if (destinationOpened) {
         // Never recursively remove a caller-supplied path, including one that failed to open.
@@ -322,15 +345,17 @@ export async function downloadFile(
         });
       }
     }
-    const message = err instanceof Error ? err.message : String(err);
-    throw new Error(`Cannot download the file from ${remoteUrl}: ${message}`, {cause: err});
+    const sanitizedCause = sanitizeHttpError(err);
+    const message = sanitizedCause instanceof Error ? sanitizedCause.message : String(sanitizedCause);
+    // oxlint-disable-next-line eslint/preserve-caught-error -- attach sanitized copy to avoid leaking raw axios credentials/headers
+    throw new Error(`Cannot download the file from ${redactUrl(remoteUrl)}: ${message}`, {cause: sanitizedCause});
   }
 
   const {size} = await fs.stat(dstPath);
   if (isMetered) {
     const secondsElapsed = timer.getDuration().asSeconds;
     log.debug(
-      `${remoteUrl} (${toReadableSizeString(size)}) ` +
+      `${redactUrl(remoteUrl)} (${toReadableSizeString(size)}) ` +
         `has been downloaded to '${dstPath}' in ${secondsElapsed.toFixed(3)}s`,
     );
     if (secondsElapsed >= 2) {

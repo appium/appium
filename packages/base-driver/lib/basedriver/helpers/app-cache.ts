@@ -16,7 +16,7 @@ import {BASEDRIVER_VER} from './version.js';
 
 const CACHED_APPS_MAX_AGE_MS = 1000 * 60 * toNaturalNumber(60 * 24, 'APPIUM_APPS_CACHE_MAX_AGE');
 const MAX_CACHED_APPS = toNaturalNumber(1024, 'APPIUM_APPS_CACHE_MAX_ITEMS');
-// The time a session has to install an app after another session has replaced it in the cache
+// The time a session has to install an app after it has been removed from the cache
 const REPLACED_APPS_MAX_AGE_MS = Math.min(CACHED_APPS_MAX_AGE_MS, 1000 * 60 * 10);
 const HTTP_STATUS_NOT_MODIFIED = 304;
 const DEFAULT_REQ_HEADERS: RawAxiosRequestHeaders = Object.freeze({
@@ -26,17 +26,16 @@ const AVG_DOWNLOAD_SPEED_MEASUREMENT_THRESHOLD_SEC = 2;
 const APPLICATIONS_CACHE = new LRUCache<string, CachedAppInfoEntry>({
   max: MAX_CACHED_APPS,
   ttl: CACHED_APPS_MAX_AGE_MS, // expire after 24 hours
+  ttlAutopurge: true,
   updateAgeOnGet: true,
   dispose: ({fullPath}, app, reason) => {
-    if (reason === 'delete') {
-      if (fullPath) {
-        scheduleReplacedAppRemoval(fullPath, app);
-      }
-      return;
+    if (reason !== 'delete') {
+      logger.info(
+        `The application '${app}' cached at '${fullPath}' has ` + `expired after ${CACHED_APPS_MAX_AGE_MS}ms`,
+      );
     }
-    logger.info(`The application '${app}' cached at '${fullPath}' has ` + `expired after ${CACHED_APPS_MAX_AGE_MS}ms`);
     if (fullPath) {
-      void fs.rimraf(fullPath);
+      scheduleReplacedAppRemoval(fullPath, app);
     }
   },
   noDisposeOnSet: true,
@@ -56,7 +55,8 @@ const SURROUNDING_QUOTES_PATTERN = /^["']|["']$/g;
 const ESCAPED_CHAR_PATTERN = /\\(.)/g;
 
 process.on('exit', () => {
-  const appPaths = [...[...APPLICATIONS_CACHE.values()].map(({fullPath}) => fullPath), ...REPLACED_APPS.keys()];
+  // Unlike values(), dump() includes expired entries which have not been purged yet
+  const appPaths = [...APPLICATIONS_CACHE.dump().map(([, {value}]) => value.fullPath), ...REPLACED_APPS.keys()];
   if (appPaths.length === 0) {
     return;
   }
@@ -318,21 +318,23 @@ export async function configureApp(
  * be about to install the app.
  */
 function scheduleReplacedAppRemoval(appPath: string, appCacheKey: string): void {
-  if (REPLACED_APPS.has(appPath)) {
-    return;
-  }
+  // Another link might have returned the same path shortly before, so the time starts again
+  clearTimeout(REPLACED_APPS.get(appPath));
   const timer = setTimeout(async () => {
     try {
       await APPLICATIONS_CACHE_GUARD.acquire(appCacheKey, async () => {
         // A session might have returned the app to the cache while this call was waiting for the lock
         if (REPLACED_APPS.get(appPath) === timer) {
-          await fs.rimraf(appPath);
+          // If another link still uses the same file, its removal is scheduled when that link leaves the cache
+          if (!APPLICATIONS_CACHE.dump().some(([, {value}]) => value.fullPath === appPath)) {
+            await fs.rimraf(appPath);
+          }
           REPLACED_APPS.delete(appPath);
         }
       });
     } catch (e) {
       // There is one more attempt when the process exits
-      logger.warn(`Cannot delete the replaced application at '${appPath}': ${(e as Error).message}`);
+      logger.warn(`Cannot delete the application at '${appPath}': ${(e as Error).message}`);
     }
   }, REPLACED_APPS_MAX_AGE_MS);
   timer.unref();

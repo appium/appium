@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {execFile} from 'node:child_process';
 import http from 'node:http';
 import type {AddressInfo} from 'node:net';
 import path from 'node:path';
 import {after, afterEach, before, beforeEach, describe, it, mock} from 'node:test';
 import {setImmediate as nextLoop} from 'node:timers/promises';
+import {promisify} from 'node:util';
 
 import {fs, tempDir} from '@appium/support';
 import type {ConfigureAppOptions, PostProcessOptions, PostProcessResult} from '@appium/types';
 
 import {configureApp} from '../../../lib/basedriver/helpers/index.js';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 describe('configureApp', function () {
   let root: string;
@@ -77,6 +81,29 @@ describe('configureApp', function () {
         [null, undefined],
       ],
     );
+  });
+
+  it('should delete an expired app when the process exits', async function () {
+    const unpackedApp = path.join(root, 'expired-unpacked.apk');
+    await fs.writeFile(unpackedApp, 'unpacked');
+    const script = `
+      const [helpersUrl, app, unpackedApp] = process.argv.slice(1);
+      const {configureApp} = await import(helpersUrl);
+      await configureApp(app, {supportedExtensions: ['.apk'], onPostProcess: async () => ({appPath: unpackedApp})});
+      const now = performance.now() + ${25 * HOUR_MS};
+      performance.now = () => now;
+    `;
+    const helpersUrl = new URL('../../../lib/basedriver/helpers/index.js', import.meta.url).href;
+    await promisify(execFile)(process.execPath, [
+      '--input-type=module',
+      '--eval',
+      script,
+      helpersUrl,
+      appPath,
+      unpackedApp,
+    ]);
+
+    assert.equal(await fs.exists(unpackedApp), false);
   });
 
   describe('with several sessions using the same link', function () {
@@ -287,6 +314,138 @@ describe('configureApp', function () {
         await nextLoop();
       }
       assert.equal(await fs.exists(second), true);
+    });
+
+    describe('when an app expires', function () {
+      let now: number;
+      let shared: string;
+
+      beforeEach(async function (t) {
+        shared = path.join(root, `${t.name}.apk`);
+        await fs.writeFile(shared, 'shared');
+        now = performance.now();
+        mock.method(performance, 'now', () => now);
+        mock.timers.enable({apis: ['setTimeout']});
+      });
+
+      afterEach(function () {
+        // lru-cache remembers the current time until a timer of 1 ms has run, which would affect the next test
+        mock.timers.tick(1);
+      });
+
+      // A timer that is set during a tick, like the one to delete an expired app, cannot run before the next call
+      const passHours = (hours: number) => {
+        now += hours * HOUR_MS;
+        mock.timers.tick(hours * HOUR_MS);
+      };
+
+      const configureQuery = async (
+        query: string,
+        onPostProcess: ConfigureAppOptions['onPostProcess'] = async () => ({appPath: shared}),
+      ) => await configureApp(`${link}?${query}`, {supportedExtensions: ['.apk'], onPostProcess});
+
+      // A removal has had its turn when the next call for the same link is done
+      const waitForRemoval = async (query: string) => await configureQuery(query, async () => undefined);
+
+      it('should delete it later even if its link is not requested again', async function () {
+        etag = '"1"';
+        const expired = await configureApp(`${link}?expired`, {supportedExtensions: ['.apk']});
+        const used = await configure();
+        const rimraf = mock.method(fs, 'rimraf');
+        passHours(23);
+        assert.equal(await configure(), used);
+        passHours(2);
+        await waitForRemoval('expired');
+        assert.equal(rimraf.mock.callCount(), 0);
+        passHours(1);
+        await waitForRemoval('expired');
+
+        assert.deepEqual(
+          rimraf.mock.calls.map(({arguments: [file]}) => file),
+          [expired],
+        );
+        assert.equal(await fs.exists(expired), false);
+        assert.equal(await fs.exists(used), true);
+      });
+
+      it('should keep a file until the last link that uses it expires', async function () {
+        await configureQuery('first');
+        passHours(23);
+        await configureQuery('second');
+        passHours(2);
+        passHours(1);
+        await waitForRemoval('first');
+        assert.equal(await fs.exists(shared), true);
+
+        passHours(22);
+        passHours(1);
+        await waitForRemoval('second');
+        assert.equal(await fs.exists(shared), false);
+      });
+
+      it('should keep a replaced file that another link still uses', async function () {
+        await configureQuery('first');
+        await configureQuery('second');
+        await configureQuery('first', async ({appPath}) => ({appPath: appPath!}));
+        passHours(1);
+        await waitForRemoval('first');
+        assert.equal(await fs.exists(shared), true);
+      });
+
+      it('should keep a file that another link is about to use', async function () {
+        await configureQuery('first');
+        passHours(23);
+        const rimraf = mock.method(fs, 'rimraf');
+        await configureQuery('second', async () => {
+          passHours(2);
+          return {appPath: shared};
+        });
+        passHours(1);
+        await waitForRemoval('first');
+        assert.equal(rimraf.mock.callCount(), 0);
+      });
+
+      it('should not delete a file early that another link has just replaced', async function () {
+        await configureQuery('first');
+        await configureQuery('second');
+        passHours(23.9);
+        await configureQuery('first', async ({appPath}) => ({appPath: appPath!}));
+        const rimraf = mock.method(fs, 'rimraf');
+        // The second link expires before the replaced file may be deleted
+        passHours(0.15);
+        assert.equal(rimraf.mock.callCount(), 0);
+        passHours(0.2);
+        await waitForRemoval('first');
+        assert.equal(await fs.exists(shared), false);
+      });
+
+      it('should restart the grace period when the next link that used the file is replaced', async function () {
+        etag = '"1"';
+        await configureQuery('first');
+        passHours(23);
+        await configureQuery('second');
+        passHours(1.1);
+        passHours(0.1);
+        // The server responds with 304 here, so the file is not cached again
+        assert.equal(await configureQuery('second'), shared);
+        etag = '"2"';
+        await configureQuery('second', async ({appPath}) => ({appPath: appPath!}));
+        passHours(0.1);
+        await waitForRemoval('first');
+        assert.equal(await fs.exists(shared), true);
+      });
+
+      it('should not fail if it cannot be deleted', async function () {
+        await configure();
+        const rimraf = mock.method(fs, 'rimraf', async () => {
+          throw new Error('busy');
+        });
+        passHours(25);
+        passHours(1);
+        // An unhandled rejection would fail the test here
+        await nextLoop();
+        assert.equal(rimraf.mock.callCount(), 1);
+      });
     });
   });
 });

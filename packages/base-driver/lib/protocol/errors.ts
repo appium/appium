@@ -739,7 +739,7 @@ export class ProxyRequestError extends BaseError {
       cause,
     );
 
-    if (util.isPlainObject(responseErrorObj.value) && Object.hasOwn(responseErrorObj.value, 'error')) {
+    if (util.isPlainObject(responseErrorObj.value) && typeof responseErrorObj.value.error === 'string') {
       this._w3cError = responseErrorObj.value as unknown as typeof this._w3cError;
       this._w3cErrorStatus = httpStatus;
     }
@@ -853,15 +853,12 @@ export const errors = {
   ProxyRequestError,
 } as const;
 
-const w3cErrorCodeMap: Record<string, Class<ProtocolError>> = Object.values(errors).reduce(
-  (acc: Record<string, Class<ProtocolError>>, ErrorClass: any) => {
-    if ('error' in ErrorClass) {
-      acc[ErrorClass.error()] = ErrorClass;
-    }
-    return acc;
-  },
-  {},
-);
+const w3cErrorCodeMap = new Map<string, Class<ProtocolError>>();
+for (const ErrorClass of Object.values(errors) as any[]) {
+  if ('error' in ErrorClass) {
+    w3cErrorCodeMap.set(ErrorClass.error(), ErrorClass);
+  }
+}
 
 interface W3CError {
   error: string;
@@ -896,8 +893,9 @@ export function errorFromW3CJsonCode(
   stacktrace?: string,
   data?: Record<string, unknown>,
 ): ProtocolError {
-  const ErrorClass = w3cErrorCodeMap[signature.toLowerCase()] ?? UnknownError;
-  w3cLog.debug(`Matched W3C error code '${signature}' to ${ErrorClass.name}`);
+  const isStringSignature = typeof signature === 'string';
+  const ErrorClass = (isStringSignature ? w3cErrorCodeMap.get(signature.toLowerCase()) : undefined) ?? UnknownError;
+  w3cLog.debug(`Matched W3C error code '${isStringSignature ? signature : typeof signature}' to ${ErrorClass.name}`);
   const resultError = new ErrorClass(message);
   resultError.stacktrace = stacktrace;
   resultError.data = data;

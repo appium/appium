@@ -526,6 +526,35 @@ describe('Manifest', function () {
         assert.ok(Object.hasOwn(manifest.getExtensionData(DRIVER_TYPE), 'myDriver'));
       });
 
+      it('should discover all drivers when only a limited number of files can be open at once', async function () {
+        const openFileLimit = 10;
+        const names = Array.from({length: 2 * openFileLimit + 1}, (_, i) => `driver-${i}`);
+        MockAppiumSupport.fs.readdir.resolves(names);
+        let openFiles = 0;
+        MockAppiumSupport.fs.readFile.callsFake(async (filePath: string) => {
+          if (openFiles >= openFileLimit) {
+            throw Object.assign(new Error('Too many open files'), {code: 'EMFILE'});
+          }
+          openFiles++;
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          openFiles--;
+          const name = path.basename(path.dirname(filePath));
+          return JSON.stringify({
+            name,
+            version: '1.0.0',
+            appium: {driverName: name, automationName: name, mainClass: 'TestDriver', platformNames: ['test']},
+          });
+        });
+
+        await manifest.syncWithInstalledExtensions(true);
+
+        const drivers = manifest.getExtensionData(DRIVER_TYPE);
+        const rootName = path.basename(manifest.appiumHome);
+        assert.deepStrictEqual(Object.keys(drivers).sort(), [rootName, ...names].sort());
+        assert.strictEqual(drivers[rootName].installType, 'dev');
+        assert.strictEqual(drivers[names[0]].installType, 'npm');
+      });
+
       describe('when the underlying implementation emits "error"', function () {
         beforeEach(function () {
           MockAppiumSupport.fs.readdir.rejects(new Error('bogus'));

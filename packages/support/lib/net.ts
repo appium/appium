@@ -12,6 +12,7 @@ import {
   DEFAULT_FILE_FIELD_NAME,
   DEFAULT_TIMEOUT_MS,
   redactUrl,
+  sanitizeHttpError,
   toAxiosAuth,
   uploadFileToHttp,
 } from './internal/index.js';
@@ -248,9 +249,10 @@ export async function uploadFile(
   }
   const timer = new Timer().start();
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    const protocolDetail = url.host ? `Unsupported remote protocol '${url.protocol}'.` : 'Unsupported remote protocol.';
     throw new Error(
       `Cannot upload the file at '${localPath}' to '${redactedUri}'. ` +
-        `Unsupported remote protocol '${url.protocol}'. ` +
+        `${protocolDetail} ` +
         `Only http/https protocols are supported.`,
     );
   }
@@ -332,8 +334,10 @@ export async function downloadFile(
         });
       }
     }
-    const message = err instanceof Error ? err.message : String(err);
-    throw new Error(`Cannot download the file from ${redactUrl(remoteUrl)}: ${message}`, {cause: err});
+    const sanitizedCause = sanitizeHttpError(err);
+    const message = sanitizedCause instanceof Error ? sanitizedCause.message : String(sanitizedCause);
+    // oxlint-disable-next-line eslint/preserve-caught-error -- attach sanitized copy to avoid leaking raw axios credentials/headers
+    throw new Error(`Cannot download the file from ${redactUrl(remoteUrl)}: ${message}`, {cause: sanitizedCause});
   }
 
   const {size} = await fs.stat(dstPath);

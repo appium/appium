@@ -3,7 +3,7 @@ import http from 'node:http';
 import net, {type AddressInfo} from 'node:net';
 import path from 'node:path';
 import {after, before, describe, it} from 'node:test';
-import {promisify} from 'node:util';
+import {inspect, promisify} from 'node:util';
 import {gzip} from 'node:zlib';
 
 import sinon from 'sinon';
@@ -206,6 +206,35 @@ describe('net', function () {
           },
         );
       });
+
+      it('should redact scheme-less URLs with @ and S3 presigned query params in errors and logs', async function () {
+        await assert.rejects(
+          uploadFile(localPath, 'alice:secret@example.com/up', {isMetered: false}),
+          (err: unknown) => {
+            assert.ok(err instanceof Error);
+            assert.equal(err.message.includes('alice'), false, err.message);
+            assert.equal(err.message.includes('secret'), false, err.message);
+            return true;
+          },
+        );
+
+        const infoSpy = sinon.spy(log, 'info');
+        try {
+          await receiveUpload((url) =>
+            uploadFile(localPath, `${url}?X-Amz-Signature=sig-secret&X-Amz-Security-Token=tok-secret`, {
+              isMetered: true,
+            }),
+          );
+          assert.ok(infoSpy.called);
+          for (const call of infoSpy.getCalls()) {
+            const msg = call.args.map(String).join(' ');
+            assert.equal(msg.includes('sig-secret'), false, msg);
+            assert.equal(msg.includes('tok-secret'), false, msg);
+          }
+        } finally {
+          infoSpy.restore();
+        }
+      });
     });
   });
 
@@ -349,6 +378,7 @@ describe('net', function () {
       }
 
       const missingPath = path.join(tmpDir, 'redacted-missing.bin');
+      const expectedBasic = Buffer.from('alice:secret-pass').toString('base64');
       await assert.rejects(
         withServer(
           (res) => {
@@ -356,8 +386,11 @@ describe('net', function () {
             res.end('not found');
           },
           (url) => {
-            const credentialedUrl = url.replace('http://', 'http://alice:secret-pass@');
-            return downloadFile(credentialedUrl, missingPath, {isMetered: false});
+            const credentialedUrl = `${url.replace('http://', 'http://alice:secret-pass@')}?token=query-secret`;
+            return downloadFile(credentialedUrl, missingPath, {
+              isMetered: false,
+              headers: {Authorization: 'Bearer bearer-secret'},
+            });
           },
         ),
         (err: unknown) => {
@@ -365,6 +398,28 @@ describe('net', function () {
           assert.match(err.message, /Cannot download the file/);
           assert.equal(err.message.includes('alice'), false, err.message);
           assert.equal(err.message.includes('secret-pass'), false, err.message);
+          assert.equal(err.message.includes('query-secret'), false, err.message);
+          assert.equal(err.message.includes('bearer-secret'), false, err.message);
+          const inspected = inspect(err, {depth: null});
+          for (const secret of ['alice', 'secret-pass', expectedBasic, 'query-secret', 'bearer-secret']) {
+            assert.equal(inspected.includes(secret), false, inspected);
+          }
+          const cause = (err as Error & {cause?: {status?: number; code?: string; response?: {status?: number}}}).cause;
+          assert.ok(cause);
+          assert.equal(cause.response?.status, 404);
+          assert.equal(cause.status, 404);
+          assert.equal(typeof cause.code, 'string');
+          return true;
+        },
+      );
+
+      await assert.rejects(
+        downloadFile('http://alice:pa#ss@host/a', path.join(tmpDir, 'unparseable.bin'), {isMetered: false}),
+        (err: unknown) => {
+          assert.ok(err instanceof Error);
+          assert.match(err.message, /Cannot download the file/);
+          assert.equal(err.message.includes('alice'), false, err.message);
+          assert.equal(err.message.includes('pa#ss'), false, err.message);
           return true;
         },
       );

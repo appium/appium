@@ -10,6 +10,7 @@ export {
   type HttpUploadParams,
   type HttpUploadRequest,
   redactUrl,
+  sanitizeHttpError,
   toAxiosAuth,
   uploadFileToHttp,
 } from './http-upload.js';

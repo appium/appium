@@ -1,0 +1,598 @@
+{
+  " ": {
+    "codes": ["Space"]
+  },
+  "!": {
+    "codes": ["Digit1"]
+  },
+  "\"": {
+    "codes": ["Quote"]
+  },
+  "#": {
+    "codes": ["Digit3"]
+  },
+  "$": {
+    "codes": ["Digit4"]
+  },
+  "%": {
+    "codes": ["Digit5"]
+  },
+  "&": {
+    "codes": ["Digit7"]
+  },
+  "'": {
+    "codes": ["Quote"]
+  },
+  "(": {
+    "codes": ["Digit9"]
+  },
+  ")": {
+    "codes": ["Digit0"]
+  },
+  "*": {
+    "codes": ["Digit8"]
+  },
+  "+": {
+    "codes": ["Equal"]
+  },
+  ",": {
+    "codes": ["Comma"]
+  },
+  "-": {
+    "codes": ["Minus"]
+  },
+  ".": {
+    "codes": ["Period"]
+  },
+  "/": {
+    "codes": ["Slash"]
+  },
+  "0": {
+    "codes": ["Digit0"]
+  },
+  "1": {
+    "codes": ["Digit1"]
+  },
+  "2": {
+    "codes": ["Digit2"]
+  },
+  "3": {
+    "codes": ["Digit3"]
+  },
+  "4": {
+    "codes": ["Digit4"]
+  },
+  "5": {
+    "codes": ["Digit5"]
+  },
+  "6": {
+    "codes": ["Digit6"]
+  },
+  "7": {
+    "codes": ["Digit7"]
+  },
+  "8": {
+    "codes": ["Digit8"]
+  },
+  "9": {
+    "codes": ["Digit9"]
+  },
+  ":": {
+    "codes": ["Semicolon"]
+  },
+  ";": {
+    "codes": ["Semicolon"]
+  },
+  "<": {
+    "codes": ["Comma", "IntlBackslash"]
+  },
+  "=": {
+    "codes": ["Equal"]
+  },
+  ">": {
+    "codes": ["IntlBackslash"]
+  },
+  "?": {
+    "codes": ["Slash"]
+  },
+  "@": {
+    "codes": ["Digit2"]
+  },
+  "A": {
+    "codes": ["KeyA"]
+  },
+  "B": {
+    "codes": ["KeyB"]
+  },
+  "C": {
+    "codes": ["KeyC"]
+  },
+  "D": {
+    "codes": ["KeyD"]
+  },
+  "E": {
+    "codes": ["KeyE"]
+  },
+  "F": {
+    "codes": ["KeyF"]
+  },
+  "G": {
+    "codes": ["KeyG"]
+  },
+  "H": {
+    "codes": ["KeyH"]
+  },
+  "I": {
+    "codes": ["KeyI"]
+  },
+  "J": {
+    "codes": ["KeyJ"]
+  },
+  "K": {
+    "codes": ["KeyK"]
+  },
+  "L": {
+    "codes": ["KeyL"]
+  },
+  "M": {
+    "codes": ["KeyM"]
+  },
+  "N": {
+    "codes": ["KeyN"]
+  },
+  "O": {
+    "codes": ["KeyO"]
+  },
+  "P": {
+    "codes": ["KeyP"]
+  },
+  "Q": {
+    "codes": ["KeyQ"]
+  },
+  "R": {
+    "codes": ["KeyR"]
+  },
+  "S": {
+    "codes": ["KeyS"]
+  },
+  "T": {
+    "codes": ["KeyT"]
+  },
+  "U": {
+    "codes": ["KeyU"]
+  },
+  "V": {
+    "codes": ["KeyV"]
+  },
+  "W": {
+    "codes": ["KeyW"]
+  },
+  "X": {
+    "codes": ["KeyX"]
+  },
+  "Y": {
+    "codes": ["KeyY"]
+  },
+  "Z": {
+    "codes": ["KeyZ"]
+  },
+  "[": {
+    "codes": ["BracketLeft"]
+  },
+  "\\": {
+    "codes": ["Backslash"]
+  },
+  "]": {
+    "codes": ["BracketRight"]
+  },
+  "^": {
+    "codes": ["Digit6"]
+  },
+  "_": {
+    "codes": ["Minus"]
+  },
+  "`": {
+    "codes": ["Backquote"]
+  },
+  "a": {
+    "codes": ["KeyA"]
+  },
+  "b": {
+    "codes": ["KeyB"]
+  },
+  "c": {
+    "codes": ["KeyC"]
+  },
+  "d": {
+    "codes": ["KeyD"]
+  },
+  "e": {
+    "codes": ["KeyE"]
+  },
+  "f": {
+    "codes": ["KeyF"]
+  },
+  "g": {
+    "codes": ["KeyG"]
+  },
+  "h": {
+    "codes": ["KeyH"]
+  },
+  "i": {
+    "codes": ["KeyI"]
+  },
+  "j": {
+    "codes": ["KeyJ"]
+  },
+  "k": {
+    "codes": ["KeyK"]
+  },
+  "l": {
+    "codes": ["KeyL"]
+  },
+  "m": {
+    "codes": ["KeyM"]
+  },
+  "n": {
+    "codes": ["KeyN"]
+  },
+  "o": {
+    "codes": ["KeyO"]
+  },
+  "p": {
+    "codes": ["KeyP"]
+  },
+  "q": {
+    "codes": ["KeyQ"]
+  },
+  "r": {
+    "codes": ["KeyR"]
+  },
+  "s": {
+    "codes": ["KeyS"]
+  },
+  "t": {
+    "codes": ["KeyT"]
+  },
+  "u": {
+    "codes": ["KeyU"]
+  },
+  "v": {
+    "codes": ["KeyV"]
+  },
+  "w": {
+    "codes": ["KeyW"]
+  },
+  "x": {
+    "codes": ["KeyX"]
+  },
+  "y": {
+    "codes": ["KeyY"]
+  },
+  "z": {
+    "codes": ["KeyZ"]
+  },
+  "{": {
+    "codes": ["BracketLeft"]
+  },
+  "|": {
+    "codes": ["Backslash"]
+  },
+  "}": {
+    "codes": ["BracketRight"]
+  },
+  "~": {
+    "codes": ["Backquote"]
+  },
+  "": {
+    "key": "Unidentified"
+  },
+  "": {
+    "key": "Cancel"
+  },
+  "": {
+    "codes": ["Help"],
+    "key": "Help"
+  },
+  "": {
+    "codes": ["Backspace"],
+    "key": "Backspace"
+  },
+  "": {
+    "codes": ["Tab"],
+    "key": "Tab"
+  },
+  "": {
+    "key": "Clear"
+  },
+  "": {
+    "codes": ["Enter"],
+    "key": "Return"
+  },
+  "": {
+    "codes": ["NumpadEnter"],
+    "key": "Enter",
+    "location": 1
+  },
+  "": {
+    "codes": ["ShiftLeft"],
+    "key": "Shift",
+    "location": 1
+  },
+  "": {
+    "codes": ["ControlLeft"],
+    "key": "Control",
+    "location": 1
+  },
+  "": {
+    "codes": ["AltLeft"],
+    "key": "Alt",
+    "location": 1
+  },
+  "": {
+    "codes": ["Pause"],
+    "key": "Pause"
+  },
+  "": {
+    "codes": ["Escape"],
+    "key": "Escape"
+  },
+  "": {
+    "codes": ["Space"],
+    "key": " "
+  },
+  "": {
+    "codes": ["PageUp"],
+    "key": "PageUp"
+  },
+  "": {
+    "codes": ["PageDown"],
+    "key": "PageDown"
+  },
+  "": {
+    "codes": ["End"],
+    "key": "End"
+  },
+  "": {
+    "codes": ["Home"],
+    "key": "Home"
+  },
+  "": {
+    "codes": ["ArrowLeft"],
+    "key": "ArrowLeft"
+  },
+  "": {
+    "codes": ["ArrowUp"],
+    "key": "ArrowUp"
+  },
+  "": {
+    "codes": ["ArrowRight"],
+    "key": "ArrowRight"
+  },
+  "": {
+    "codes": ["ArrowDown"],
+    "key": "ArrowDown"
+  },
+  "": {
+    "codes": ["Insert"],
+    "key": "Insert"
+  },
+  "": {
+    "codes": ["Delete"],
+    "key": "Delete"
+  },
+  "": {
+    "key": ";"
+  },
+  "": {
+    "codes": ["NumpadEqual"],
+    "key": "=",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad0"],
+    "key": "0",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad1"],
+    "key": "1",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad2"],
+    "key": "2",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad3"],
+    "key": "3",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad4"],
+    "key": "4",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad5"],
+    "key": "5",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad6"],
+    "key": "6",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad7"],
+    "key": "7",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad8"],
+    "key": "8",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad9"],
+    "key": "9",
+    "location": 3
+  },
+  "": {
+    "codes": ["NumpadMultiply"],
+    "key": "*",
+    "location": 3
+  },
+  "": {
+    "codes": ["NumpadAdd"],
+    "key": "+",
+    "location": 3
+  },
+  "": {
+    "codes": ["NumpadComma"],
+    "key": ",",
+    "location": 3
+  },
+  "": {
+    "codes": ["NumpadSubtract"],
+    "key": "-",
+    "location": 3
+  },
+  "": {
+    "codes": ["NumpadDecimal"],
+    "key": ".",
+    "location": 3
+  },
+  "": {
+    "codes": ["NumpadDivide"],
+    "key": "/",
+    "location": 3
+  },
+  "": {
+    "codes": ["F1"],
+    "key": "F1"
+  },
+  "": {
+    "codes": ["F2"],
+    "key": "F2"
+  },
+  "": {
+    "codes": ["F3"],
+    "key": "F3"
+  },
+  "": {
+    "codes": ["F4"],
+    "key": "F4"
+  },
+  "": {
+    "codes": ["F5"],
+    "key": "F5"
+  },
+  "": {
+    "codes": ["F6"],
+    "key": "F6"
+  },
+  "": {
+    "codes": ["F7"],
+    "key": "F7"
+  },
+  "": {
+    "codes": ["F8"],
+    "key": "F8"
+  },
+  "": {
+    "codes": ["F9"],
+    "key": "F9"
+  },
+  "": {
+    "codes": ["F10"],
+    "key": "F10"
+  },
+  "": {
+    "codes": ["F11"],
+    "key": "F11"
+  },
+  "": {
+    "codes": ["F12"],
+    "key": "F12"
+  },
+  "": {
+    "codes": ["MetaLeft"],
+    "key": "Meta",
+    "location": 1
+  },
+  "": {
+    "key": "ZenkakuHankaku"
+  },
+  "": {
+    "codes": ["ShiftRight"],
+    "key": "Shift",
+    "location": 2
+  },
+  "": {
+    "codes": ["ControlRight"],
+    "key": "Control",
+    "location": 2
+  },
+  "": {
+    "codes": ["AltRight"],
+    "key": "Alt",
+    "location": 2
+  },
+  "": {
+    "codes": ["MetaRight"],
+    "key": "Meta",
+    "location": 2
+  },
+  "": {
+    "codes": ["Numpad9"],
+    "key": "PageUp",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad3"],
+    "key": "PageDown",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad1"],
+    "key": "End",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad7"],
+    "key": "Home",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad4"],
+    "key": "ArrowLeft",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad8"],
+    "key": "ArrowUp",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad6"],
+    "key": "ArrowRight",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad2"],
+    "key": "ArrowDown",
+    "location": 3
+  },
+  "": {
+    "codes": ["Numpad0"],
+    "key": "Insert",
+    "location": 3
+  },
+  "": {
+    "codes": ["NumpadDecimal"],
+    "key": "Delete",
+    "location": 3
+  }
+}

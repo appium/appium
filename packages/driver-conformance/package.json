@@ -1,0 +1,24 @@
+{
+  "name": "@appium/driver-conformance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Provisional, specification-derived WebDriver behavior and review records",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/appium/appium.git",
+    "directory": "packages/driver-conformance"
+  },
+  "type": "module",
+  "scripts": {
+    "validate": "node scripts/validate.mjs",
+    "test": "npm run validate && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
+    "npm": ">=10"
+  }
+}

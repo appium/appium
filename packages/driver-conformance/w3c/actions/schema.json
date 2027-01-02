@@ -1,0 +1,1307 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WebDriver Actions draft vector file",
+  "definitions": {
+    "requirement": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^R-[A-Z]+-[0-9]{3}$"
+        },
+        "category": {
+          "enum": ["input-state", "validation", "keyboard", "modifiers", "pointer", "wheel", "timing", "mixed-input"]
+        },
+        "classification": {
+          "enum": ["normative", "implementation-defined", "unspecified", "insufficient-context"]
+        },
+        "description": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "section": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "algorithm": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "steps": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "evidence": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "applicability": {
+          "enum": ["protocol", "logical", "browser"]
+        },
+        "status": {
+          "enum": ["draft", "independently-reviewed", "accepted"]
+        },
+        "also": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "algorithm": {
+                "type": "string"
+              },
+              "steps": {
+                "type": "string"
+              }
+            },
+            "required": ["algorithm", "steps"],
+            "additionalProperties": false
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "id",
+        "category",
+        "classification",
+        "description",
+        "section",
+        "algorithm",
+        "steps",
+        "evidence",
+        "applicability",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "unknown": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": ["unspecified", "not-analyzed", "implementation-defined", "insufficient-context"]
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      },
+      "required": ["kind", "reason"],
+      "additionalProperties": false
+    },
+    "response": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/unknown"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "success"
+            },
+            "status": {
+              "const": 200
+            },
+            "value": {
+              "const": null
+            }
+          },
+          "required": ["kind", "status", "value"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "status": {
+              "enum": [400, 404, 500]
+            },
+            "error": {
+              "enum": ["invalid argument", "no such window", "move target out of bounds", "unexpected alert open"]
+            },
+            "stringFields": {
+              "const": ["message", "stacktrace"]
+            }
+          },
+          "required": ["kind", "status", "error", "stringFields"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "request": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "POST"
+            },
+            "body": {}
+          },
+          "required": ["method", "body"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "method": {
+              "const": "DELETE"
+            }
+          },
+          "required": ["method"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "source": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": ["none", "wheel"]
+            }
+          },
+          "required": ["type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "key"
+            },
+            "pressed": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 0,
+              "uniqueItems": true
+            },
+            "alt": {
+              "type": "boolean"
+            },
+            "ctrl": {
+              "type": "boolean"
+            },
+            "meta": {
+              "type": "boolean"
+            },
+            "shift": {
+              "type": "boolean"
+            }
+          },
+          "required": ["type", "pressed", "alt", "ctrl", "meta", "shift"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "pointer"
+            },
+            "subtype": {
+              "enum": ["mouse", "touch", "pen"]
+            },
+            "pointerId": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "pressed": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 0,
+              "uniqueItems": true
+            }
+          },
+          "required": ["type", "subtype", "pointerId", "x", "y", "pressed"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "cancel": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "keyUp"
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": ["id", "type", "value"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "pointerUp"
+            },
+            "button": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["id", "type", "button"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "snapshot": {
+      "type": "object",
+      "properties": {
+        "sources": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/source"
+          }
+        },
+        "cancel": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/cancel"
+          },
+          "minItems": 0,
+          "uniqueItems": false
+        }
+      },
+      "required": ["sources", "cancel"],
+      "additionalProperties": false
+    },
+    "state": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/unknown"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unchanged"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "snapshot"
+            },
+            "value": {
+              "$ref": "#/definitions/snapshot"
+            }
+          },
+          "required": ["kind", "value"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "event": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "tick": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "enum": ["keyDown", "keyUp"]
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repeat": {
+              "type": "boolean"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "location": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "isComposing": {
+              "type": "boolean"
+            },
+            "altKey": {
+              "type": "boolean"
+            },
+            "ctrlKey": {
+              "type": "boolean"
+            },
+            "metaKey": {
+              "type": "boolean"
+            },
+            "shiftKey": {
+              "type": "boolean"
+            }
+          },
+          "required": ["tick", "id", "type", "key", "repeat"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "tick": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "enum": ["pointerDown", "pointerUp", "pointerMove", "pointerCancel"]
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "button": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "altKey": {
+              "type": "boolean"
+            },
+            "ctrlKey": {
+              "type": "boolean"
+            },
+            "metaKey": {
+              "type": "boolean"
+            },
+            "shiftKey": {
+              "type": "boolean"
+            },
+            "pointerId": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pointerType": {
+              "enum": ["mouse", "touch", "pen"]
+            },
+            "buttons": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "uniqueItems": true
+            },
+            "attributes": {
+              "type": "object",
+              "properties": {
+                "width": {
+                  "type": "number"
+                },
+                "height": {
+                  "type": "number"
+                },
+                "pressure": {
+                  "type": "number"
+                },
+                "tangentialPressure": {
+                  "type": "number"
+                },
+                "tiltX": {
+                  "type": "number"
+                },
+                "tiltY": {
+                  "type": "number"
+                },
+                "twist": {
+                  "type": "number"
+                },
+                "altitudeAngle": {
+                  "type": "number"
+                },
+                "azimuthAngle": {
+                  "type": "number"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": ["tick", "id", "type"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "tick": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "id": {
+              "type": "string"
+            },
+            "type": {
+              "const": "wheel"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "deltaX": {
+              "type": "integer"
+            },
+            "deltaY": {
+              "type": "integer"
+            },
+            "altKey": {
+              "type": "boolean"
+            },
+            "ctrlKey": {
+              "type": "boolean"
+            },
+            "metaKey": {
+              "type": "boolean"
+            },
+            "shiftKey": {
+              "type": "boolean"
+            }
+          },
+          "required": ["tick", "id", "type", "x", "y", "deltaX", "deltaY"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "events": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/unknown"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "empty"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "required"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/event"
+              },
+              "minItems": 1,
+              "uniqueItems": false
+            }
+          },
+          "required": ["kind", "items"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "result": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/unknown"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "error": {
+              "enum": [
+                "invalid argument",
+                "move target out of bounds",
+                "no such window",
+                "element not interactable",
+                "stale element reference",
+                "no such element"
+              ]
+            },
+            "scrollRequest": {
+              "$ref": "#/definitions/scrollRequest"
+            }
+          },
+          "required": ["kind", "error"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "success"
+            },
+            "scrollRequest": {
+              "$ref": "#/definitions/scrollRequest"
+            },
+            "data": {
+              "type": ["null", "object"]
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["kind", "actions"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "undo"
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/cancel"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "source"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "created"
+            },
+            "source": {
+              "$ref": "#/definitions/source"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "value"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "reset"
+            },
+            "value": {
+              "const": null
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "duration"
+            },
+            "milliseconds": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["kind", "milliseconds"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "coordinates"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["kind", "x", "y"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "processedPause"
+            },
+            "duration": {
+              "oneOf": [
+                {
+                  "const": "undefined"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              ]
+            }
+          },
+          "required": ["kind", "duration"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "$ref": "#/definitions/request"
+        },
+        "response": {
+          "$ref": "#/definitions/response"
+        },
+        "result": {
+          "$ref": "#/definitions/result"
+        },
+        "events": {
+          "$ref": "#/definitions/events"
+        },
+        "state": {
+          "$ref": "#/definitions/state"
+        },
+        "tickMinimumMs": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1,
+          "uniqueItems": false
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "before": {
+                "type": "string"
+              },
+              "after": {
+                "type": "string"
+              },
+              "tick": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": ["before", "after", "tick"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tick": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "state": {
+                "$ref": "#/definitions/snapshot"
+              }
+            },
+            "required": ["tick", "state"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "uniqueItems": false
+        },
+        "entry": {
+          "$ref": "#/definitions/entry"
+        },
+        "dispatch": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "failedAt": {
+                  "$ref": "#/definitions/invocation"
+                },
+                "notAttempted": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/invocation"
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": ["failedAt", "notAttempted"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "closedAtTick": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "notAttempted": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/invocation"
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": ["closedAtTick", "notAttempted"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "prefix": {
+          "type": "object",
+          "properties": {
+            "calls": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/invocation"
+              },
+              "minItems": 1
+            },
+            "globalFlags": {
+              "type": "object",
+              "properties": {
+                "altKey": {
+                  "type": "boolean"
+                },
+                "ctrlKey": {
+                  "type": "boolean"
+                },
+                "shiftKey": {
+                  "type": "boolean"
+                },
+                "metaKey": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["altKey", "ctrlKey", "shiftKey", "metaKey"],
+              "additionalProperties": false
+            },
+            "events": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/event"
+              },
+              "minItems": 1
+            },
+            "state": {
+              "$ref": "#/definitions/snapshot"
+            }
+          },
+          "required": ["calls", "globalFlags", "events", "state"],
+          "additionalProperties": false
+        },
+        "completion": {
+          "const": {
+            "when": "successful-tick-completion",
+            "pendingWaits": 0,
+            "domProcessingOpportunity": true
+          }
+        },
+        "center": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": ["x", "y"],
+          "additionalProperties": false
+        },
+        "assumeInitialAfterCompletion": {
+          "const": true
+        },
+        "originError": {
+          "enum": ["stale element reference", "no such element"]
+        },
+        "motionDurationMs": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minItems": 1
+        }
+      },
+      "required": ["request", "response", "events", "state"],
+      "additionalProperties": false
+    },
+    "vector": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^T-[A-Z]+-[0-9]{3}$"
+        },
+        "description": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "requirements": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^R-[A-Z]+-[0-9]{3}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "anchors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "scope": {
+          "enum": [
+            "command",
+            "processing",
+            "dispatch",
+            "release-plan",
+            "release-tail",
+            "constructor",
+            "duration",
+            "coordinates"
+          ]
+        },
+        "initial": {
+          "$ref": "#/definitions/snapshot"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/step"
+          },
+          "minItems": 1,
+          "uniqueItems": false
+        },
+        "conditions": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "observation": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "native": {
+          "const": "unassessed"
+        },
+        "status": {
+          "enum": ["draft", "independently-reviewed", "accepted"]
+        },
+        "localCase": {
+          "type": "string",
+          "pattern": "^T-[A-Z]-[0-9]{3}$"
+        },
+        "context": {
+          "enum": ["open", "closed", "notifying-alert"]
+        },
+        "completionCase": {
+          "type": "string",
+          "pattern": "^T-[A-Z]-[0-9]{3}$"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "requirements",
+        "anchors",
+        "scope",
+        "initial",
+        "steps",
+        "conditions",
+        "observation",
+        "native",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "catalog": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/requirement"
+      },
+      "minItems": 1,
+      "uniqueItems": false
+    },
+    "suite": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/vector"
+      },
+      "minItems": 1,
+      "uniqueItems": false
+    },
+    "pin": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "const": "WebDriver"
+        },
+        "status": {
+          "const": "W3C Working Draft"
+        },
+        "date": {
+          "const": "2026-12-23"
+        },
+        "url": {
+          "const": "https://www.w3.org/TR/2026/WD-webdriver2-20261223/"
+        },
+        "retrieved": {
+          "const": "2027-01-01"
+        },
+        "sha256": {
+          "const": "729cc96f421d7d65fee992b67010e898d1eca2e5b071a46ff601daf8f8de5726"
+        },
+        "representation": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "anchors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "stepCounts": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "object",
+            "required": ["root"],
+            "properties": {
+              "root": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": {
+              "type": ["integer", "null"],
+              "minimum": 1
+            }
+          }
+        },
+        "definitions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "title",
+        "status",
+        "date",
+        "url",
+        "retrieved",
+        "sha256",
+        "representation",
+        "anchors",
+        "stepCounts",
+        "definitions"
+      ],
+      "additionalProperties": false
+    },
+    "decision": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          ]
+        },
+        "reviewer": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[^\\s@]+@[^\\s@]+$"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "codexSessionId": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                }
+              },
+              "required": ["codexSessionId"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "role": {
+          "enum": ["independent-reviewer", "acceptor"]
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$"
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "from": {
+          "enum": ["draft", "independently-reviewed"]
+        },
+        "to": {
+          "enum": ["independently-reviewed", "accepted"]
+        },
+        "reviewedCommit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "specification": {
+          "$ref": "#/definitions/review/properties/specification"
+        },
+        "sha256": {
+          "$ref": "#/definitions/review/properties/sha256"
+        },
+        "corpusRevision": {
+          "$ref": "#/definitions/review/properties/corpusRevision"
+        },
+        "coveredIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "previous",
+        "reviewer",
+        "role",
+        "date",
+        "reason",
+        "from",
+        "to",
+        "reviewedCommit",
+        "specification",
+        "sha256",
+        "corpusRevision",
+        "coveredIds"
+      ],
+      "additionalProperties": false
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": ["draft", "independently-reviewed", "accepted"]
+        },
+        "lifecycle": {
+          "const": ["draft", "independently-reviewed", "accepted"]
+        },
+        "specification": {
+          "const": "https://www.w3.org/TR/2026/WD-webdriver2-20261223/"
+        },
+        "sha256": {
+          "const": "729cc96f421d7d65fee992b67010e898d1eca2e5b071a46ff601daf8f8de5726"
+        },
+        "corpusRevision": {
+          "const": "actions-draft-3"
+        },
+        "decisions": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/definitions/decision"
+          }
+        }
+      },
+      "required": ["status", "lifecycle", "specification", "sha256", "corpusRevision", "decisions"],
+      "additionalProperties": false
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "enum": [
+            "dfn-dispatch-actions-inner",
+            "dfn-dispatch-actions",
+            "dfn-dispatch-tick-actions",
+            "dfn-dispatch-a-keyup-action",
+            "dfn-dispatch-a-scrollintoview-action"
+          ]
+        },
+        "step": {
+          "enum": [1, 2]
+        },
+        "viewport": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": ["width", "height"],
+          "additionalProperties": false
+        },
+        "resolved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tick": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "id": {
+                "type": "string"
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              }
+            },
+            "required": ["tick", "id", "x", "y"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "closedBeforeTick": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "element": {
+          "type": "object",
+          "properties": {
+            "hasBox": {
+              "type": "boolean"
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "inView": {
+              "type": "boolean"
+            }
+          },
+          "required": ["hasBox", "available"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["algorithm", "step"],
+      "additionalProperties": false
+    },
+    "invocation": {
+      "type": "object",
+      "properties": {
+        "tick": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": ["tick", "sequence", "id", "type"],
+      "additionalProperties": false
+    },
+    "scrollRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "none"
+            }
+          },
+          "required": ["kind"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "required"
+            },
+            "behavior": {
+              "const": "instant"
+            },
+            "block": {
+              "enum": ["start", "center", "end", "nearest"]
+            },
+            "inline": {
+              "enum": ["start", "center", "end", "nearest"]
+            }
+          },
+          "required": ["kind", "behavior", "block", "inline"],
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "$ref": "#/definitions/suite"
+}

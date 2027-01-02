@@ -1,0 +1,308 @@
+{
+  "title": "WebDriver",
+  "status": "W3C Working Draft",
+  "date": "2026-12-23",
+  "url": "https://www.w3.org/TR/2026/WD-webdriver2-20261223/",
+  "retrieved": "2027-01-01",
+  "sha256": "729cc96f421d7d65fee992b67010e898d1eca2e5b071a46ff601daf8f8de5726",
+  "representation": "Unmodified HTML response body from the dated URL",
+  "anchors": [
+    "actions",
+    "dfn-actions",
+    "actions-options",
+    "dfn-actions-options",
+    "dfn-is-element-origin",
+    "dfn-get-element-origin",
+    "dfn-get-a-webelement-origin",
+    "input-sources",
+    "dfn-input-source",
+    "dfn-input-id",
+    "dfn-create-an-input-source",
+    "null-input-source",
+    "dfn-null-input-source",
+    "dfn-pause",
+    "dfn-scrollintoview-action",
+    "dfn-create-a-null-input-source",
+    "key-input-source",
+    "dfn-key-input-source",
+    "dfn-keydown",
+    "dfn-keyup",
+    "dfn-create-a-key-input-source",
+    "pointer-input-source",
+    "dfn-pointer-input-source",
+    "dfn-pointerdown",
+    "dfn-pointerup",
+    "dfn-pointermove",
+    "dfn-pointercancel",
+    "dfn-create-a-pointer-input-source",
+    "wheel-input-source",
+    "dfn-wheel-input-source",
+    "dfn-scroll",
+    "dfn-create-a-wheel-input-source",
+    "input-state",
+    "dfn-input-state",
+    "dfn-input-state-map",
+    "dfn-input-cancel-list",
+    "dfn-actions-queue",
+    "dfn-get-the-input-state",
+    "dfn-reset-the-input-state",
+    "dfn-create-an-input-state",
+    "dfn-add-an-input-source",
+    "dfn-remove-an-input-source",
+    "dfn-get-an-input-source",
+    "dfn-get-or-create-an-input-source",
+    "dfn-global-key-state",
+    "dfn-get-the-global-key-state",
+    "dfn-get-a-pointer-id",
+    "ticks",
+    "dfn-ticks",
+    "dfn-asynchronously-wait",
+    "dfn-perform-implementation-specific-action-dispatch-steps",
+    "processing-actions",
+    "dfn-get-coordinates-relative-to-an-origin",
+    "dfn-extract-an-action-sequence",
+    "dfn-process-an-input-source-action-sequence",
+    "dfn-default-pointer-parameters",
+    "dfn-process-pointer-parameters",
+    "dfn-action-object",
+    "dfn-process-a-null-action",
+    "dfn-process-a-key-action",
+    "dfn-process-a-pointer-action",
+    "dfn-process-a-wheel-action",
+    "dfn-process-a-pause-action",
+    "dfn-process-a-scrollintoview-action",
+    "dfn-process-a-pointer-up-or-pointer-down-action",
+    "dfn-process-a-pointer-move-action",
+    "dispatching-actions",
+    "dfn-wait-for-an-action-queue-token",
+    "dfn-dispatch-actions",
+    "dfn-dispatch-actions-inner",
+    "dfn-computing-the-tick-duration",
+    "dfn-dispatch-tick-actions",
+    "dfn-dispatch-a-list-of-actions",
+    "general-actions",
+    "dfn-dispatch-a-pause-action",
+    "dfn-dispatch-a-scrollintoview-action",
+    "keyboard-actions",
+    "dfn-normalized-key-value",
+    "dfn-code",
+    "dfn-shifted-character",
+    "dfn-key-location",
+    "dfn-dispatch-a-keydown-action",
+    "dfn-dispatch-a-keyup-action",
+    "pointer-actions",
+    "dfn-dispatch-a-pointerdown-action",
+    "dfn-dispatch-a-pointerup-action",
+    "dfn-dispatch-a-pointermove-action",
+    "dfn-perform-a-pointer-move",
+    "dfn-dispatch-a-pointercancel-action",
+    "wheel-actions",
+    "dfn-dispatch-a-scroll-action",
+    "dfn-perform-a-scroll",
+    "perform-actions",
+    "dfn-perform-actions",
+    "release-actions",
+    "dfn-release-actions",
+    "terminology",
+    "dfn-integer",
+    "algorithms",
+    "dfn-try",
+    "dfn-getting-properties",
+    "processing-model",
+    "dfn-send-an-error",
+    "dfn-send-a-response",
+    "errors",
+    "dfn-invalid-argument",
+    "dfn-move-target-out-of-bounds",
+    "dfn-no-such-window",
+    "dfn-no-longer-open",
+    "dfn-unexpected-alert-open",
+    "dfn-handle-any-user-prompts",
+    "dfn-represents-a-web-element",
+    "dfn-get-a-known-element",
+    "dfn-center-point",
+    "user-prompts",
+    "elements",
+    "dfn-element-not-interactable",
+    "dfn-web-element-identifier",
+    "dfn-error-response-data",
+    "dfn-in-view",
+    "dfn-pointer-interactable-paint-tree",
+    "interactability"
+  ],
+  "stepCounts": {
+    "dfn-get-the-input-state": {
+      "root": 4
+    },
+    "dfn-create-an-input-state": {
+      "root": 2
+    },
+    "dfn-get-or-create-an-input-source": {
+      "root": 4
+    },
+    "dfn-add-an-input-source": {
+      "root": 2
+    },
+    "dfn-dispatch-tick-actions": {
+      "1": 10,
+      "root": 2
+    },
+    "dfn-dispatch-actions-inner": {
+      "1": 4,
+      "root": 2
+    },
+    "dfn-get-a-pointer-id": {
+      "4": 1,
+      "root": 5
+    },
+    "dfn-reset-the-input-state": {
+      "root": 3
+    },
+    "dfn-create-an-input-source": {
+      "root": 2
+    },
+    "dfn-get-an-input-source": {
+      "root": 3
+    },
+    "processing-model": {
+      "1": 6,
+      "1.5.2": 1,
+      "1.5": 3,
+      "1.6.3": 2,
+      "1.6": 10,
+      "root": 1
+    },
+    "dfn-send-a-response": {
+      "root": 6
+    },
+    "dfn-try": {
+      "root": 2
+    },
+    "dfn-perform-actions": {
+      "root": 7
+    },
+    "dfn-extract-an-action-sequence": {
+      "4": 2,
+      "4.2": 3,
+      "root": 5
+    },
+    "dfn-process-an-input-source-action-sequence": {
+      "11": 6,
+      "root": 12
+    },
+    "dfn-process-pointer-parameters": {
+      "5": 2,
+      "root": 6
+    },
+    "dfn-process-a-null-action": {
+      "root": 5
+    },
+    "dfn-process-a-key-action": {
+      "root": 8
+    },
+    "dfn-process-a-pause-action": {
+      "root": 4
+    },
+    "dfn-process-a-scrollintoview-action": {
+      "root": 16
+    },
+    "dfn-get-a-webelement-origin": {
+      "root": 3
+    },
+    "dfn-send-an-error": {
+      "root": 5
+    },
+    "dfn-dispatch-a-keydown-action": {
+      "root": 13
+    },
+    "dfn-dispatch-a-keyup-action": {
+      "root": 13
+    },
+    "dfn-get-the-global-key-state": {
+      "4": 6,
+      "root": 5
+    },
+    "dfn-process-a-pointer-action": {
+      "root": 9
+    },
+    "dfn-process-a-pointer-up-or-pointer-down-action": {
+      "root": 31
+    },
+    "dfn-process-a-pointer-move-action": {
+      "root": 41
+    },
+    "dfn-get-coordinates-relative-to-an-origin": {
+      "1": null,
+      "root": 2
+    },
+    "dfn-dispatch-a-pointermove-action": {
+      "root": 22
+    },
+    "dfn-perform-a-pointer-move": {
+      "7": 3,
+      "9": 2,
+      "root": 9
+    },
+    "dfn-dispatch-a-pointerdown-action": {
+      "root": 17
+    },
+    "dfn-dispatch-a-pointerup-action": {
+      "root": 8
+    },
+    "dfn-dispatch-a-pointercancel-action": {
+      "root": 2
+    },
+    "dfn-process-a-wheel-action": {
+      "root": 24
+    },
+    "dfn-dispatch-a-scroll-action": {
+      "root": 12
+    },
+    "dfn-perform-a-scroll": {
+      "5": 2,
+      "7": 2,
+      "root": 7
+    },
+    "dfn-dispatch-a-pause-action": {
+      "root": 1
+    },
+    "dfn-computing-the-tick-duration": {
+      "2": 3,
+      "root": 3
+    },
+    "dfn-wait-for-an-action-queue-token": {
+      "root": 3
+    },
+    "dfn-dispatch-actions": {
+      "root": 4
+    },
+    "dfn-release-actions": {
+      "root": 9
+    },
+    "dfn-handle-any-user-prompts": {
+      "root": 7
+    },
+    "dfn-dispatch-a-scrollintoview-action": {
+      "root": 8
+    },
+    "dfn-get-a-known-element": {
+      "root": 5
+    }
+  },
+  "definitions": {
+    "dfn-create-a-key-input-source": "default-value table and constructor",
+    "dfn-create-a-pointer-input-source": "default-value table and constructor",
+    "dfn-pointer-input-source": "pointerId row",
+    "dfn-integer": "Integer definition",
+    "dfn-getting-properties": "property lookup definition",
+    "dfn-represents-a-web-element": "web element definition and §15.7 step 4",
+    "dfn-normalized-key-value": "table and fallback",
+    "dfn-code": "code table",
+    "dfn-key-location": "location table and fallback",
+    "dfn-perform-implementation-specific-action-dispatch-steps": "dispatch equivalence paragraph",
+    "dfn-key-input-source": "alt row",
+    "dfn-asynchronously-wait": "asynchronous wait definition and §15.6 inner step 1.4",
+    "dfn-error-response-data": "§6.6 error table",
+    "dfn-in-view": "in-view definition"
+  }
+}

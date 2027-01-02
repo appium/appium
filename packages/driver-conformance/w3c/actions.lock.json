@@ -1,0 +1,8 @@
+{
+  "format": "appium-corpus-v1",
+  "corpusRevision": "actions-draft-3",
+  "corpusSha256": "a3ce6cee563160e211f87081bb24af31d8b1db602c37800e57d22046e18c21c0",
+  "ledgerSha256": "b001c8ec4f966c94d1d5b41e2933b0a19d68c72d7dbee90fe9aba624b66da46b",
+  "specificationSha256": "729cc96f421d7d65fee992b67010e898d1eca2e5b071a46ff601daf8f8de5726",
+  "acceptanceCommit": "2376fd976209a95ad8c5c9cb092b18c345b2f3c9"
+}

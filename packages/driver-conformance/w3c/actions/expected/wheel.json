@@ -1,0 +1,2352 @@
+[
+  {
+    "id": "T-W-001",
+    "description": "Unsupported subtype.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-W-001",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-wheel-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-W-002",
+    "description": "Pointer origin is forbidden.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-W-001",
+      "R-W-002",
+      "R-V-013",
+      "R-V-020",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-wheel-action",
+      "terminology",
+      "dfn-integer",
+      "elements",
+      "dfn-represents-a-web-element",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "origin": "pointer"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-W-003",
+    "description": "Negative duration.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-W-001",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-wheel-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "duration": -1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-W-004",
+    "description": "Fractional duration.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-W-001",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-wheel-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "duration": 1.5
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-W-005",
+    "description": "Fractional x.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-wheel-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 0.2,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-W-006",
+    "description": "Non-numeric y.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-wheel-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": "1",
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-W-007",
+    "description": "Non-integral deltaX.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-wheel-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 1.1,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-W-008",
+    "description": "Null deltaY.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-wheel-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": null
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-W-009",
+    "description": "Missing deltaY.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-wheel-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 0,
+                    "y": 0,
+                    "deltaX": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-W-010",
+    "description": "Unsafe integer deltaX.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-W-001",
+      "R-W-002",
+      "R-W-003",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-wheel-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 9007199254740992,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-W-011",
+    "description": "Command outcome unresolved. Local case T-W-019 covers the following scenario. Scroll by (2, -3) at (10, 20).",
+    "requirements": [
+      "R-V-001",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-007",
+      "R-W-001",
+      "R-V-026",
+      "R-W-002",
+      "R-W-003",
+      "R-P-007"
+    ],
+    "anchors": [
+      "processing-model",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-wheel-action",
+      "dfn-get-coordinates-relative-to-an-origin"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue, viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "accepted",
+    "localCase": "T-W-019",
+    "context": "open"
+  },
+  {
+    "id": "T-W-012",
+    "description": "Command outcome unresolved. Local case T-W-020 covers the following scenario. Scroll by (-2, 0) at (0, 0).",
+    "requirements": [
+      "R-V-001",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-007",
+      "R-W-001",
+      "R-V-026",
+      "R-W-002",
+      "R-W-003",
+      "R-P-007"
+    ],
+    "anchors": [
+      "processing-model",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-wheel-action",
+      "dfn-get-coordinates-relative-to-an-origin"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue, viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 0,
+                    "y": 0,
+                    "deltaX": -2,
+                    "deltaY": 0,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "accepted",
+    "localCase": "T-W-020",
+    "context": "open"
+  },
+  {
+    "id": "T-W-013",
+    "description": "Command outcome unresolved. Local case T-W-021 covers the following scenario. Scroll by (0, 4) at (100, 80).",
+    "requirements": [
+      "R-V-001",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-007",
+      "R-W-001",
+      "R-V-026",
+      "R-W-002",
+      "R-W-003",
+      "R-P-007"
+    ],
+    "anchors": [
+      "processing-model",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-wheel-action",
+      "dfn-get-coordinates-relative-to-an-origin"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue, viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 100,
+                    "y": 80,
+                    "deltaX": 0,
+                    "deltaY": 4,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "accepted",
+    "localCase": "T-W-021",
+    "context": "open"
+  },
+  {
+    "id": "T-W-014",
+    "description": "Command outcome unresolved. Local case T-W-022 covers the following scenario. Scroll by (0, 0) at (0, 0).",
+    "requirements": [
+      "R-V-001",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-007",
+      "R-W-001",
+      "R-V-026",
+      "R-W-002",
+      "R-W-003",
+      "R-P-007"
+    ],
+    "anchors": [
+      "processing-model",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-wheel-action",
+      "dfn-get-coordinates-relative-to-an-origin"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue, viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 0,
+                    "y": 0,
+                    "deltaX": 0,
+                    "deltaY": 0,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "accepted",
+    "localCase": "T-W-022",
+    "context": "open"
+  },
+  {
+    "id": "T-W-015",
+    "description": "Command outcome unresolved. Local case T-W-023 covers the following scenario. Reject viewport target (-1, 0) at dispatch.",
+    "requirements": [
+      "R-V-001",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-007",
+      "R-W-001",
+      "R-V-026",
+      "R-W-002",
+      "R-W-003",
+      "R-P-007"
+    ],
+    "anchors": [
+      "processing-model",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-wheel-action",
+      "dfn-get-coordinates-relative-to-an-origin"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue, viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": -1,
+                    "y": 0,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "accepted",
+    "localCase": "T-W-023",
+    "context": "open"
+  },
+  {
+    "id": "T-W-016",
+    "description": "Command outcome unresolved. Local case T-W-024 covers the following scenario. Reject viewport target (10, 81) at dispatch.",
+    "requirements": [
+      "R-V-001",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-007",
+      "R-W-001",
+      "R-V-026",
+      "R-W-002",
+      "R-W-003",
+      "R-P-007"
+    ],
+    "anchors": [
+      "processing-model",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-wheel-action",
+      "dfn-get-coordinates-relative-to-an-origin"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue, viewport 100 × 80 CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 81,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "accepted",
+    "localCase": "T-W-024",
+    "context": "open"
+  },
+  {
+    "id": "T-W-017",
+    "description": "Command outcome unresolved. Local case T-W-025 covers the following scenario. Dispatch an already processed wheel pause.",
+    "requirements": ["R-V-001", "R-V-003", "R-V-004", "R-V-005", "R-V-007", "R-W-001", "R-V-025", "R-V-012"],
+    "anchors": [
+      "processing-model",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-wheel-action",
+      "dfn-process-a-pause-action"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-025."
+        }
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "accepted",
+    "localCase": "T-W-025",
+    "context": "open"
+  },
+  {
+    "id": "T-W-018",
+    "description": "Command outcome unresolved. Local case T-W-026 covers the following scenario. A later scroll succeeds on the same state after a bounds error.",
+    "requirements": [
+      "R-V-001",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-007",
+      "R-W-001",
+      "R-V-026",
+      "R-W-002",
+      "R-W-003",
+      "R-P-007"
+    ],
+    "anchors": [
+      "processing-model",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-a-wheel-action",
+      "dfn-get-coordinates-relative-to-an-origin"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue initially, viewport 100 × 80 CSS pixels. Consider request two only if request one completes and the mapped wheel remains available.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": -1,
+                    "y": 0,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "events": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "state": {
+          "kind": "insufficient-context",
+          "reason": "Unresolved success forwarding in R-V-026."
+        },
+        "assumeInitialAfterCompletion": true
+      }
+    ],
+    "observation": "No command verdict. See the linked local case for conditional assertions.",
+    "native": "unassessed",
+    "status": "accepted",
+    "localCase": "T-W-026",
+    "context": "open"
+  },
+  {
+    "id": "T-W-019",
+    "description": "Scroll by (2, -3) at (10, 20).",
+    "requirements": ["R-S-006", "R-S-007", "R-P-007", "R-W-004", "R-W-005", "R-V-026", "R-M-004"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "input-state",
+      "dfn-get-the-global-key-state"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "w",
+              "type": "wheel",
+              "x": 10,
+              "y": 20,
+              "deltaX": 2,
+              "deltaY": -3,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": 10,
+              "y": 20
+            }
+          ]
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-W-020",
+    "description": "Scroll by (-2, 0) at (0, 0).",
+    "requirements": ["R-S-006", "R-S-007", "R-P-007", "R-W-004", "R-W-005", "R-V-026", "R-M-004"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "input-state",
+      "dfn-get-the-global-key-state"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 0,
+                    "y": 0,
+                    "deltaX": -2,
+                    "deltaY": 0,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "w",
+              "type": "wheel",
+              "x": 0,
+              "y": 0,
+              "deltaX": -2,
+              "deltaY": 0,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": 0,
+              "y": 0
+            }
+          ]
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-W-021",
+    "description": "Scroll by (0, 4) at (100, 80).",
+    "requirements": ["R-S-006", "R-S-007", "R-P-007", "R-W-004", "R-W-005", "R-V-026", "R-M-004"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "input-state",
+      "dfn-get-the-global-key-state"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 100,
+                    "y": 80,
+                    "deltaX": 0,
+                    "deltaY": 4,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "w",
+              "type": "wheel",
+              "x": 100,
+              "y": 80,
+              "deltaX": 0,
+              "deltaY": 4,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": 100,
+              "y": 80
+            }
+          ]
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-W-022",
+    "description": "Scroll by (0, 0) at (0, 0).",
+    "requirements": ["R-S-006", "R-S-007", "R-P-007", "R-W-004", "R-W-005", "R-V-026"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 0,
+                    "y": 0,
+                    "deltaX": 0,
+                    "deltaY": 0,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": 0,
+              "y": 0
+            }
+          ]
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-W-023",
+    "description": "Reject viewport target (-1, 0) at dispatch.",
+    "requirements": ["R-S-006", "R-S-007", "R-P-007", "R-W-004", "R-V-003", "R-V-026"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "algorithms",
+      "dfn-try"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": -1,
+                    "y": 0,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": -1,
+              "y": 0
+            }
+          ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "w",
+            "type": "scroll"
+          },
+          "notAttempted": []
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-W-024",
+    "description": "Reject viewport target (10, 81) at dispatch.",
+    "requirements": ["R-S-006", "R-S-007", "R-P-007", "R-W-004", "R-V-003", "R-V-026"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "algorithms",
+      "dfn-try"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 81,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": 10,
+              "y": 81
+            }
+          ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "w",
+            "type": "scroll"
+          },
+          "notAttempted": []
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-W-025",
+    "description": "Dispatch an already processed wheel pause.",
+    "requirements": ["R-S-006", "R-S-007", "R-T-001", "R-W-008"],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "general-actions",
+      "dfn-dispatch-a-pause-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the mapped sources.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions-inner",
+          "step": 1
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-W-026",
+    "description": "A later scroll succeeds on the same state after a bounds error.",
+    "requirements": [
+      "R-S-006",
+      "R-S-007",
+      "R-P-007",
+      "R-W-004",
+      "R-W-005",
+      "R-T-005",
+      "R-T-006",
+      "R-V-003",
+      "R-V-026",
+      "R-M-004"
+    ],
+    "anchors": [
+      "dispatching-actions",
+      "dfn-dispatch-tick-actions",
+      "dfn-dispatch-actions-inner",
+      "processing-actions",
+      "dfn-get-coordinates-relative-to-an-origin",
+      "wheel-actions",
+      "dfn-dispatch-a-scroll-action",
+      "dfn-perform-a-scroll",
+      "dfn-wait-for-an-action-queue-token",
+      "dfn-dispatch-actions",
+      "algorithms",
+      "dfn-try",
+      "input-state",
+      "dfn-get-the-global-key-state"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "w": {
+          "type": "wheel"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply the processed ticks in source order and the coordinate pairs in entry.resolved at step 5 of each move or scroll. The viewport is in CSS pixels. Start with an idle queue and retain the same input state between dispatch calls.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": -1,
+                    "y": 0,
+                    "deltaX": 2,
+                    "deltaY": -3
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "move target out of bounds"
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": -1,
+              "y": 0
+            }
+          ]
+        },
+        "dispatch": {
+          "failedAt": {
+            "tick": 0,
+            "sequence": 0,
+            "id": "w",
+            "type": "scroll"
+          },
+          "notAttempted": []
+        }
+      },
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "wheel",
+                "id": "w",
+                "actions": [
+                  {
+                    "type": "scroll",
+                    "x": 10,
+                    "y": 20,
+                    "deltaX": 2,
+                    "deltaY": -3,
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "required",
+          "items": [
+            {
+              "tick": 0,
+              "id": "w",
+              "type": "wheel",
+              "x": 10,
+              "y": 20,
+              "deltaX": 2,
+              "deltaY": -3,
+              "altKey": false,
+              "ctrlKey": false,
+              "shiftKey": false,
+              "metaKey": false
+            }
+          ]
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-actions",
+          "step": 1,
+          "viewport": {
+            "width": 100,
+            "height": 80
+          },
+          "resolved": [
+            {
+              "tick": 0,
+              "id": "w",
+              "x": 10,
+              "y": 20
+            }
+          ]
+        }
+      }
+    ],
+    "observation": "Compare only the conditional dispatch result and logical input projection.",
+    "native": "unassessed",
+    "status": "accepted"
+  }
+]

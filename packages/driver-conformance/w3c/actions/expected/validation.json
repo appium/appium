@@ -1,0 +1,3212 @@
+[
+  {
+    "id": "T-V-001",
+    "description": "Reject a scalar POST body before remote steps.",
+    "requirements": ["R-V-001", "R-V-002", "R-V-016", "R-V-021"],
+    "anchors": ["processing-model", "dfn-send-a-response", "dfn-send-an-error", "errors", "dfn-error-response-data"],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": 7
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-002",
+    "description": "Missing actions.",
+    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-V-005", "R-V-018", "R-V-016", "R-V-021"],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-getting-properties",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {}
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-003",
+    "description": "Null actions.",
+    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-V-005", "R-V-018", "R-V-016", "R-V-021"],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-getting-properties",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": null
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-004",
+    "description": "Object in place of actions array.",
+    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-V-005", "R-V-018", "R-V-016", "R-V-021"],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-getting-properties",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": {}
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-005",
+    "description": "Unknown source type.",
+    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-V-005", "R-V-006", "R-V-018", "R-V-016", "R-V-021"],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-getting-properties",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "gamepad",
+                "id": "g",
+                "actions": []
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-006",
+    "description": "Missing source type.",
+    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-V-005", "R-V-006", "R-V-018", "R-V-016", "R-V-021"],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-getting-properties",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "id": "k",
+                "actions": []
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-007",
+    "description": "Missing ID.",
+    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-V-005", "R-V-006", "R-V-018", "R-V-016", "R-V-021"],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-getting-properties",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "actions": []
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-008",
+    "description": "Numeric ID.",
+    "requirements": ["R-V-001", "R-V-002", "R-V-003", "R-V-004", "R-V-005", "R-V-006", "R-V-018", "R-V-016", "R-V-021"],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-getting-properties",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": 4,
+                "actions": []
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-009",
+    "description": "Non-object pointer parameters.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-V-008",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-pointer-parameters",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [],
+                "parameters": false
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-010",
+    "description": "Unknown pointer type.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-V-008",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-pointer-parameters",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [],
+                "parameters": {
+                  "pointerType": "stylus"
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-011",
+    "description": "Null pointer type.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-V-008",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "dfn-process-pointer-parameters",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {},
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "pointer",
+                "id": "p",
+                "actions": [],
+                "parameters": {
+                  "pointerType": null
+                }
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-012",
+    "description": "Source actions absent.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k"
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-013",
+    "description": "Source actions is a string.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": "x"
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-014",
+    "description": "Non-object item.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [1]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-015",
+    "description": "Unknown key subtype.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-010",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-key-action",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "pointerDown",
+                    "button": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-016",
+    "description": "Missing key value.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-010",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-key-action",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyUp"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-017",
+    "description": "Non-string key.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-010",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-key-action",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-018",
+    "description": "Empty key.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-010",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-key-action",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": ""
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-019",
+    "description": "Two separate ASCII characters.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-010",
+      "R-V-011",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-key-action",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue. Assume \"ab\" consists of two code points and two separate grapheme clusters.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "ab"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-020",
+    "description": "Invalid second item prevents an earlier valid down from dispatching.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-010",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-key-action",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  },
+                  {
+                    "type": "keyDown",
+                    "value": 7
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-021",
+    "description": "Reject pause duration -1.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-012",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-pause-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": -1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-022",
+    "description": "Reject pause duration 1.5.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-012",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-pause-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 1.5
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-023",
+    "description": "Reject pause duration \"1\".",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-012",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-pause-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": "1"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-024",
+    "description": "Reject pause duration null.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-012",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-pause-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": null
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-025",
+    "description": "Reject pause duration true.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-012",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-pause-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": true
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-026",
+    "description": "Reject pause duration 9007199254740992.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-012",
+      "R-V-013",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-pause-action",
+      "terminology",
+      "dfn-integer",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 9007199254740992
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-027",
+    "description": "Key action on a null source.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-028",
+    "description": "Missing element.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-014",
+      "R-V-020",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-scrollintoview-action",
+      "elements",
+      "dfn-represents-a-web-element",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-029",
+    "description": "Malformed element.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-014",
+      "R-V-020",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-scrollintoview-action",
+      "elements",
+      "dfn-represents-a-web-element",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {}
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-030",
+    "description": "Non-boolean condition.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-014",
+      "R-V-020",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-scrollintoview-action",
+      "elements",
+      "dfn-represents-a-web-element",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    },
+                    "onlyIfNecessary": 1
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-031",
+    "description": "Invalid block.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-014",
+      "R-V-020",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-scrollintoview-action",
+      "elements",
+      "dfn-represents-a-web-element",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    },
+                    "block": "auto"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-032",
+    "description": "Invalid inline.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-009",
+      "R-V-014",
+      "R-V-020",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-null-action",
+      "dfn-process-a-scrollintoview-action",
+      "elements",
+      "dfn-represents-a-web-element",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    },
+                    "inline": "left"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-033",
+    "description": "A later invalid source prevents dispatch of a valid first source.",
+    "requirements": [
+      "R-V-001",
+      "R-V-002",
+      "R-V-003",
+      "R-V-004",
+      "R-V-005",
+      "R-V-006",
+      "R-V-007",
+      "R-S-003",
+      "R-V-010",
+      "R-V-016",
+      "R-V-021"
+    ],
+    "anchors": [
+      "processing-model",
+      "dfn-send-a-response",
+      "algorithms",
+      "dfn-try",
+      "perform-actions",
+      "dfn-perform-actions",
+      "processing-actions",
+      "dfn-extract-an-action-sequence",
+      "dfn-process-an-input-source-action-sequence",
+      "input-state",
+      "dfn-get-or-create-an-input-source",
+      "dfn-process-a-key-action",
+      "dfn-send-an-error",
+      "errors",
+      "dfn-error-response-data"
+    ],
+    "scope": "command",
+    "initial": {
+      "sources": {
+        "k": {
+          "type": "key",
+          "pressed": [],
+          "alt": false,
+          "ctrl": false,
+          "shift": false,
+          "meta": false
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Open context, no prompt, idle queue.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "key",
+                "id": "k",
+                "actions": [
+                  {
+                    "type": "keyDown",
+                    "value": "a"
+                  }
+                ]
+              },
+              {
+                "type": "bad",
+                "id": "b",
+                "actions": []
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "error",
+          "error": "invalid argument",
+          "status": 400,
+          "stringFields": ["message", "stacktrace"]
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        }
+      }
+    ],
+    "observation": "Compare protocol fields and the logical Actions projection only.",
+    "native": "unassessed",
+    "status": "accepted",
+    "context": "open"
+  },
+  {
+    "id": "T-V-034",
+    "description": "Reject a resolved element without a box.",
+    "requirements": ["R-V-014", "R-V-022"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    },
+                    "onlyIfNecessary": true
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "element not interactable",
+          "scrollRequest": {
+            "kind": "none"
+          }
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": false,
+            "available": true
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-V-035",
+    "description": "Skip scrolling an element already in view.",
+    "requirements": ["R-V-014", "R-V-027", "R-V-029", "R-V-022"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action",
+      "interactability",
+      "dfn-in-view"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    },
+                    "onlyIfNecessary": true
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "scrollRequest": {
+            "kind": "none"
+          },
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": true,
+            "inView": true
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-V-036",
+    "description": "Request scrolling even in view when onlyIfNecessary is false.",
+    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029", "R-V-022"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action",
+      "interactability",
+      "dfn-in-view"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    },
+                    "onlyIfNecessary": false
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "not-analyzed",
+          "reason": "The scroll request is observed separately from any resulting events."
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "scrollRequest": {
+            "kind": "required",
+            "behavior": "instant",
+            "block": "end",
+            "inline": "nearest"
+          },
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": true,
+            "inView": true
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-V-037",
+    "description": "Use the default alignment when the element is not in view.",
+    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029", "R-V-022"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action",
+      "interactability",
+      "dfn-in-view"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "not-analyzed",
+          "reason": "The scroll request is observed separately from any resulting events."
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "scrollRequest": {
+            "kind": "required",
+            "behavior": "instant",
+            "block": "end",
+            "inline": "nearest"
+          },
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": true,
+            "inView": false
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-V-038",
+    "description": "Forward explicit block and inline positions.",
+    "requirements": ["R-V-014", "R-V-027", "R-V-028", "R-V-029", "R-V-022"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action",
+      "interactability",
+      "dfn-in-view"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    },
+                    "block": "center",
+                    "inline": "start"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "not-analyzed",
+          "reason": "The scroll request is observed separately from any resulting events."
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "scrollRequest": {
+            "kind": "required",
+            "behavior": "instant",
+            "block": "center",
+            "inline": "start"
+          },
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": true,
+            "inView": false
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-V-039",
+    "description": "Reject an element with a box unavailable to user-agent features.",
+    "requirements": ["R-V-014", "R-V-022"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "error",
+          "error": "element not interactable",
+          "scrollRequest": {
+            "kind": "none"
+          }
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": false
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-V-040",
+    "description": "Default onlyIfNecessary to true for an element in view.",
+    "requirements": ["R-V-014", "R-V-027", "R-V-029", "R-V-022"],
+    "anchors": [
+      "processing-actions",
+      "dfn-process-a-scrollintoview-action",
+      "general-actions",
+      "dfn-dispatch-a-scrollintoview-action",
+      "interactability",
+      "dfn-in-view"
+    ],
+    "scope": "dispatch",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Begin at dispatch step 2. Supply the resolved element facts from entry.element and apply the item defaults to omitted fields.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "scrollIntoView",
+                    "element": {
+                      "element-6066-11e4-a52e-4f735466cecf": "fixture"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Processed actions are supplied directly. No HTTP outcome is inferred."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "success",
+          "scrollRequest": {
+            "kind": "none"
+          },
+          "data": null
+        },
+        "entry": {
+          "algorithm": "dfn-dispatch-a-scrollintoview-action",
+          "step": 2,
+          "element": {
+            "hasBox": true,
+            "available": true,
+            "inView": true
+          }
+        }
+      }
+    ],
+    "observation": "Compare the logical scroll request. Page displacement and browser event delivery are outside this case.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-V-041",
+    "description": "Check the pause processor duration (undefined).",
+    "requirements": ["R-V-012", "R-V-013"],
+    "anchors": ["processing-actions", "dfn-process-a-pause-action", "terminology", "dfn-integer"],
+    "scope": "processing",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply a pause action object directly to the pause processor. Stop before forwarding its success.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the pause processor is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "processedPause",
+          "duration": "undefined"
+        }
+      }
+    ],
+    "observation": "Compare the duration property of the returned action. No source resolution or dispatch.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-V-042",
+    "description": "Check the pause processor duration (0).",
+    "requirements": ["R-V-012", "R-V-013"],
+    "anchors": ["processing-actions", "dfn-process-a-pause-action", "terminology", "dfn-integer"],
+    "scope": "processing",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply a pause action object directly to the pause processor. Stop before forwarding its success.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 0
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the pause processor is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "processedPause",
+          "duration": 0
+        }
+      }
+    ],
+    "observation": "Compare the duration property of the returned action. No source resolution or dispatch.",
+    "native": "unassessed",
+    "status": "accepted"
+  },
+  {
+    "id": "T-V-043",
+    "description": "Check the pause processor duration (11).",
+    "requirements": ["R-V-012", "R-V-013"],
+    "anchors": ["processing-actions", "dfn-process-a-pause-action", "terminology", "dfn-integer"],
+    "scope": "processing",
+    "initial": {
+      "sources": {
+        "n": {
+          "type": "none"
+        }
+      },
+      "cancel": []
+    },
+    "conditions": "Supply a pause action object directly to the pause processor. Stop before forwarding its success.",
+    "steps": [
+      {
+        "request": {
+          "method": "POST",
+          "body": {
+            "actions": [
+              {
+                "type": "none",
+                "id": "n",
+                "actions": [
+                  {
+                    "type": "pause",
+                    "duration": 11
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "response": {
+          "kind": "not-analyzed",
+          "reason": "Only the pause processor is under test."
+        },
+        "events": {
+          "kind": "empty"
+        },
+        "state": {
+          "kind": "unchanged"
+        },
+        "result": {
+          "kind": "processedPause",
+          "duration": 11
+        }
+      }
+    ],
+    "observation": "Compare the duration property of the returned action. No source resolution or dispatch.",
+    "native": "unassessed",
+    "status": "accepted"
+  }
+]

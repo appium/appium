@@ -130,5 +130,40 @@ describe('node utilities', function () {
       const obj3 = [1, {}, 3];
       assert.strictEqual(node.deepFreeze(obj3), obj3);
     });
+
+    it('should be able to deep freeze objects with circular references', function () {
+      const obj: Record<string, unknown> = {a: {b: 'c'}};
+      obj.self = obj;
+      (obj.a as Record<string, unknown>).parent = obj;
+      assert.strictEqual(node.deepFreeze(obj), obj);
+      assert.ok(Object.isFrozen(obj));
+      assert.ok(Object.isFrozen(obj.a));
+      assert.throws(() => ((obj.a as any).b = 'd'));
+    });
+
+    it('should be able to deep freeze objects with shared references', function () {
+      const shared = {b: 'c'};
+      const obj = {first: shared, second: shared};
+      assert.strictEqual(node.deepFreeze(obj), obj);
+      assert.ok(Object.isFrozen(shared));
+    });
+
+    it('should not freeze objects nested under symbol keys', function () {
+      const sym = Symbol('state');
+      const obj = {[sym]: {n: 0}};
+      assert.strictEqual(node.deepFreeze(obj), obj);
+      assert.ok(Object.isFrozen(obj));
+      assert.ok(!Object.isFrozen(obj[sym]));
+      // A Buffer under a symbol key must not make deepFreeze throw
+      const bufSym = Symbol('data');
+      assert.doesNotThrow(() => node.deepFreeze({[bufSym]: Buffer.from('a')}));
+    });
+
+    it('should freeze a top-level function and its own properties', function () {
+      const fn: any = Object.assign(() => {}, {opts: {a: 1}});
+      assert.strictEqual(node.deepFreeze(fn), fn);
+      assert.ok(Object.isFrozen(fn));
+      assert.ok(Object.isFrozen(fn.opts));
+    });
   });
 });

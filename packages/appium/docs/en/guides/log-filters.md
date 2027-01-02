@@ -25,7 +25,8 @@ supported:
   `pass` replaces `pass` in `my pass here`, but does not match inside `password`.
 - `flags`: Regular expression flags for the given pattern. Supported flags are the same as for the
   standard JavaScript [RegExp constructor](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_Expressions#Advanced_searching_with_flags_2).
-  Note that the `g` (global matching) flag is always enabled.
+  Note that the `g` (global matching) flag is always enabled, and the `y` (sticky) flag is ignored,
+  since it would prevent secure values in the middle of a log line from being masked.
 - `replacer`: The replacer value to use. By default it is `**SECURE**`. Empty values are allowed.
 
 ### Config Examples

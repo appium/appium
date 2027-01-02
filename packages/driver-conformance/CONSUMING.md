@@ -134,6 +134,12 @@ A local result cannot establish an HTTP outcome. Preserve observation limits and
 unknowns. See the [case format](w3c/actions/README.md#reading-a-case) before interpreting
 any assertions. Record the commit, digests and vector IDs with downstream results.
 
+## Report observations
+
+Use the optional [downstream report format](reporting/README.md) to explain a match,
+a difference or a limit on observation. Preserve the raw result and reference the
+original vector. Never add reports to the export or modify the trusted lock.
+
 ## Migration and evidence
 
 The lock is a retrospective checksum of the accepted export. No prior decision asserted

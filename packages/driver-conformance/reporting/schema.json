@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Downstream WebDriver Actions observations v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "corpusRevision", "corpusSha256", "implementation", "environment", "observations"],
+  "properties": {
+    "format": {"const": "appium-actions-observations-v1"},
+    "corpusRevision": {"$ref": "#/definitions/text"},
+    "corpusSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "implementation": {"$ref": "#/definitions/text"},
+    "environment": {"$ref": "#/definitions/text"},
+    "observations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["vector", "step", "field", "classification", "reason", "evidence"],
+        "properties": {
+          "vector": {"type": "string", "pattern": "^T-[A-Z]+-[0-9]{3}$"},
+          "step": {"type": "integer", "minimum": 1},
+          "field": {
+            "enum": [
+              "response",
+              "result",
+              "events",
+              "state",
+              "order",
+              "dispatch",
+              "completion",
+              "transitions",
+              "tickMinimumMs",
+              "motionDurationMs",
+              "prefix"
+            ]
+          },
+          "classification": {
+            "enum": [
+              "conformant",
+              "intentional-deviation",
+              "platform-adaptation",
+              "unsupported",
+              "non-conformant",
+              "unobservable",
+              "spec-ambiguous"
+            ]
+          },
+          "reason": {"$ref": "#/definitions/text"},
+          "evidence": {"$ref": "#/definitions/text"}
+        }
+      }
+    }
+  },
+  "definitions": {
+    "text": {"type": "string", "pattern": "\\S"}
+  }
+}

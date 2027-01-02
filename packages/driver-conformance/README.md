@@ -10,6 +10,10 @@ for `actions-draft-3`. An optional [standalone reader](CONSUMING.md#standalone-n
 retrieves a fixed export and validates cached data offline. The original [Actions notes](w3c/actions/README.md) remain frozen
 with the corpus. Their Git instructions describe the original recording workflow.
 
+Drivers can [classify observations](reporting/README.md) separately for each step and
+field. Keep reports with the implementation. The format and synthetic example are
+outside the accepted export.
+
 ## Validation
 
 Run these commands at the monorepo root with workspace development dependencies installed.

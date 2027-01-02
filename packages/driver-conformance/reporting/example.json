@@ -1,0 +1,33 @@
+{
+  "format": "appium-actions-observations-v1",
+  "corpusRevision": "actions-draft-3",
+  "corpusSha256": "a3ce6cee563160e211f87081bb24af31d8b1db602c37800e57d22046e18c21c0",
+  "implementation": "Example driver 1.0.0 and server 2.0.0 (synthetic)",
+  "environment": "Synthetic platform, protocol-only fixture with a fresh session",
+  "observations": [
+    {
+      "vector": "T-V-001",
+      "step": 1,
+      "field": "response",
+      "classification": "conformant",
+      "reason": "The HTTP status and error code match the malformed request expectation.",
+      "evidence": "Synthetic response HTTP 400, value.error = invalid argument, with string message and stacktrace fields."
+    },
+    {
+      "vector": "T-V-001",
+      "step": 1,
+      "field": "events",
+      "classification": "unobservable",
+      "reason": "The response cannot establish that dispatch was empty.",
+      "evidence": "The synthetic fixture records HTTP messages only."
+    },
+    {
+      "vector": "T-S-017",
+      "step": 1,
+      "field": "response",
+      "classification": "spec-ambiguous",
+      "reason": "Source registration remains unresolved in this revision.",
+      "evidence": "T-S-017 step 1 marks the response as insufficient-context."
+    }
+  ]
+}

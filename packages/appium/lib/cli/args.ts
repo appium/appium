@@ -16,6 +16,7 @@ import {
 } from '../constants.js';
 import {INSTALL_TYPES} from '../extension/manifest/index.js';
 import {type ArgumentDefinitions, toParserArgs} from '../schema/cli-args.js';
+import type {AppiumSchema} from '../schema/schema.js';
 import type {DeferredLogMessage} from '../utils/deferred-log.js';
 
 const DRIVER_EXAMPLE = 'xcuitest';
@@ -92,8 +93,11 @@ export const getExtensionArgs = util.memoize(function getExtensionArgs(): Record
  *
  * @param onWarning - Called with the log line when a numeric server argument is coerced
  */
-export function getServerArgs(onWarning?: (message: DeferredLogMessage) => void): ArgumentDefinitions {
-  return new Map([...toParserArgs(onWarning), ...serverArgsDisallowedInConfig]);
+export function getServerArgs(
+  onWarning?: (message: DeferredLogMessage) => void,
+  configSchema?: AppiumSchema,
+): ArgumentDefinitions {
+  return new Map([...toParserArgs(onWarning, configSchema), ...serverArgsDisallowedInConfig]);
 }
 
 /**

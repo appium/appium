@@ -11,15 +11,8 @@ import {DRIVER_TYPE, PLUGIN_TYPE} from '../constants.js';
 import type {ErrorObject, SchemaObject} from '../schema/ajv.js';
 import {SERVER_PROP_NAME} from '../schema/arg-spec.js';
 import {formatErrors} from '../schema/format-errors.js';
-import {getArgSpec, getSchema, validate} from '../schema/schema.js';
+import {appiumSchema, validate, type AppiumSchema} from '../schema/schema.js';
 import {camelCase, getPath, mapKeys, mapValues} from '../utils/index.js';
-
-/**
- * A cache of the raw config file (a JSON string) at a filepath.
- * This is used for better error reporting.
- * Note that config files needn't be JSON, but it helps if they are.
- */
-const rawConfig = new Map<string, string>();
 
 /**
  * Filenames looked up in each directory while searching for a config file.
@@ -45,16 +38,6 @@ const CONFIG_SEARCH_PLACES = Object.freeze([
   '.appiumrc',
 ]);
 
-const LILCONFIG_OPTIONS: Options = {
-  loaders: {
-    '.yaml': yamlLoader as LoaderSync,
-    '.yml': yamlLoader as LoaderSync,
-    '.json': jsonLoader as LoaderSync,
-    noExt: jsonLoader as LoaderSync,
-  },
-  packageProp: 'appiumConfig',
-};
-
 /**
  * Result of calling {@link readConfigFile}.
  */
@@ -74,6 +57,12 @@ export interface ReadConfigFileOptions {
 }
 
 /**
+ * This is an `AsyncSearcher` which is inexplicably _not_ exported by the `lilconfig` type definition.
+ */
+type LilconfigAsyncSearcher = ReturnType<typeof lilconfig>;
+type LoadedConfigFile = {result: LilconfigResult; json?: string};
+
+/**
  * Given an optional path, read a config file. Validates the config file.
  *
  * Call {@link validate} if you already have a config object.
@@ -86,33 +75,49 @@ export async function readConfigFile(
   filepath?: string,
   opts: ReadConfigFileOptions = {},
 ): Promise<ReadConfigFileResult> {
-  const result = filepath ? await loadConfigFile(filepath) : await searchConfigFile();
+  return validateConfigFile(await loadConfigFile(filepath), opts);
+}
 
-  if (result?.filepath && !result?.isEmpty) {
-    const {pretty = true} = opts;
-    try {
-      let configResult: ReadConfigFileResult;
-      const errors = validate(result.config) as ErrorObject[];
-      if (util.isEmpty(errors)) {
-        configResult = {...result, errors};
-      } else {
-        const reason = formatErrors(errors, result.config as Record<string, unknown>, {
-          json: rawConfig.get(result.filepath),
-          pretty,
-        });
-        configResult = reason ? {...result, errors, reason} : {...result, errors};
-      }
+/** Reads the raw file so driver packages can be identified before config validation. */
+export async function loadConfigFile(filepath?: string): Promise<LoadedConfigFile> {
+  const rawConfig = new Map<string, string>();
+  const loadJson: LoaderSync = (file, content) => {
+    const config = jsonLoader(file, content);
+    rawConfig.set(file, content);
+    return config;
+  };
+  const options: Options = {
+    loaders: {
+      '.yaml': yamlLoader as LoaderSync,
+      '.yml': yamlLoader as LoaderSync,
+      '.json': loadJson,
+      noExt: loadJson,
+    },
+    packageProp: 'appiumConfig',
+  };
 
-      // normalize (to camel case) all top-level property names of the config file
-      configResult.config = normalizeConfig(configResult.config as AppiumConfig);
+  const result = filepath
+    ? await loadExplicitConfigFile(lilconfig('appium', options), filepath)
+    : await searchConfigFile(options);
+  return {result, json: result ? rawConfig.get(result.filepath) : undefined};
+}
 
-      return configResult;
-    } finally {
-      // clean up the raw config file cache, which is only kept to better report errors.
-      rawConfig.delete(result.filepath);
-    }
+/** Validates and normalizes a loaded file against the startup schema. */
+export function validateConfigFile(
+  {result, json}: LoadedConfigFile,
+  {pretty = true}: ReadConfigFileOptions = {},
+  configSchema?: AppiumSchema,
+): ReadConfigFileResult {
+  if (!result?.filepath || result.isEmpty) {
+    return result ?? {};
   }
-  return result ?? {};
+  const errors = configSchema ? configSchema.validate(result.config) : validate(result.config);
+  const schema = configSchema?.getSchema();
+  const reason = util.isEmpty(errors)
+    ? undefined
+    : formatErrors(errors, result.config as Record<string, unknown>, {json, pretty, schema});
+  const config = normalizeConfig(result.config as AppiumConfig, configSchema);
+  return reason ? {...result, errors, reason, config} : {...result, errors, config};
 }
 
 /**
@@ -121,9 +126,8 @@ export async function readConfigFile(
  * @param config - Raw config object as parsed from file
  * @returns New object with camel-cased keys (or CLI `dest` keys).
  */
-export function normalizeConfig(config: AppiumConfig): NormalizedAppiumConfig {
-  const schema = getSchema();
-
+export function normalizeConfig(config: AppiumConfig, configSchema = appiumSchema): NormalizedAppiumConfig {
+  const schema = configSchema.getSchema();
   const isSchemaTypeObject = (schemaObj: SchemaObject | Record<string, unknown> | undefined): boolean =>
     Boolean(
       (schemaObj as SchemaObject | undefined)?.properties || (schemaObj as SchemaObject | undefined)?.type === 'object',
@@ -140,7 +144,7 @@ export function normalizeConfig(config: AppiumConfig): NormalizedAppiumConfig {
     return mapValues(mappedObj, (value, property) => {
       const nextSection = section ? `${section}.${property}` : property;
       if (section === SERVER_PROP_NAME && (property === DRIVER_TYPE || property === PLUGIN_TYPE)) {
-        return normalizeExtensionArgs(property, value);
+        return normalizeExtensionArgs(property, value, configSchema);
       }
       // a section of a wrong type is left as it is, because `validate` reports it
       return isNonArrayObject(value) && isSchemaTypeObject((schema as any).properties?.[property])
@@ -164,13 +168,16 @@ function isNonArrayObject(value: unknown): value is Record<string, unknown> {
  * Renames the args of each extension in `server.driver` or `server.plugin` to their CLI `dest`,
  * so that a driver or plugin receives the same key from a config file as from the command line.
  */
-function normalizeExtensionArgs(extType: ExtensionType, extensions: unknown): unknown {
+function normalizeExtensionArgs(extType: ExtensionType, extensions: unknown, configSchema: AppiumSchema): unknown {
   if (!util.isPlainObject(extensions)) {
     return extensions;
   }
   return mapValues(extensions as Record<string, unknown>, (extArgs, extName) =>
     util.isPlainObject(extArgs)
-      ? mapKeys(extArgs as Record<string, unknown>, (_v, name) => getArgSpec(name, extType, extName)?.rawDest ?? name)
+      ? mapKeys(
+          extArgs as Record<string, unknown>,
+          (_v, name) => configSchema.getArgSpec(name, extType, extName)?.rawDest ?? name,
+        )
       : extArgs,
   );
 }
@@ -189,15 +196,12 @@ function yamlLoader(filepath: string, content: string): unknown {
 }
 
 /**
- * Custom JSON loader that caches the raw config file (for use with `better-ajv-errors`).
- * If it weren't for this cache, this would be unnecessary.
+ * Adds the JSON config path to parse errors.
  */
 function jsonLoader(filepath: string, content: string): unknown {
-  rawConfig.set(filepath, content);
   try {
     return JSON.parse(content);
   } catch (e) {
-    rawConfig.delete(filepath);
     throw new Error(`The JSON config at '${filepath}' cannot be loaded. Original error: ${(e as Error).message}`, {
       cause: e,
     });
@@ -209,10 +213,10 @@ function jsonLoader(filepath: string, content: string): unknown {
  *
  * @throws If the file cannot be loaded, or if it has content but no config in it
  */
-async function loadConfigFile(filepath: string): Promise<LilconfigResult> {
+async function loadExplicitConfigFile(lc: LilconfigAsyncSearcher, filepath: string): Promise<LilconfigResult> {
   let result: LilconfigResult;
   try {
-    result = await lilconfig('appium', LILCONFIG_OPTIONS).load(filepath);
+    result = await lc.load(filepath);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
       (err as NodeJS.ErrnoException).message = `Config file not found at user-provided path: ${filepath}`;
@@ -225,7 +229,6 @@ async function loadConfigFile(filepath: string): Promise<LilconfigResult> {
     throw err;
   }
   if (result && !result.isEmpty && result.config == null) {
-    rawConfig.delete(result.filepath);
     throw new Error(`Config file at user-provided path ${filepath} does not contain any Appium configuration`);
   }
   return result;
@@ -237,18 +240,16 @@ async function loadConfigFile(filepath: string): Promise<LilconfigResult> {
  * `lilconfig` skips a blank file but stops at one that parses to no data, such as YAML with only comments.
  * It is asked for one file at a time so that the search can go on past both.
  */
-async function searchConfigFile(): Promise<LilconfigResult> {
+async function searchConfigFile(options: Options): Promise<LilconfigResult> {
   const homeDir = path.resolve(os.homedir());
   let dir = process.cwd();
   while (true) {
     for (const searchPlace of CONFIG_SEARCH_PLACES) {
-      const lc = lilconfig('appium', {...LILCONFIG_OPTIONS, searchPlaces: [searchPlace], stopDir: dir});
+      const lc = lilconfig('appium', {...options, searchPlaces: [searchPlace], stopDir: dir});
       const result = await lc.search(dir);
       if (result && result.config != null) {
         return result;
       }
-      // also covers a package.json without Appium config, for which the search returns no result
-      rawConfig.delete(path.join(dir, searchPlace));
     }
     const parentDir = path.dirname(dir);
     if (dir === homeDir || dir === parentDir) {

@@ -12,7 +12,7 @@ import {
   type AppiumJSONSchemaKeywords,
 } from './cli-transformers.js';
 import {formatErrors} from './format-errors.js';
-import {flattenSchema, validate} from './schema.js';
+import {appiumSchema, type AppiumSchema} from './schema.js';
 
 export type ArgumentDefinitions = Map<[name: string] | [name: string, alias: string], ArgumentOptions>;
 
@@ -37,10 +37,15 @@ const SHORT_ARG_CUTOFF = 3;
  *
  * @param onWarning - Called with the log line when `parseInt` or `parseFloat` drops the rest of a numeric value
  */
-export function toParserArgs(onWarning?: (message: DeferredLogMessage) => void): ArgumentDefinitions {
-  const flattened = flattenSchema().filter(({schema}) => !schema.appiumCliIgnored);
+export function toParserArgs(
+  onWarning?: (message: DeferredLogMessage) => void,
+  configSchema = appiumSchema,
+): ArgumentDefinitions {
+  const flattened = configSchema.flatten().filter(({schema}) => !schema.appiumCliIgnored);
   return new Map(
-    flattened.map(({schema, argSpec}) => subSchemaToArgDef(schema as AppiumJSONSchema, argSpec, onWarning)),
+    flattened.map(({schema, argSpec}) =>
+      subSchemaToArgDef(schema as AppiumJSONSchema, argSpec, configSchema, onWarning),
+    ),
   );
 }
 
@@ -65,18 +70,19 @@ const screamingSnakeCase = (s: string) => kebabCase(s).replace(/-/g, '_').toUppe
  * Given an argument spec, return a validator/coercer function backed by schema validation.
  */
 function getSchemaValidator<Coerced>(
+  configSchema: AppiumSchema,
   {ref: schemaId}: ArgSpec,
   coerce: (value: string) => Coerced = (value) => value as Coerced,
 ): (value: string) => Coerced {
   return (value) => {
     const coerced = coerce(value);
-    const errors = validate(coerced, schemaId);
+    const errors = configSchema.validate(coerced, schemaId);
     if (util.isEmpty(errors)) {
       return coerced;
     }
     // the error formatter needs the parsed data (not the raw string) to locate errors inside objects
     const data = util.isPlainObject(coerced) ? coerced : value;
-    const formattedErrors = formatErrors(errors, data, {schemaId});
+    const formattedErrors = formatErrors(errors, data, {schema: configSchema.getSchema(schemaId)});
     const formattedErrorsStr =
       typeof formattedErrors === 'string' ? formattedErrors : formattedErrors.map((e) => e.error).join(', ');
     throw new ArgumentTypeError('\n\n' + formattedErrorsStr);
@@ -122,6 +128,7 @@ function makeDescription(schema: AppiumJSONSchema): string {
 function subSchemaToArgDef(
   subSchema: AppiumJSONSchema,
   argSpec: ArgSpec,
+  configSchema: AppiumSchema,
   onWarning?: (message: DeferredLogMessage) => void,
 ): ArgDef {
   const {type, appiumCliAliases, appiumCliTransformer, enum: enumValues} = subSchema;
@@ -150,7 +157,7 @@ function subSchemaToArgDef(
       break;
     }
     case TYPENAMES.OBJECT: {
-      argTypeFunction = getSchemaValidator(argSpec, (value: string) => {
+      argTypeFunction = getSchemaValidator(configSchema, argSpec, (value: string) => {
         const o = transformers.json(value);
         if (!util.isPlainObject(o)) {
           throw new ArgumentTypeError(
@@ -166,17 +173,19 @@ function subSchemaToArgDef(
       break;
     }
     case TYPENAMES.NUMBER: {
-      argTypeFunction = getSchemaValidator(argSpec, (v) => parseCliNumber(v, parseFloat, aliases[0], onWarning));
+      argTypeFunction = getSchemaValidator(configSchema, argSpec, (v) =>
+        parseCliNumber(v, parseFloat, aliases[0], onWarning),
+      );
       break;
     }
     case TYPENAMES.INTEGER: {
-      argTypeFunction = getSchemaValidator(argSpec, (v) =>
+      argTypeFunction = getSchemaValidator(configSchema, argSpec, (v) =>
         parseCliNumber(v, (s) => parseInt(s, 10), aliases[0], onWarning),
       );
       break;
     }
     case TYPENAMES.STRING: {
-      argTypeFunction = getSchemaValidator(argSpec);
+      argTypeFunction = getSchemaValidator(configSchema, argSpec);
       break;
     }
     case TYPENAMES.NULL:

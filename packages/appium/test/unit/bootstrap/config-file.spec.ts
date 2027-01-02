@@ -324,6 +324,18 @@ describe('bootstrap/config-file', function () {
       assert.deepStrictEqual(config, {server: {driver: {fake: {wdaLocalPort: 8200}}}});
     });
 
+    it('uses the selected package destination even when an installed driver defines the same flag', async function () {
+      const selected = schema.appiumSchema.forResolvedDrivers(['fake']);
+      await selected.registerSchema(DRIVER_TYPE, 'fake', {
+        type: 'object',
+        properties: {'webdriveragent-port': {type: 'integer', appiumCliDest: 'packagePort'}},
+      });
+      await selected.finalize();
+      const input = {server: {driver: {fake: {'webdriveragent-port': 8200}}}} as any;
+      assert.deepStrictEqual(normalizeConfig(input, selected).server?.driver?.fake, {packagePort: 8200});
+      assert.deepStrictEqual(normalizeConfig(input).server?.driver?.fake, {wdaLocalPort: 8200});
+    });
+
     it('should camel-case a driver arg that has no appiumCliDest', function () {
       const config = normalizeConfig({server: {driver: {fake: {'silly-web-server-port': 1234}}}} as any);
       assert.deepStrictEqual(config, {server: {driver: {fake: {sillyWebServerPort: 1234}}}});

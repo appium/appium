@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {execFile} from 'node:child_process';
 import http from 'node:http';
 import type {AddressInfo} from 'node:net';
 import path from 'node:path';
 import {after, afterEach, before, beforeEach, describe, it, mock} from 'node:test';
 import {setImmediate as nextLoop} from 'node:timers/promises';
+import {promisify} from 'node:util';
 
 import {fs, tempDir} from '@appium/support';
 import type {ConfigureAppOptions, PostProcessOptions, PostProcessResult} from '@appium/types';
 
 import {configureApp} from '../../../lib/basedriver/helpers/index.js';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 describe('configureApp', function () {
   let root: string;
@@ -77,6 +81,29 @@ describe('configureApp', function () {
         [null, undefined],
       ],
     );
+  });
+
+  it('should delete an expired app when the process exits', async function () {
+    const unpackedApp = path.join(root, 'expired-unpacked.apk');
+    await fs.writeFile(unpackedApp, 'unpacked');
+    const script = `
+      const [helpersUrl, app, unpackedApp] = process.argv.slice(1);
+      const {configureApp} = await import(helpersUrl);
+      await configureApp(app, {supportedExtensions: ['.apk'], onPostProcess: async () => ({appPath: unpackedApp})});
+      const now = performance.now() + ${25 * HOUR_MS};
+      performance.now = () => now;
+    `;
+    const helpersUrl = new URL('../../../lib/basedriver/helpers/index.js', import.meta.url).href;
+    await promisify(execFile)(process.execPath, [
+      '--input-type=module',
+      '--eval',
+      script,
+      helpersUrl,
+      appPath,
+      unpackedApp,
+    ]);
+
+    assert.equal(await fs.exists(unpackedApp), false);
   });
 
   describe('with several sessions using the same link', function () {
@@ -287,6 +314,67 @@ describe('configureApp', function () {
         await nextLoop();
       }
       assert.equal(await fs.exists(second), true);
+    });
+
+    describe('when an app expires', function () {
+      let now: number;
+
+      beforeEach(function () {
+        now = performance.now();
+        mock.method(performance, 'now', () => now);
+        mock.timers.enable({apis: ['setTimeout']});
+      });
+
+      const passHours = (hours: number) => {
+        now += hours * HOUR_MS;
+        mock.timers.tick(hours * HOUR_MS);
+      };
+
+      it('should delete it even if its link is not requested again', async function () {
+        etag = '"1"';
+        const expired = await configureApp(`${link}?expired`, {supportedExtensions: ['.apk']});
+        const used = await configure();
+        const rimraf = mock.method(fs, 'rimraf');
+        passHours(23);
+        assert.equal(await configure(), used);
+        passHours(2);
+
+        assert.deepEqual(
+          rimraf.mock.calls.map(({arguments: [file]}) => file),
+          [expired],
+        );
+        await rimraf.mock.calls[0].result;
+        assert.equal(await fs.exists(expired), false);
+        assert.equal(await fs.exists(used), true);
+      });
+
+      it('should keep a file that another link still uses', async function () {
+        const shared = path.join(root, 'shared.apk');
+        await fs.writeFile(shared, 'shared');
+        const configureShared = async (query: string) =>
+          await configureApp(`${link}?${query}`, {
+            supportedExtensions: ['.apk'],
+            onPostProcess: async () => ({appPath: shared}),
+          });
+        await configureShared('signature=1');
+        passHours(23);
+        await configureShared('signature=2');
+        const rimraf = mock.method(fs, 'rimraf');
+        passHours(2);
+        assert.equal(rimraf.mock.callCount(), 0);
+        assert.equal(await fs.exists(shared), true);
+      });
+
+      it('should not fail if it cannot be deleted', async function () {
+        await configure();
+        const rimraf = mock.method(fs, 'rimraf', async () => {
+          throw new Error('busy');
+        });
+        passHours(25);
+        // An unhandled rejection would fail the test here
+        await nextLoop();
+        assert.equal(rimraf.mock.callCount(), 1);
+      });
     });
   });
 });

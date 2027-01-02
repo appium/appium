@@ -26,6 +26,7 @@ const AVG_DOWNLOAD_SPEED_MEASUREMENT_THRESHOLD_SEC = 2;
 const APPLICATIONS_CACHE = new LRUCache<string, CachedAppInfoEntry>({
   max: MAX_CACHED_APPS,
   ttl: CACHED_APPS_MAX_AGE_MS, // expire after 24 hours
+  ttlAutopurge: true,
   updateAgeOnGet: true,
   dispose: ({fullPath}, app, reason) => {
     if (reason === 'delete') {
@@ -36,7 +37,7 @@ const APPLICATIONS_CACHE = new LRUCache<string, CachedAppInfoEntry>({
     }
     logger.info(`The application '${app}' cached at '${fullPath}' has ` + `expired after ${CACHED_APPS_MAX_AGE_MS}ms`);
     if (fullPath) {
-      void fs.rimraf(fullPath);
+      void removeExpiredApp(fullPath, app);
     }
   },
   noDisposeOnSet: true,
@@ -56,7 +57,8 @@ const SURROUNDING_QUOTES_PATTERN = /^["']|["']$/g;
 const ESCAPED_CHAR_PATTERN = /\\(.)/g;
 
 process.on('exit', () => {
-  const appPaths = [...[...APPLICATIONS_CACHE.values()].map(({fullPath}) => fullPath), ...REPLACED_APPS.keys()];
+  // Unlike values(), dump() includes expired entries which have not been purged yet
+  const appPaths = [...APPLICATIONS_CACHE.dump().map(([, {value}]) => value.fullPath), ...REPLACED_APPS.keys()];
   if (appPaths.length === 0) {
     return;
   }
@@ -311,6 +313,18 @@ export async function configureApp(
 }
 
 // #region Private helpers
+
+/** Deletes the local copy of an expired app, unless another link in the cache uses the same file. */
+async function removeExpiredApp(appPath: string, appCacheKey: string): Promise<void> {
+  if ([...APPLICATIONS_CACHE.entries()].some(([key, {fullPath}]) => key !== appCacheKey && fullPath === appPath)) {
+    return;
+  }
+  try {
+    await fs.rimraf(appPath);
+  } catch (e) {
+    logger.warn(`Cannot delete the expired application at '${appPath}': ${(e as Error).message}`);
+  }
+}
 
 /**
  * Deletes the local copy of an app, which is not in the cache anymore. It does not happen immediately,

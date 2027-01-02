@@ -4,7 +4,7 @@ import type {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 
 import type {HTTPHeaders} from '@appium/types';
-import axios, {type Method, type RawAxiosRequestConfig} from 'axios';
+import axios, {AxiosError, type Method, type RawAxiosRequestConfig} from 'axios';
 
 import {fs} from './fs.js';
 import {
@@ -241,7 +241,12 @@ export async function uploadFile(
   }
 
   const {isMetered = true} = uploadOptions;
-  const url = new URL(remoteUri);
+  let url: URL;
+  try {
+    url = new URL(remoteUri);
+  } catch (err) {
+    throw sanitizeHttpError(err);
+  }
   const redactedUri = redactUrl(url);
   const {size} = await fs.stat(localPath);
   if (isMetered) {
@@ -324,8 +329,14 @@ export async function downloadFile(
     // so the saved size cannot be compared with the wire Content-Length.
     await pipeline(responseStream, writer);
   } catch (err) {
+    responseStream?.destroy();
+    if (err instanceof AxiosError) {
+      const errorResponseStream = err.response?.data as Partial<Readable> | undefined;
+      if (errorResponseStream && typeof errorResponseStream.destroy === 'function') {
+        errorResponseStream.destroy();
+      }
+    }
     if (writer) {
-      responseStream?.destroy();
       await closeStream(writer);
       if (destinationOpened) {
         // Never recursively remove a caller-supplied path, including one that failed to open.

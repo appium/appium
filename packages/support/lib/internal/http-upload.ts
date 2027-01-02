@@ -112,10 +112,31 @@ export function redactUrl(url: URL | string): string {
 
 /**
  * Returns a copy of an {@linkcode AxiosError} with redacted config/response headers and without
- * the raw `request` or `response.data` stream (which can hold authorization headers when inspected).
- * Non-Axios errors are returned unchanged.
+ * the raw `request` or `response.data` stream (which can hold authorization headers when inspected),
+ * or a sanitized copy of a Node `ERR_INVALID_URL` error with its `input` redacted.
+ * Other errors are returned unchanged.
  */
 export function sanitizeHttpError(err: unknown): unknown {
+  if (isInvalidUrlError(err)) {
+    const rawInput = typeof err.input === 'string' || err.input instanceof URL ? String(err.input) : undefined;
+    const sanitizedInput = rawInput !== undefined ? redactUrl(rawInput) : undefined;
+    const sanitizedMessage =
+      rawInput !== undefined && sanitizedInput !== undefined && err.message.includes(rawInput)
+        ? err.message.replaceAll(rawInput, sanitizedInput)
+        : err.message;
+    const sanitized = new TypeError(sanitizedMessage) as TypeError & {code: string; input?: string};
+    sanitized.code = 'ERR_INVALID_URL';
+    if (sanitizedInput !== undefined) {
+      sanitized.input = sanitizedInput;
+    }
+    if (err.stack) {
+      sanitized.stack =
+        rawInput !== undefined && sanitizedInput !== undefined && err.stack.includes(rawInput)
+          ? err.stack.replaceAll(rawInput, sanitizedInput)
+          : err.stack;
+    }
+    return sanitized;
+  }
   if (!(err instanceof AxiosError)) {
     return err;
   }
@@ -339,4 +360,8 @@ function redactRequestOpts(requestOpts: RawAxiosRequestConfig): Record<string, u
     redacted.headers = redactHeaders(redacted.headers as Record<string, unknown>);
   }
   return redacted;
+}
+
+function isInvalidUrlError(err: unknown): err is TypeError & {code: 'ERR_INVALID_URL'; input?: unknown} {
+  return err instanceof Error && (err as {code?: unknown}).code === 'ERR_INVALID_URL';
 }

@@ -235,6 +235,23 @@ describe('net', function () {
           infoSpy.restore();
         }
       });
+
+      it('should redact credentials in ERR_INVALID_URL errors when inspected', async function () {
+        await assert.rejects(
+          uploadFile(localPath, 'http://alice:pa#ss@host/a?token=query-secret', {isMetered: false}),
+          (err: unknown) => {
+            assert.ok(err instanceof TypeError);
+            const typedErr = err as TypeError & {code?: string; input?: string};
+            assert.equal(typedErr.code, 'ERR_INVALID_URL');
+            assert.equal(typedErr.input, 'http://host/a?token=<redacted>');
+            const inspected = inspect(err, {depth: null});
+            for (const secret of ['alice', 'pa#ss', 'query-secret']) {
+              assert.equal(inspected.includes(secret), false, inspected);
+            }
+            return true;
+          },
+        );
+      });
     });
   });
 
@@ -414,15 +431,52 @@ describe('net', function () {
       );
 
       await assert.rejects(
-        downloadFile('http://alice:pa#ss@host/a', path.join(tmpDir, 'unparseable.bin'), {isMetered: false}),
+        downloadFile('http://alice:pa#ss@host/a?token=query-secret', path.join(tmpDir, 'unparseable.bin'), {
+          isMetered: false,
+        }),
         (err: unknown) => {
           assert.ok(err instanceof Error);
           assert.match(err.message, /Cannot download the file/);
           assert.equal(err.message.includes('alice'), false, err.message);
           assert.equal(err.message.includes('pa#ss'), false, err.message);
+          assert.equal(err.message.includes('query-secret'), false, err.message);
+          const inspected = inspect(err, {depth: null});
+          for (const secret of ['alice', 'pa#ss', 'query-secret']) {
+            assert.equal(inspected.includes(secret), false, inspected);
+          }
+          const cause = (err as Error & {cause?: TypeError & {code?: string; input?: string}}).cause;
+          assert.ok(cause instanceof TypeError);
+          assert.equal(cause.code, 'ERR_INVALID_URL');
+          assert.equal(cause.input, 'http://host/a?token=<redacted>');
           return true;
         },
       );
+    });
+
+    it('should destroy the response stream when a non-2xx download rejects', {timeout: 5000}, async function () {
+      const dstPath = path.join(tmpDir, 'error-stream.bin');
+      let resolveResponseClosed!: () => void;
+      const responseClosed = new Promise<void>((resolve) => {
+        resolveResponseClosed = resolve;
+      });
+      const server = http.createServer((_req, res) => {
+        res.once('close', () => resolveResponseClosed());
+        res.writeHead(500, {'Content-Type': 'text/plain'});
+        res.flushHeaders();
+        res.write('partial error body');
+      });
+      await new Promise<void>((resolve) => {
+        server.listen(0, '127.0.0.1', () => resolve());
+      });
+      const {port} = server.address() as AddressInfo;
+      try {
+        await assert.rejects(downloadFile(`http://127.0.0.1:${port}/error-stream`, dstPath, {isMetered: false}), /500/);
+        await responseClosed;
+        assert.strictEqual(await fs.exists(dstPath), false);
+      } finally {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
     });
   });
 });

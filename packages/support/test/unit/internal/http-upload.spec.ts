@@ -14,6 +14,7 @@ import {
   closeStream,
   DEFAULT_TIMEOUT_MS,
   redactUrl,
+  sanitizeHttpError,
   toAxiosAuth,
   uploadFileToHttp,
   type AuthLike,
@@ -123,6 +124,25 @@ describe('http-upload', function () {
         redactUrl('ftp://alice:secret@ftp.example.com/file.zip?token=ftp-tok&mode=bin'),
         'ftp://ftp.example.com/file.zip?token=<redacted>&mode=bin',
       );
+    });
+  });
+
+  describe('sanitizeHttpError', function () {
+    it('should redact input and stack on ERR_INVALID_URL errors', function () {
+      let invalidUrlError: unknown;
+      try {
+        new URL('http://alice:pa#ss@host/a?token=query-secret');
+      } catch (err) {
+        invalidUrlError = err;
+      }
+      const sanitized = sanitizeHttpError(invalidUrlError) as TypeError & {code?: string; input?: string};
+      assert.ok(sanitized instanceof TypeError);
+      assert.equal(sanitized.code, 'ERR_INVALID_URL');
+      assert.equal(sanitized.input, 'http://host/a?token=<redacted>');
+      const inspected = inspect(sanitized, {depth: null});
+      for (const secret of ['alice', 'pa#ss', 'query-secret']) {
+        assert.equal(inspected.includes(secret), false, inspected);
+      }
     });
   });
 

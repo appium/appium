@@ -102,7 +102,7 @@
     "asyncbox": "7.1.0",
     "axios": "1.23.0",
     "cross-env": "10.1.0",
-    "json-schema-to-typescript": "17.0.2",
+    "json-schema-to-typescript": "18.2.0",
     "npm-run-all2": "9.1.0",
     "sinon": "22.1.0",
     "teen_process": "5.1.3",

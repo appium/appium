@@ -82,48 +82,53 @@ describe('relaxed caps plugin', function () {
   });
 
   describe('#createSession', function () {
-    const next = () => Promise.resolve();
-    const driver = {createSession: () => Promise.resolve()};
+    const sessionResult = ['session-id', {}];
+
+    /** Runs the plugin the way the server does: `next` reads the same caps object and takes no arguments */
+    async function createSession(caps: any) {
+      const driver = {createSession: sandbox.stub()};
+      let receivedCaps: unknown;
+      const next = sandbox.spy(async () => {
+        receivedCaps = structuredClone(caps);
+        return sessionResult;
+      });
+      const result = await rcp.createSession(next, driver, caps);
+      return {driver, next, receivedCaps, result};
+    }
 
     it('should work with W3C style caps format', async function () {
-      const mock = sandbox.mock(driver);
-      const w3c = {firstMatch: [MIXED_CAPS]};
-      const w3cAdjusted = {firstMatch: [ADJUSTED_CAPS]};
-      mock.expects('createSession').once().withExactArgs(w3cAdjusted);
-      await rcp.createSession(next, driver, w3c);
-      mock.verify();
+      const {receivedCaps} = await createSession({firstMatch: [MIXED_CAPS]});
+      assert.deepStrictEqual(receivedCaps, {firstMatch: [ADJUSTED_CAPS]});
     });
 
     it('should work with multiple firstMatch', async function () {
-      const mock = sandbox.mock(driver);
-      const w3c = {firstMatch: [MIXED_CAPS, STD_CAPS, MIXED_CAPS]};
-      const w3cAdjusted = {
-        firstMatch: [ADJUSTED_CAPS, STD_CAPS, ADJUSTED_CAPS],
-      };
-      mock.expects('createSession').once().withExactArgs(w3cAdjusted);
-      await rcp.createSession(next, driver, w3c);
-      mock.verify();
+      const {receivedCaps} = await createSession({firstMatch: [MIXED_CAPS, STD_CAPS, MIXED_CAPS]});
+      assert.deepStrictEqual(receivedCaps, {firstMatch: [ADJUSTED_CAPS, STD_CAPS, ADJUSTED_CAPS]});
     });
 
     it('should work with alwaysMatch', async function () {
-      const mock = sandbox.mock(driver);
-      const w3c = {alwaysMatch: MIXED_CAPS};
-      const w3cAdjusted = {alwaysMatch: ADJUSTED_CAPS};
-      mock.expects('createSession').once().withExactArgs(w3cAdjusted);
-      await rcp.createSession(next, driver, w3c);
-      mock.verify();
+      const {receivedCaps} = await createSession({alwaysMatch: MIXED_CAPS});
+      assert.deepStrictEqual(receivedCaps, {alwaysMatch: ADJUSTED_CAPS});
     });
 
     it('should work with alwaysMatch and firstMatch', async function () {
-      const mock = sandbox.mock(driver);
-      const w3c = {alwaysMatch: MIXED_CAPS, firstMatch: [MIXED_CAPS]};
-      const w3cAdjusted = {
-        alwaysMatch: ADJUSTED_CAPS,
-        firstMatch: [ADJUSTED_CAPS],
-      };
-      mock.expects('createSession').once().withExactArgs(w3cAdjusted);
-      await rcp.createSession(next, driver, w3c);
-      mock.verify();
+      const {receivedCaps} = await createSession({alwaysMatch: MIXED_CAPS, firstMatch: [MIXED_CAPS]});
+      assert.deepStrictEqual(receivedCaps, {alwaysMatch: ADJUSTED_CAPS, firstMatch: [ADJUSTED_CAPS]});
+    });
+
+    it('should continue the plugin chain instead of calling the driver directly', async function () {
+      const {driver, next, result} = await createSession({alwaysMatch: MIXED_CAPS});
+      sinon.assert.calledOnceWithExactly(next);
+      sinon.assert.notCalled(driver.createSession);
+      assert.strictEqual(result, sessionResult);
+    });
+
+    it('should pass invalid caps on unchanged', async function () {
+      for (const caps of [undefined, null, 'caps', {desiredCapabilities: VENDOR_CAPS}, {firstMatch: []}]) {
+        const {next, receivedCaps} = await createSession(caps);
+        sinon.assert.calledOnce(next);
+        assert.deepStrictEqual(receivedCaps, caps);
+      }
     });
   });
 });

@@ -511,7 +511,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   attachUnexpectedShutdownHandler(driver: ExternalDriver, innerSessionId: string): void {
     const onShutdown = async (cause: Error = new Error('Unknown error'), teardown?: Promise<void>) => {
       if (teardown) {
-        void this.trackTeardown(teardown);
+        this.trackTeardown(teardown).catch((err) => this.log.warn(`Could not end the session cleanly: ${err}`));
       }
       // Plugin handlers may take a while, and deleteAllSessions must not end this session again meanwhile
       delete this.sessions[innerSessionId];
@@ -837,10 +837,10 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       // we also want to assign the IPC channel for this session to the plugins
       const extPlugin = p as unknown as IpcAssignable;
       await extPlugin.assignIpc(this.sessionIpcs[sessionId]);
-    }
-    if (hasEnded()) {
-      delete this.sessionPlugins[sessionId];
-      return endedSessionResult();
+      if (hasEnded()) {
+        delete this.sessionPlugins[sessionId];
+        return endedSessionResult();
+      }
     }
     return res;
   }
@@ -875,16 +875,19 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       next = ((_next) => async () => {
         this.log.info(`Plugin ${plugin.name} is now handling cmd '${cmd}'`);
         cmdHandledBy[plugin.name] = true; // if we make it here, this plugin has attempted to handle cmd
+        // The plugin may call next() from a callback which runs outside of the new session request
+        const request = newSessionRequestStorage.getStore();
+        const nextHandler = request ? () => newSessionRequestStorage.run(request, _next) : _next;
         // first attempt to handle the command via a command-specific handler on the plugin
         const cmdHandler = (plugin as Plugin & Record<string, unknown>)[cmd];
         if (typeof cmdHandler === 'function') {
           // Command methods must run with plugin as `this` (detached property access drops binding).
-          return await (cmdHandler as PluginCommand).call(plugin, _next, driver as ExternalDriver, ...args);
+          return await (cmdHandler as PluginCommand).call(plugin, nextHandler, driver as ExternalDriver, ...args);
         }
         if (typeof plugin.handle !== 'function') {
           throw new Error(`Plugin ${plugin.name} cannot handle command '${cmd}'`);
         }
-        return await plugin.handle(_next, driver as ExternalDriver, cmd, ...args);
+        return await plugin.handle(nextHandler, driver as ExternalDriver, cmd, ...args);
       })(next);
     }
 

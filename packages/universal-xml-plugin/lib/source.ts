@@ -12,6 +12,7 @@ import type {
   UniversalNameMap,
   UnknownNames,
 } from './types.js';
+import {normalizeAttributeValues, XML_ENTITY_DECODER} from './xml.js';
 
 export const ATTR_PREFIX = '@_';
 export const IDX_PATH_PREFIX = `${ATTR_PREFIX}indexPath`;
@@ -22,6 +23,8 @@ export const IDX_PATH_PREFIX = `${ATTR_PREFIX}indexPath`;
 const ATTRS_KEY = ':@';
 const TEXT_NODE_NAME = '#text';
 const PI_NAME_PREFIX = '?';
+// any character other than the four that XML counts as whitespace
+const XML_NON_WHITESPACE_PATTERN = /[^ \t\n\r]/;
 
 /**
  * Transforms source XML to universal format
@@ -42,7 +45,7 @@ export async function transformSourceXml(
   // deliberately gets no path: the XCUITest driver leaves that wrapper out of the hierarchy it runs
   // queries against, so index paths have to be relative to the node below it. the android
   // <hierarchy> root has attributes and is part of the queried hierarchy, so it gets a path
-  const xmlObj = singletonXmlParser().parse(xmlStr);
+  const xmlObj = singletonXmlParser().parse(normalizeAttributeValues(xmlStr));
   const {nodes, attrs} = transformChildNodes(xmlObj, platform, {
     metadata,
     addIndexPath,
@@ -218,6 +221,35 @@ function getUniversalName(
   return null;
 }
 
+// characters the builder writes as references. a parser turns a literal tab/LF/CR in an attribute
+// into a space and a literal CR in text into LF. U+0085/U+2028/U+2029 would become LF under XML 1.1
+const TEXT_ESCAPE_PATTERN = /[&<>"'\r]/g;
+const ATTR_ESCAPE_PATTERN = /[&<>"'\t\n\r\u0085\u2028\u2029]/g;
+const XML_ESCAPES: Readonly<Record<string, string>> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&apos;',
+  '\t': '&#9;',
+  '\n': '&#10;',
+  '\r': '&#13;',
+  '\u0085': '&#133;',
+  '\u2028': '&#8232;',
+  '\u2029': '&#8233;',
+};
+
+/**
+ * Escapes the characters matched by `pattern` in a string value for the XML builder
+ *
+ * @param value - The value to escape. Values that are not strings are returned unchanged
+ * @param pattern - The characters to escape, either `TEXT_ESCAPE_PATTERN` or `ATTR_ESCAPE_PATTERN`
+ * @returns The escaped value
+ */
+function escapeXml(value: unknown, pattern: RegExp): unknown {
+  return typeof value === 'string' ? value.replace(pattern, (char) => XML_ESCAPES[char]) : value;
+}
+
 /**
  * Gets the name of an element node object in the ordered form the parser produces
  *
@@ -236,6 +268,10 @@ const singletonXmlBuilder = util.memoize(function makeXmlBuilder() {
     suppressBooleanAttributes: false,
     format: true,
     preserveOrder: true,
+    // the built-in escaping only knows the five predefined entities, so escape here instead
+    processEntities: false,
+    attributeValueProcessor: (_name, value) => escapeXml(value, ATTR_ESCAPE_PATTERN),
+    tagValueProcessor: (_name, value) => escapeXml(value, TEXT_ESCAPE_PATTERN),
   });
 });
 
@@ -245,5 +281,10 @@ const singletonXmlParser = util.memoize(function makeXmlParser() {
     ignoreDeclaration: true,
     attributeNamePrefix: ATTR_PREFIX,
     preserveOrder: true,
+    // decode references such as &#10;, otherwise the builder escapes their '&' again
+    entityDecoder: XML_ENTITY_DECODER,
+    // keep edge spaces in attribute values; drop only whitespace-only text (indentation)
+    trimValues: false,
+    tagValueProcessor: (_name, value) => (XML_NON_WHITESPACE_PATTERN.test(value) ? value : ''),
   });
 });

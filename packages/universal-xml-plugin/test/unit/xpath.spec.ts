@@ -59,6 +59,50 @@ describe('xpath functions', function () {
       assert.equal(branches[0], '/*[1]');
       assert.equal(branches.length, runQuery('//*', xml).length - 1);
     });
+    it('should match attribute values that contain line breaks or edge spaces', async function () {
+      const source = [
+        '<hierarchy index="0" rotation="0">',
+        '  <android.widget.TextView index="0" text="Line 1&#10;Line 2" />',
+        '  <android.widget.TextView index="1" text=" padded " />',
+        '</hierarchy>',
+      ].join('\n');
+      const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+      assert.equal(transformQuery('//Text[@text="Line 1\nLine 2"]', xml, false), '/*[1]/*[1]');
+      assert.equal(transformQuery('//Text[@text=" padded "]', xml, false), '/*[1]/*[2]');
+    });
+    it('should match literal tabs and line breaks in attribute values as spaces', async function () {
+      const source = [
+        '<hierarchy index="0" rotation="0">',
+        '  <android.widget.TextView index="0" text="A\tB" />',
+        '  <android.widget.TextView index="1" text="A&#9;B" />',
+        '  <android.widget.TextView index="2" text="L1\nL2" />',
+        '  <android.widget.TextView index="3" text="L1&#10;L2" />',
+        '  <android.widget.TextView index="4" text="L1\r\nL2" />',
+        '</hierarchy>',
+      ].join('\n');
+      const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+      assert.equal(transformQuery('//Text[@text="A B"]', xml, false), '/*[1]/*[1]');
+      assert.equal(transformQuery('//Text[@text="A\tB"]', xml, false), '/*[1]/*[2]');
+      assert.equal(transformQuery('//Text[@text="L1 L2"]', xml, true), '/*[1]/*[3] | /*[1]/*[5]');
+      assert.equal(transformQuery('//Text[@text="L1\nL2"]', xml, false), '/*[1]/*[4]');
+    });
+    it('should match U+0085, U+2028 and U+2029 in attribute values as themselves', async function () {
+      for (const sep of ['\u0085', '\u2028', '\u2029']) {
+        const ref = `&#x${sep.charCodeAt(0).toString(16)};`;
+        const source = [
+          '<hierarchy index="0" rotation="0">',
+          `  <android.widget.TextView index="0" text="A${ref}B" />`,
+          `  <android.widget.TextView index="1" text="A${sep}B" />`,
+          '  <android.widget.TextView index="2" text="A B" />',
+          '</hierarchy>',
+        ].join('\n');
+        const {xml} = await transformSourceXml(source, 'android', {addIndexPath: true});
+        assert.equal(transformQuery(`//Text[@text="A${sep}B"]`, xml, true), '/*[1]/*[1] | /*[1]/*[2]');
+        assert.equal(transformQuery('//Text[@text="A B"]', xml, true), '/*[1]/*[3]');
+        // the original source is matched the same way
+        assert.equal(runQuery(`//*[@text="A${sep}B"]`, source).length, 2);
+      }
+    });
     it('should resolve positions and sibling axes in the android device order', async function () {
       const {xml} = await transformSourceXml(await readFixture(FIXTURES.XML_ANDROID_SIBLINGS), 'android', {
         addIndexPath: true,

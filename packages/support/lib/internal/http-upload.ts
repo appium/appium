@@ -10,6 +10,59 @@ import {isPlainObject} from './plain-object.js';
 export const DEFAULT_TIMEOUT_MS = 4 * 60 * 1000;
 export const DEFAULT_FILE_FIELD_NAME = 'file';
 
+const REDACTED = '<redacted>';
+const SENSITIVE_HEADERS: ReadonlySet<string> = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'x-auth-token',
+  'x-amz-security-token',
+]);
+
+/**
+ * Returns a URL string with any embedded username/password credentials stripped.
+ * Leaves credential-free string inputs and unparseable strings unchanged.
+ */
+export function redactUrl(url: URL | string): string {
+  try {
+    const parsed = new URL(url);
+    if (!parsed.username && !parsed.password) {
+      return typeof url === 'string' ? url : parsed.href;
+    }
+    parsed.username = '';
+    parsed.password = '';
+    return parsed.href;
+  } catch {
+    return String(url);
+  }
+}
+
+function redactHeaders(headers: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(headers).map(([name, value]) => [
+      name,
+      SENSITIVE_HEADERS.has(name.toLowerCase()) ? REDACTED : value,
+    ]),
+  );
+}
+
+function redactRequestOpts(requestOpts: RawAxiosRequestConfig): Record<string, unknown> {
+  const redacted: Record<string, unknown> = {...requestOpts};
+  delete redacted.data;
+  if (typeof redacted.url === 'string') {
+    redacted.url = redactUrl(redacted.url);
+  }
+  if ('auth' in redacted) {
+    redacted.auth = REDACTED;
+  }
+  if (isPlainObject(redacted.headers)) {
+    redacted.headers = redactHeaders(redacted.headers);
+  }
+  return redacted;
+}
+
 export type AuthLike = {user?: string; pass?: string; username?: string; password?: string} | AxiosBasicCredentials;
 
 /** The subset of the public `HttpUploadOptions` which the upload needs */
@@ -133,14 +186,8 @@ export async function uploadFileToHttp({localPath, url, options, log}: HttpUploa
     requestOpts.data = createReadStream(localPath);
   }
   log.debug(
-    `Performing ${method} to ${href} with options (excluding data): ` +
-      JSON.stringify(
-        (() => {
-          const requestOptsWithoutData = {...requestOpts} as Record<string, unknown>;
-          delete requestOptsWithoutData.data;
-          return requestOptsWithoutData;
-        })(),
-      ),
+    `Performing ${method} to ${redactUrl(url)} with options (excluding data): ` +
+      JSON.stringify(redactRequestOpts(requestOpts)),
   );
 
   const {status, statusText} = await axios(requestOpts);

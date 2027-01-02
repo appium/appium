@@ -6,7 +6,10 @@ import {after, before, describe, it} from 'node:test';
 import {promisify} from 'node:util';
 import {gzip} from 'node:zlib';
 
+import sinon from 'sinon';
+
 import {fs, tempDir} from '../../lib/index.js';
+import log from '../../lib/logger.js';
 import {
   checkPortStatus,
   downloadFile,
@@ -164,6 +167,45 @@ describe('net', function () {
         assert.strictEqual(received, FILE_BYTES);
         assert.strictEqual(headerLength, FILE_BYTES);
       });
+
+      it('should not mutate caller uploadOptions or headers on raw uploads', async function () {
+        const headers = Object.freeze({'X-Trace-Id': 'trace-1', 'content-length': 999});
+        const options = Object.freeze({isMetered: false, fileFieldName: '', headers});
+        const {headerLength, received} = await receiveUpload((url) => uploadFile(localPath, url, options));
+        assert.strictEqual(received, FILE_BYTES);
+        assert.strictEqual(headerLength, FILE_BYTES);
+        assert.deepStrictEqual(headers, {'X-Trace-Id': 'trace-1', 'content-length': 999});
+        assert.strictEqual(options.headers, headers);
+      });
+
+      it('should redact embedded URL credentials in metered info logs and unsupported protocol errors', async function () {
+        const infoSpy = sinon.spy(log, 'info');
+        try {
+          await receiveUpload((url) => {
+            const credentialedUrl = url.replace('http://', 'http://alice:secret-pass@');
+            return uploadFile(localPath, credentialedUrl, {isMetered: true});
+          });
+          assert.ok(infoSpy.called);
+          for (const call of infoSpy.getCalls()) {
+            const msg = call.args.map(String).join(' ');
+            assert.equal(msg.includes('alice'), false, msg);
+            assert.equal(msg.includes('secret-pass'), false, msg);
+          }
+        } finally {
+          infoSpy.restore();
+        }
+
+        await assert.rejects(
+          uploadFile(localPath, 'ftp://alice:secret-pass@example.com/upload', {isMetered: false}),
+          (err: unknown) => {
+            assert.ok(err instanceof Error);
+            assert.match(err.message, /Unsupported remote protocol/);
+            assert.equal(err.message.includes('alice'), false, err.message);
+            assert.equal(err.message.includes('secret-pass'), false, err.message);
+            return true;
+          },
+        );
+      });
     });
   });
 
@@ -281,6 +323,51 @@ describe('net', function () {
       assert.strictEqual(writers.length, 1);
       assert.strictEqual(writers[0].closed, true);
       assert.strictEqual(await fs.exists(dstPath), false);
+    });
+
+    it('should redact embedded URL credentials in metered debug logs and failure errors', async function () {
+      const dstPath = path.join(tmpDir, 'redacted.bin');
+      const debugSpy = sinon.spy(log, 'debug');
+      try {
+        await withServer(
+          (res) => {
+            res.writeHead(200, {'Content-Type': 'text/plain'});
+            res.end('ok');
+          },
+          (url) => {
+            const credentialedUrl = url.replace('http://', 'http://alice:secret-pass@');
+            return downloadFile(credentialedUrl, dstPath, {isMetered: true});
+          },
+        );
+        for (const call of debugSpy.getCalls()) {
+          const msg = call.args.map(String).join(' ');
+          assert.equal(msg.includes('alice'), false, msg);
+          assert.equal(msg.includes('secret-pass'), false, msg);
+        }
+      } finally {
+        debugSpy.restore();
+      }
+
+      const missingPath = path.join(tmpDir, 'redacted-missing.bin');
+      await assert.rejects(
+        withServer(
+          (res) => {
+            res.writeHead(404, {'Content-Type': 'text/plain'});
+            res.end('not found');
+          },
+          (url) => {
+            const credentialedUrl = url.replace('http://', 'http://alice:secret-pass@');
+            return downloadFile(credentialedUrl, missingPath, {isMetered: false});
+          },
+        ),
+        (err: unknown) => {
+          assert.ok(err instanceof Error);
+          assert.match(err.message, /Cannot download the file/);
+          assert.equal(err.message.includes('alice'), false, err.message);
+          assert.equal(err.message.includes('secret-pass'), false, err.message);
+          return true;
+        },
+      );
     });
   });
 });

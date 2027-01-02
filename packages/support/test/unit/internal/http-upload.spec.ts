@@ -12,6 +12,7 @@ import {fs, tempDir} from '../../../lib/index.js';
 import {
   closeStream,
   DEFAULT_TIMEOUT_MS,
+  redactUrl,
   toAxiosAuth,
   uploadFileToHttp,
   type AuthLike,
@@ -67,6 +68,26 @@ function makeLog() {
 }
 
 describe('http-upload', function () {
+  describe('redactUrl', function () {
+    it('should strip username and password from URL and string inputs', function () {
+      const input = new URL('http://alice:secret@127.0.0.1:8080/upload?x=1');
+      assert.equal(redactUrl(input), 'http://127.0.0.1:8080/upload?x=1');
+      assert.equal(input.username, 'alice');
+      assert.equal(input.password, 'secret');
+      assert.equal(redactUrl('http://alice:secret@127.0.0.1:8080/upload?x=1'), 'http://127.0.0.1:8080/upload?x=1');
+    });
+
+    it('should strip username-only and password-only credentials', function () {
+      assert.equal(redactUrl('http://alice@127.0.0.1/upload'), 'http://127.0.0.1/upload');
+      assert.equal(redactUrl('http://:secret@127.0.0.1/upload'), 'http://127.0.0.1/upload');
+    });
+
+    it('should leave credential-free string URLs and unparseable strings unchanged', function () {
+      assert.equal(redactUrl('http://example.com'), 'http://example.com');
+      assert.equal(redactUrl('not a url'), 'not a url');
+    });
+  });
+
   describe('toAxiosAuth', function () {
     const valid: [string, AuthLike, {username: string; password: string}][] = [
       ['user/pass', {user: 'alice', pass: 'secret'}, {username: 'alice', password: 'secret'}],
@@ -148,16 +169,28 @@ describe('http-upload', function () {
       await fs.rimraf(tmpDir);
     });
 
-    async function upload(options: HttpUploadParams, {localPath = jsonPath, status = 201} = {}) {
+    async function upload(
+      options: HttpUploadParams,
+      {
+        localPath = jsonPath,
+        status = 201,
+        credentials,
+      }: {localPath?: string; status?: number; credentials?: {username?: string; password?: string}} = {},
+    ) {
       const server = await startServer(status);
+      const url = new URL(server.url);
+      if (credentials) {
+        url.username = credentials.username ?? '';
+        url.password = credentials.password ?? '';
+      }
       const log = makeLog();
       try {
-        await uploadFileToHttp({localPath, url: server.url, options, log});
+        await uploadFileToHttp({localPath, url, options, log});
       } finally {
         await server.close();
       }
       assert.equal(server.requests.length, 1);
-      return {request: server.requests[0], log};
+      return {request: server.requests[0], log, url: server.url};
     }
 
     describe('multipart body', function () {
@@ -332,14 +365,58 @@ describe('http-upload', function () {
         return JSON.parse(message.slice(message.indexOf('{')));
       }
 
-      // The URL, headers and auth are left out on purpose: the logged options currently include
-      // them unredacted (with a plaintext password when auth is set), which should not be pinned.
       it('should log the method and given timeout without the body', async function () {
         const {log} = await upload({method: 'PATCH', timeout: 12345});
         const options = loggedOptions(log);
         assert.equal(options.method, 'PATCH');
         assert.equal(options.timeout, 12345);
         assert.equal('data' in options, false);
+      });
+
+      it('should redact auth credentials in debug logs while still sending Basic auth', async function () {
+        const {request, log} = await upload({auth: {user: 'alice', pass: 'secret-pass'}});
+        const message: string = log.debug.firstCall.args[0];
+        assert.equal(message.includes('secret-pass'), false, message);
+        assert.equal(message.includes('alice'), false, message);
+        assert.equal(loggedOptions(log).auth, '<redacted>');
+        assert.equal(request.headers.authorization, `Basic ${Buffer.from('alice:secret-pass').toString('base64')}`);
+      });
+
+      it('should redact URL credentials in debug logs while preserving request auth', async function () {
+        const {request, log, url} = await upload({}, {credentials: {username: 'alice', password: 'secret-pass'}});
+        const message: string = log.debug.firstCall.args[0];
+        assert.equal(message.includes('alice'), false, message);
+        assert.equal(message.includes('secret-pass'), false, message);
+        assert.equal(loggedOptions(log).url, url.href);
+        assert.equal(request.headers.authorization, `Basic ${Buffer.from('alice:secret-pass').toString('base64')}`);
+      });
+
+      it('should redact sensitive headers case-insensitively without mutating caller headers', async function () {
+        const headers = {
+          Authorization: 'Bearer secret-token',
+          'proxy-authorization': 'Basic proxy-secret',
+          Cookie: 'sid=secret-cookie',
+          'X-Api-Key': 'secret-api-key',
+          'X-Trace-Id': 'trace-1',
+        };
+        const {request, log} = await upload({headers});
+        const message: string = log.debug.firstCall.args[0];
+        for (const secret of ['secret-token', 'proxy-secret', 'secret-cookie', 'secret-api-key']) {
+          assert.equal(message.includes(secret), false, message);
+        }
+        assert.deepEqual(loggedOptions(log).headers, {
+          Authorization: '<redacted>',
+          'proxy-authorization': '<redacted>',
+          Cookie: '<redacted>',
+          'X-Api-Key': '<redacted>',
+          'X-Trace-Id': 'trace-1',
+        });
+        assert.equal(headers.Authorization, 'Bearer secret-token');
+        assert.equal(request.headers.authorization, 'Bearer secret-token');
+        assert.equal(request.headers['proxy-authorization'], 'Basic proxy-secret');
+        assert.equal(request.headers.cookie, 'sid=secret-cookie');
+        assert.equal(request.headers['x-api-key'], 'secret-api-key');
+        assert.equal(request.headers['x-trace-id'], 'trace-1');
       });
 
       it('should log the default timeout when none is given', async function () {

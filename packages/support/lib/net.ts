@@ -11,6 +11,7 @@ import {
   closeStream,
   DEFAULT_FILE_FIELD_NAME,
   DEFAULT_TIMEOUT_MS,
+  redactUrl,
   toAxiosAuth,
   uploadFileToHttp,
 } from './internal/index.js';
@@ -240,14 +241,15 @@ export async function uploadFile(
 
   const {isMetered = true} = uploadOptions;
   const url = new URL(remoteUri);
+  const redactedUri = redactUrl(url);
   const {size} = await fs.stat(localPath);
   if (isMetered) {
-    log.info(`Uploading '${localPath}' of ${toReadableSizeString(size)} size to '${remoteUri}'`);
+    log.info(`Uploading '${localPath}' of ${toReadableSizeString(size)} size to '${redactedUri}'`);
   }
   const timer = new Timer().start();
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error(
-      `Cannot upload the file at '${localPath}' to '${remoteUri}'. ` +
+      `Cannot upload the file at '${localPath}' to '${redactedUri}'. ` +
         `Unsupported remote protocol '${url.protocol}'. ` +
         `Only http/https protocols are supported.`,
     );
@@ -256,13 +258,21 @@ export async function uploadFile(
   // so an explicitly falsy one (e.g. `null`) still means a raw body that needs Content-Length.
   const fileFieldName =
     uploadOptions.fileFieldName === undefined ? DEFAULT_FILE_FIELD_NAME : uploadOptions.fileFieldName;
+  let effectiveUploadOptions: HttpUploadOptions = uploadOptions;
   if (!fileFieldName) {
-    uploadOptions.headers = {
-      ...(isPlainObject(uploadOptions.headers) ? uploadOptions.headers : {}),
-      'Content-Length': size,
+    const existingHeaders = isPlainObject(uploadOptions.headers) ? uploadOptions.headers : {};
+    const headersWithoutContentLength = Object.fromEntries(
+      Object.entries(existingHeaders).filter(([name]) => name.toLowerCase() !== 'content-length'),
+    );
+    effectiveUploadOptions = {
+      ...uploadOptions,
+      headers: {
+        ...headersWithoutContentLength,
+        'Content-Length': size,
+      },
     };
   }
-  await uploadFileToHttp({localPath, url, options: uploadOptions, log});
+  await uploadFileToHttp({localPath, url, options: effectiveUploadOptions, log});
   if (isMetered) {
     log.info(
       `Uploaded '${localPath}' of ${toReadableSizeString(size)} size in ` +
@@ -323,14 +333,14 @@ export async function downloadFile(
       }
     }
     const message = err instanceof Error ? err.message : String(err);
-    throw new Error(`Cannot download the file from ${remoteUrl}: ${message}`, {cause: err});
+    throw new Error(`Cannot download the file from ${redactUrl(remoteUrl)}: ${message}`, {cause: err});
   }
 
   const {size} = await fs.stat(dstPath);
   if (isMetered) {
     const secondsElapsed = timer.getDuration().asSeconds;
     log.debug(
-      `${remoteUrl} (${toReadableSizeString(size)}) ` +
+      `${redactUrl(remoteUrl)} (${toReadableSizeString(size)}) ` +
         `has been downloaded to '${dstPath}' in ${secondsElapsed.toFixed(3)}s`,
     );
     if (secondsElapsed >= 2) {

@@ -74,6 +74,21 @@ describe('utils/npm', function () {
       });
     }
 
+    it('reads the package.json of the installed package if it has a BOM', async function (t) {
+      const {cwd, pkgName, pkg, installPath} = await createInstalledPackage(t);
+      await fs.writeFile(path.join(installPath, 'package.json'), `\uFEFF${JSON.stringify(pkg)}`);
+      const npm = new NPM();
+      t.mock.method(npm, 'exec', async () => ({stdout: '', stderr: '', code: 0}));
+
+      const receipt = await npm.installPackage(cwd, installPath, {
+        pkgName,
+        installType: 'local',
+        hasAppiumDependency: true,
+      });
+
+      assert.deepStrictEqual(receipt, {installPath, pkg});
+    });
+
     it('holds the install lock while it modifies the package.json of the Appium home', async function (t) {
       const {cwd, pkgName} = await createInstalledPackage(t);
       const lockFile = path.join(cwd, INSTALL_LOCKFILE_RELATIVE_PATH);
@@ -328,6 +343,28 @@ describe('utils/npm', function () {
           other: true,
         });
         assert.deepStrictEqual((await readHome(cwd)).allowScripts, {mine: true, native: false});
+      });
+
+      it('keeps the policy of an installed extension if the package.json files have a BOM', async function (t) {
+        const {cwd, pkgName} = await createInstalledPackage(t);
+        await installDriverA(cwd, {native: false, addon: true}, {native: '1.0.0', addon: '2.0.0'}, {});
+        const driverDir = path.join(cwd, 'node_modules', 'driverA');
+        const manifests = await fs.glob('**/package.json', {cwd: driverDir, absolute: true});
+        // driverA and both of its dependencies
+        assert.strictEqual(manifests.length, 3);
+        for (const manifest of manifests) {
+          await fs.writeFile(manifest, `\uFEFF${await fs.readFile(manifest, 'utf8')}`);
+        }
+        const npm = new NPM();
+        const {seen} = stubExec(npm, t, cwd, {version: '1.0.0', allowScripts: {other: true}});
+
+        await install(npm, cwd, pkgName);
+
+        assert.deepStrictEqual(seen.atInstall.allowScripts, {
+          'native@1.0.0': false,
+          'addon@2.0.0': true,
+          other: true,
+        });
       });
 
       it('restores the policies only of the registry-installed extensions', async function (t) {

@@ -17,6 +17,7 @@ import {asyncfilter, asyncmap} from 'asyncbox';
 import * as semver from 'semver';
 import {SubProcess} from 'teen_process';
 
+import {DRIVER_TYPE, PLUGIN_TYPE} from '../constants.js';
 import {Doctor, EXIT_CODE as DOCTOR_EXIT_CODE} from '../doctor/doctor.js';
 import type {ExtensionConfig as BaseExtensionConfig} from '../extension/extension-config.js';
 import type {ExtensionList, ExtensionListData} from '../extension/list-types.js';
@@ -27,7 +28,15 @@ import {
   INSTALL_TYPE_LOCAL,
   INSTALL_TYPE_NPM,
 } from '../extension/manifest/index.js';
-import {appiumPackageRoot, compact, hasAppiumDependency, npm, npmPackage, packageDidChange} from '../utils/index.js';
+import {
+  appiumPackageRoot,
+  compact,
+  hasAppiumDependency,
+  npm,
+  npmPackage,
+  packageDidChange,
+  parsePackageJsonContents,
+} from '../utils/index.js';
 import {RingBuffer, spinWith} from './utils.js';
 
 const UPDATE_ALL = 'installed';
@@ -147,6 +156,8 @@ type GetInstallationReceiptOpts<ExtType extends ExtensionType = ExtensionType> =
 };
 
 type InstalledExtensionLike = {installType?: InstallType; installPath?: string};
+
+type InstalledExtensionRef = {extType: ExtensionType; extName: string};
 
 /** Minimal logger shape accepted where callers must control whether output can hit `STDOUT`. */
 type InfoSink = {info(message?: string, ...args: any[]): void};
@@ -288,12 +299,8 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
 
     let installViaNpmOpts: InstallViaNpmArgs;
 
-    /**
-     * The probable (?) name of the extension derived from the install spec.
-     *
-     * If using a local install type, this will remain empty.
-     */
-    let probableExtName = '';
+    /** The installed extension that the install spec probably (?) refers to, if there is one. */
+    let installedExt: InstalledExtensionRef | undefined;
 
     // depending on `installType`, build the options to pass into `installViaNpm`
     if (installType === INSTALL_TYPE_GITHUB) {
@@ -307,7 +314,8 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
         installType,
         pkgName: packageName as string,
       };
-      probableExtName = packageName as string;
+      // npm takes the package name from the repository, so --package may also be the name of an installed extension
+      installedExt = this._findInstalledExtension(packageName as string, packageName);
     } else if (installType === INSTALL_TYPE_GIT) {
       // git urls can have '.git' at the end, but this is not necessary and would complicate the
       // way we download and name directories, so we can just remove it
@@ -317,12 +325,24 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
         installType,
         pkgName: packageName as string,
       };
-      probableExtName = packageName as string;
+      installedExt = this._findInstalledExtension(packageName as string, packageName);
     } else {
       let pkgName: string;
       let pkgVer: string | undefined;
       if (installType === INSTALL_TYPE_LOCAL) {
-        pkgName = path.isAbsolute(installSpec) ? installSpec : path.resolve(installSpec);
+        // npm runs from `APPIUM_HOME`, so a relative path (or one without a drive on Windows)
+        // could point to another package there
+        pkgName = path.resolve(installSpec);
+        installSpec = pkgName;
+        // npm would install a tarball, but it cannot be registered as a local extension afterwards.
+        // A missing path is left to npm to report.
+        if ((await fs.exists(pkgName)) && !(await fs.stat(pkgName)).isDirectory()) {
+          throw this._createFatalError(
+            `Cannot install the ${this.type} from '${pkgName}', because it is not a folder. ` +
+              `--source=${INSTALL_TYPE_LOCAL} needs the path to a folder with a package.json`,
+          );
+        }
+        installedExt = await this._findInstalledExtensionOfLocalPackage(pkgName);
       } else {
         // at this point we have either an npm package or an appium verified extension
         // name or a local path. both of which will be installed via npm.
@@ -343,6 +363,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
           // if we're installing a named package from npm, we don't need to check
           // against the appium extension list; just use the installSpec as is
           pkgName = name;
+          installedExt = this._findInstalledExtension(pkgName);
         } else {
           // if we're installing a named appium driver (like 'xcuitest') we need to
           // dereference the actual npm package ('appium-xcuitest-driver'), so
@@ -354,8 +375,9 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
               `of supported ${this.type}s? ${JSON.stringify(knownNames)}`;
             throw this._createFatalError(msg);
           }
-          probableExtName = name;
           pkgName = this.knownExtensions[name];
+          // the package may also be installed under another name, for example from a fork
+          installedExt = this._findInstalledExtension(pkgName, name);
           // given that we'll use the install type in the driver json, store it as
           // 'npm' now
           installType = INSTALL_TYPE_NPM;
@@ -364,13 +386,9 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
       installViaNpmOpts = {installSpec, pkgName, pkgVer, installType};
     }
 
-    // fail fast here if we can
-    if (probableExtName && this.config.isInstalled(probableExtName)) {
-      throw this._createFatalError(
-        `A ${this.type} named "${probableExtName}" is already installed. ` +
-          `Did you mean to update? Run "appium ${this.type} update". See ` +
-          `installed ${this.type}s with "appium ${this.type} list --installed".`,
-      );
+    // Fail fast here if we can. npm changes the installed package even if the installation is refused later.
+    if (installedExt) {
+      throw this._createAlreadyInstalledError(installedExt);
     }
 
     if (installType === INSTALL_TYPE_NPM) {
@@ -385,8 +403,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
 
     const receipt = await this.installViaNpm(installViaNpmOpts);
 
-    // this _should_ be the same as `probablyExtName` as the one derived above unless
-    // install type is local.
+    // the extension may still be installed already, if the package was not recognized above.
     const extName =
       this.type === 'driver'
         ? (receipt as ExtInstallReceipt<'driver'>).driverName
@@ -394,11 +411,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
 
     // check _a second time_ with the more-accurate extName
     if (this.config.isInstalled(extName)) {
-      throw this._createFatalError(
-        `A ${this.type} named "${extName}" is already installed. ` +
-          `Did you mean to update? Run "appium ${this.type} update". See ` +
-          `installed ${this.type}s with "appium ${this.type} list --installed".`,
-      );
+      throw this._createAlreadyInstalledError({extType: this.type, extName});
     }
 
     // this field does not exist as such in the manifest (it's used as a property name instead)
@@ -639,7 +652,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
     }
     let doctorSpec: {checks: string[]} | undefined;
     try {
-      doctorSpec = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')).appium?.doctor;
+      doctorSpec = parsePackageJsonContents(await fs.readFile(packageJsonPath, 'utf8')).appium?.doctor;
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       throw this._createFatalError(`The manifest at '${packageJsonPath}' cannot be parsed: ${message}`);
@@ -816,6 +829,47 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
       const message = `Encountered an error when running '${scriptName}': ${errMessage}`;
       throw this._createFatalError(message);
     }
+  }
+
+  private _createAlreadyInstalledError({extType, extName}: InstalledExtensionRef): Error {
+    return this._createFatalError(
+      `A ${extType} named "${extName}" is already installed. ` +
+        `Did you mean to update? Run "appium ${extType} update". See ` +
+        `installed ${extType}s with "appium ${extType} list --installed".`,
+    );
+  }
+
+  /**
+   * Finds the installed extension that has the given extension name or comes from the given npm package.
+   * Extension names only count for the current type. Package names count for drivers and plugins,
+   * because npm installs both into the same folder.
+   */
+  private _findInstalledExtension(pkgName: string, extName?: string): InstalledExtensionRef | undefined {
+    if (extName && this.config.isInstalled(extName)) {
+      return {extType: this.type, extName};
+    }
+    for (const extType of [DRIVER_TYPE, PLUGIN_TYPE] as const) {
+      const installed = Object.entries(this.config.manifest.getExtensionData(extType));
+      const match = installed.find(([, ext]) => ext.pkgName === pkgName);
+      if (match) {
+        return {extType, extName: match[0]};
+      }
+    }
+  }
+
+  /**
+   * Finds the installed extension that a local package folder would replace or conflict with.
+   * Returns `undefined` if there is none, or if the package cannot be read, so that npm can report the problem.
+   */
+  private async _findInstalledExtensionOfLocalPackage(pkgRoot: string): Promise<InstalledExtensionRef | undefined> {
+    let pkg: PackageJson;
+    try {
+      pkg = parsePackageJsonContents(await fs.readFile(path.join(pkgRoot, 'package.json'), 'utf8'));
+    } catch {
+      return undefined;
+    }
+    const extName = (pkg.appium as Record<string, unknown> | undefined)?.[`${this.type}Name`];
+    return this._findInstalledExtension(pkg.name ?? '', typeof extName === 'string' ? extName : undefined);
   }
 
   private _formatIncompatibleUpdateMsg(
@@ -1175,7 +1229,7 @@ export abstract class ExtensionCliCommand<ExtType extends ExtensionType = Extens
     try {
       const pkgJsonPath = path.join(String(data.installPath), 'package.json');
       if (await fs.exists(pkgJsonPath)) {
-        const pkg = JSON.parse(await fs.readFile(pkgJsonPath, 'utf8'));
+        const pkg = parsePackageJsonContents(await fs.readFile(pkgJsonPath, 'utf8'));
         if (pkg.repository) {
           if (typeof pkg.repository === 'string') {
             return pkg.repository;

@@ -10,6 +10,7 @@ import type {ExecError, TeenProcessExecOptions} from 'teen_process';
 
 import {INSTALL_LOCKFILE_RELATIVE_PATH} from '../constants.js';
 import {log} from '../logger.js';
+import {parsePackageJsonContents} from './read-package.js';
 
 /** Options for {@link NPM.exec} */
 export interface ExecOpts {
@@ -282,7 +283,7 @@ export class NPM {
     const pkgJsonPath = await resolveFrom(cwd, `${pkgName}/package.json`);
     try {
       const pkgJson = await fs.readFile(pkgJsonPath, 'utf8');
-      const pkg = JSON.parse(pkgJson) as PackageJson;
+      const pkg = parsePackageJsonContents(pkgJson) as PackageJson;
       return {installPath: path.dirname(pkgJsonPath), pkg};
     } catch (e) {
       throw new Error(
@@ -396,7 +397,7 @@ export class NPM {
     for (const name of extensionNames) {
       try {
         const extDir = path.join(cwd, 'node_modules', name);
-        const installed = JSON.parse(await fs.readFile(path.join(extDir, 'package.json'), 'utf8'));
+        const installed = parsePackageJsonContents(await fs.readFile(path.join(extDir, 'package.json'), 'utf8'));
         if (!installed?.appium || typeof installed.appium !== 'object') {
           continue;
         }
@@ -698,7 +699,7 @@ async function collectInstalledVersions(
     visited.add(dir);
     let manifest: PackageJson;
     try {
-      manifest = JSON.parse(await fs.readFile(path.join(dir, 'package.json'), 'utf8'));
+      manifest = parsePackageJsonContents(await fs.readFile(path.join(dir, 'package.json'), 'utf8'));
     } catch {
       continue;
     }

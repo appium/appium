@@ -12,6 +12,7 @@ import {
   hasAppiumDependency as checkHasAppiumDependency,
   packageDidChange,
   resolveManifestPath,
+  parsePackageJsonContents,
 } from '../../utils/index.js';
 import {INSTALL_TYPE_DEV, INSTALL_TYPE_NPM} from './install-types.js';
 import {migrate} from './migrations.js';
@@ -278,7 +279,7 @@ export class Manifest {
 
     const onMatch = async (filepath: string, devType = false): Promise<void> => {
       try {
-        const pkg = JSON.parse(await fs.readFile(filepath, 'utf8')) as unknown;
+        const pkg = parsePackageJsonContents(await fs.readFile(filepath, 'utf8')) as unknown;
         if (isExtension(pkg)) {
           const installType = devType && hasAppiumDependency ? INSTALL_TYPE_DEV : INSTALL_TYPE_NPM;
           const changed = this.addExtensionFromPackage(pkg, filepath, installType);

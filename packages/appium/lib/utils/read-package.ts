@@ -29,6 +29,11 @@ export async function readPackage(options: ReadPackageOptions = {}): Promise<Pac
   return parsePackageJson(contents, normalize);
 }
 
+/** Parses the contents of a `package.json`. Like npm, it accepts a leading UTF-8 BOM. */
+export function parsePackageJsonContents(contents: string): any {
+  return JSON.parse(contents.replace(/^\uFEFF/, ''));
+}
+
 function getPackagePath(cwd?: string): string {
   return path.resolve(cwd ?? process.cwd(), 'package.json');
 }
@@ -37,7 +42,7 @@ function parsePackageJson(contents: string, normalize: true): NormalizedPackageJ
 function parsePackageJson(contents: string, normalize: false): PackageJson;
 function parsePackageJson(contents: string, normalize?: boolean): PackageJson | NormalizedPackageJson;
 function parsePackageJson(contents: string, normalize = true): PackageJson | NormalizedPackageJson {
-  const json = JSON.parse(contents) as PackageJson;
+  const json = parsePackageJsonContents(contents) as PackageJson;
   if (normalize === false) {
     return json;
   }

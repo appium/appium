@@ -13,8 +13,10 @@ import type {ItemOptions, StorageItem} from './types.js';
 
 const MAX_TASKS = 5;
 const TMP_EXT = '.filepart';
-const ADDITION_LOCK = new AsyncLock();
 const SHA1_HASH_PATTERN = /^[a-f\d]{40}$/i;
+const WS_CLOSED_STATE = 3;
+// Shared across Storage instances so concurrent uploads to the same temp path cannot collide.
+const ADDITION_LOCK = new AsyncLock();
 
 export class Storage {
   private readonly _root: string;
@@ -30,7 +32,7 @@ export class Storage {
   }
 
   async list(): Promise<StorageItem[]> {
-    const items = (await this._listFiles()).filter((item) => !item.name.endsWith(TMP_EXT));
+    const items = (await this._listFiles()).filter((item) => !item.name.toLowerCase().endsWith(TMP_EXT));
     if (util.isEmpty(items)) {
       return [];
     }
@@ -48,7 +50,7 @@ export class Storage {
   async add(opts: ItemOptions, source: Stream | WebSocket): Promise<void> {
     const {name} = requireValidItemOptions(opts);
     const isStream = typeof (source as any).pipe === 'function';
-    const lockKey = name.toLowerCase();
+    const lockKey = path.resolve(this._root, toTempName(name)).toLowerCase();
     // WebSocket messages cannot wait for the lock: frames and close events would be lost.
     // Reject contention synchronously so the client can retry with a fresh connection.
     if (!isStream && ADDITION_LOCK.isBusy(lockKey)) {
@@ -172,32 +174,89 @@ export class Storage {
     let recentDigest: string | null = null;
     try {
       await new Promise((resolve, reject) => {
-        source.on('message', (data: WebSocket.RawData) => {
-          if (didDigestMatch) {
-            // ignore further chunks if hashes have already matched
+        let ending = false;
+        let settled = false;
+        let sourceClosed = false;
+        const onPostUploadSourceError = (e: Error) => {
+          this._log.debug(`Ignoring WebSocket error after upload of '${name}' settled: ${e.message}`);
+        };
+        const cleanup = () => {
+          source.off('message', onMessage);
+          source.off('close', onClose);
+          source.off('error', onSourceError);
+          destination.off('error', onDestinationError);
+          destination.off('close', onDestinationClose);
+          if (!sourceClosed && source.readyState !== WS_CLOSED_STATE) {
+            source.on('error', onPostUploadSourceError);
+            source.once('close', () => source.off('error', onPostUploadSourceError));
+          }
+        };
+        const finishResolve = () => {
+          if (settled) {
             return;
           }
-          destination.write(data, (e) => {
+          settled = true;
+          cleanup();
+          resolve(true);
+        };
+        const finishReject = (e: Error) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          cleanup();
+          // Keep errors handled if WriteStream emits 'error' again while closing/destroying
+          if (!destination.closed) {
+            const ignoreTeardownError = () => {};
+            destination.on('error', ignoreTeardownError);
+            destination.once('close', () => destination.off('error', ignoreTeardownError));
+          }
+          reject(e);
+        };
+        const endWriteStream = () => {
+          if (!ending) {
+            ending = true;
+            destination.end();
+          }
+        };
+        const onMessage = (data: WebSocket.RawData) => {
+          if (didDigestMatch || ending || settled) {
+            // ignore further chunks after hashes matched, stream ended, or upload settled
+            return;
+          }
+          const chunk = toBuffer(data);
+          destination.write(chunk, (e) => {
             if (e) {
               source.close(net.WebSocketCloseCode.INTERNAL_ERROR);
-              reject(e);
+              finishReject(e);
             }
           });
-          sha1sum.update(data as any);
+          sha1sum.update(chunk);
           recentDigest = sha1sum.copy().digest('hex');
           if (recentDigest.toLowerCase() === sha1.toLowerCase()) {
             didDigestMatch = true;
-            destination.close(() => resolve(true));
+            endWriteStream();
           }
-        });
-        source.once('close', () => {
-          destination.close(() => resolve(true));
-        });
-        source.once('error', reject);
-        destination.once('error', (e) => {
+        };
+        const onClose = () => {
+          sourceClosed = true;
+          endWriteStream();
+        };
+        const onSourceError = (e: Error) => {
+          finishReject(e);
+        };
+        const onDestinationError = (e: Error) => {
           source.close(net.WebSocketCloseCode.INTERNAL_ERROR);
-          reject(e);
-        });
+          finishReject(e);
+        };
+        const onDestinationClose = () => {
+          finishResolve();
+        };
+        source.on('message', onMessage);
+        source.once('close', onClose);
+        source.once('error', onSourceError);
+        destination.once('error', onDestinationError);
+        destination.once('close', onDestinationClose);
       });
       await this._finalizeItem(opts, timer, fullPath, recentDigest ?? sha1sum.digest('hex'));
     } catch (e) {
@@ -270,6 +329,19 @@ export function validateStorageItemName(name: string): void {
       `The provided name value '${name}' must be a valid file name. ` + `Did you mean '${sanitizedName}'?`,
     );
   }
+}
+
+function toBuffer(data: WebSocket.RawData): Buffer {
+  if (Buffer.isBuffer(data)) {
+    return data;
+  }
+  if (Array.isArray(data)) {
+    return Buffer.concat(data);
+  }
+  if (ArrayBuffer.isView(data)) {
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  }
+  return Buffer.from(data);
 }
 
 function toTempName(origName: string): string {

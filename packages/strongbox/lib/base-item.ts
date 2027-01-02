@@ -70,12 +70,12 @@ export class BaseItem<T extends Value, U extends Strongbox = Strongbox> implemen
   public async clear(): Promise<void> {
     try {
       await unlink(this.id);
-      this._value = undefined;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
         throw e;
       }
     }
+    this._value = undefined;
   }
 
   /**
@@ -90,6 +90,7 @@ export class BaseItem<T extends Value, U extends Strongbox = Strongbox> implemen
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
         throw e;
       }
+      this._value = undefined;
     }
     return this._value;
   }

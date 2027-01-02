@@ -68,14 +68,24 @@ describe('Strongbox', function () {
           it('should not reject', async function () {
             await assert.doesNotReject(item.clear());
           });
+          it('should clear the cached value so the same value can be written again', async function () {
+            await item.write('bar');
+            MockFs.writeFile.resetHistory();
+            await item.clear();
+            assert.strictEqual(item.value, undefined);
+            await item.write('bar');
+            assert.strictEqual(MockFs.writeFile.calledOnceWith(item.id, 'bar'), true);
+          });
         });
 
         describe('if something else goes wrong', function () {
           beforeEach(function () {
             MockFs.unlink.rejects(new Error('ugh'));
           });
-          it('should reject', async function () {
+          it('should reject without clearing the cached value', async function () {
+            await item.write('bar');
             await assert.rejects(item.clear(), {message: 'ugh'});
+            assert.strictEqual(item.value, 'bar');
           });
         });
       });
@@ -91,6 +101,31 @@ describe('Strongbox', function () {
         it('should set the item value to the read value', async function () {
           await item.read();
           assert.strictEqual(item.value, 'skunk');
+        });
+
+        describe('if the item does not exist', function () {
+          beforeEach(function () {
+            MockFs.readFile.rejects({code: 'ENOENT'});
+          });
+          it('should clear any cached value and resolve to undefined', async function () {
+            await item.write('skunk');
+            MockFs.writeFile.resetHistory();
+            assert.strictEqual(await item.read(), undefined);
+            assert.strictEqual(item.value, undefined);
+            await item.write('skunk');
+            assert.strictEqual(MockFs.writeFile.calledOnceWith(item.id, 'skunk'), true);
+          });
+        });
+
+        describe('if something else goes wrong', function () {
+          beforeEach(function () {
+            MockFs.readFile.rejects(new Error('ugh'));
+          });
+          it('should reject without clearing the cached value', async function () {
+            await item.write('skunk');
+            await assert.rejects(item.read(), {message: 'ugh'});
+            assert.strictEqual(item.value, 'skunk');
+          });
         });
       });
 

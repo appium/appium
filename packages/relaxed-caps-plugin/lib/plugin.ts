@@ -7,12 +7,12 @@ const VENDOR_PREFIX = 'appium';
 const HAS_VENDOR_PREFIX_RE = /^.+:/;
 
 export class RelaxedCapsPlugin extends BasePlugin {
-  async createSession(
-    next: () => Promise<unknown>,
-    driver: {createSession: (caps: W3CCapsLike) => Promise<unknown>},
-    caps: W3CCapsLike,
-  ): Promise<unknown> {
-    return await driver.createSession(isPlainObject(caps) ? this.fixCapsIfW3C(caps) : caps);
+  async createSession(next: () => Promise<unknown>, _driver: unknown, caps: W3CCapsLike): Promise<unknown> {
+    if (isPlainObject(caps)) {
+      // `next` accepts no arguments, so the other plugins and the driver only see the changes made to this object
+      Object.assign(caps, this.fixCapsIfW3C(caps));
+    }
+    return await next();
   }
 
   private fixCapsIfW3C<T>(caps: T): T {

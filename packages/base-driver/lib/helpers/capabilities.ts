@@ -28,6 +28,22 @@ export function isW3cCaps(caps: unknown): caps is W3CCapabilities<Constraints> {
   return false;
 }
 
+const NUMERIC_STRING_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/**
+ * Parses a decimal number supplied as a string. Returns `null` unless the whole
+ * trimmed string is a finite decimal number, so values like `0x10`, `Infinity`
+ * or `12abc` are not silently accepted or truncated.
+ */
+export function parseNumericString(value: string): number | null {
+  const trimmed = value.trim();
+  if (!NUMERIC_STRING_PATTERN.test(trimmed)) {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 /**
  * Normalize capability values according to constraints (e.g. string 'true' → boolean).
  */
@@ -70,11 +86,9 @@ export function fixCaps<C extends Constraints>(
       continue;
     }
 
-    const intValue = parseInt(value as string, 10);
-    const floatValue = parseFloat(value as string);
-    const newValue = floatValue !== intValue ? floatValue : intValue;
+    const newValue = parseNumericString(value);
 
-    if (Number.isNaN(newValue)) {
+    if (newValue === null) {
       logCastWarning(`String capability '${cap}' ('${value}') cannot be converted to a number`);
       continue;
     }

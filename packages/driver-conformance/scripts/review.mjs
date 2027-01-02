@@ -2,34 +2,12 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {devNull} from 'node:os';
+import {fileURLToPath} from 'node:url';
 
-import {corpusFiles} from './integrity.mjs';
+import {corpusFiles} from './consumer.mjs';
 
 const root = new URL('../w3c/actions/', import.meta.url);
 const ledger = 'review/review-status.json';
-
-/** Check the lifecycle and decision chain without consulting Git. */
-export function checkReview(review, pin, ids) {
-  const {decisions, lifecycle, status} = review;
-  assert.equal(status, lifecycle[decisions.length], 'review history length');
-  assert.equal(review.specification, pin.url);
-  assert.equal(review.sha256, pin.sha256);
-  ids.sort();
-  for (const [i, decision] of decisions.entries()) {
-    const previous = decisions[i - 1];
-    assert.equal(decision.from, lifecycle[i], 'decision source');
-    assert.equal(decision.to, lifecycle[i + 1], 'decision target');
-    assert.equal(decision.role, i ? 'acceptor' : 'independent-reviewer', 'decision role');
-    assert.equal(decision.previous, previous?.id ?? null, 'previous decision');
-    assert.equal(new Date(decision.date).toISOString(), decision.date.replace('Z', '.000Z'), 'UTC date');
-    assert.deepEqual(decision.coveredIds, ids, 'decision coverage');
-    if (previous) {
-      assert.notEqual(decision.id, previous.id, 'duplicate decision');
-      assert(decision.date > previous.date, 'decision chronology');
-      assert.notEqual(reviewerId(decision.reviewer), reviewerId(previous.reviewer), 'separate acceptor');
-    }
-  }
-}
 
 /** Return a diagnostic for unavailable Git evidence. Contradictory evidence throws. */
 export function checkHistory(review, acceptanceCommit) {
@@ -77,7 +55,7 @@ function checkSnapshots(review, history, sealed) {
     return;
   }
 
-  const files = corpusFiles();
+  const files = corpusFiles(fileURLToPath(root));
   const snapshots = new Map();
   const authors = new Set();
   for (const [i, decision] of decisions.entries()) {
@@ -99,10 +77,6 @@ function checkSnapshots(review, history, sealed) {
   for (const [sha, index] of snapshots) {
     checkSnapshot(sha, index, review, files, sealed && sha === history[0]);
   }
-}
-
-function reviewerId(reviewer) {
-  return typeof reviewer === 'string' ? reviewer.toLowerCase() : reviewer.codexSessionId;
 }
 
 function git(...args) {

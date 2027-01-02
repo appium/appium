@@ -17,6 +17,42 @@ A hash cannot authenticate a replacement lock supplied alongside replacement dat
 | Review ledger SHA-256 | `b001c8ec4f966c94d1d5b41e2933b0a19d68c72d7dbee90fe9aba624b66da46b` |
 | [W3C WebDriver WD 2026-12-23](https://www.w3.org/TR/2026/WD-webdriver2-20261223/) HTML SHA-256 | `729cc96f421d7d65fee992b67010e898d1eca2e5b071a46ff601daf8f8de5726` |
 
+## Standalone Node.js reader
+
+The optional [reader](scripts/consumer.mjs) uses only Node built-ins. Review and pin
+the reader separately from both the lock and the data. Keep the local reader and
+the reviewed lock outside the export. Treat the reader as executable test tooling.
+Do not load code from the export. Other languages can use the contract below.
+
+Copy the reviewed reader and lock into your test workspace. With Git and tar available,
+run the following in an ES module. Choose a new output directory with an existing
+parent. Retrieval fails if the destination already exists.
+
+```js
+import {fetchActions, loadActions} from './consumer.mjs';
+import lock from './actions.lock.json' with {type: 'json'};
+
+const distribution = 'd7b0d38b3d4fe444be5ee6a93882cf94f0ff4512';
+fetchActions(distribution, './actions', lock); // One-time network operation.
+
+// On every test run, including offline reruns
+const {requirements, vectors} = loadActions('./actions', lock);
+const vector = vectors.find(({id}) => id === 'T-V-003');
+```
+
+Retrieval checks the exact Appium commit and extracts only regular data files.
+Both operations verify the manifest, ledger, pinned specification, records, requirement
+references and review chain. They return data parsed from the same bytes that were hashed.
+They do not run the authoring schema validator or audit Git ancestry. An offline copy
+proves content identity against the trusted lock. Its original retrieval SHA cannot
+be inferred from those bytes.
+
+For a small HTTP example, select T-S-001 and T-V-001 through T-V-011. Run each in a
+fresh open session with no prompt and an idle queue. Preserve the JSON body, including
+scalar 7. Compare the status and the present success value or error code and required
+string fields. A driver owns session setup, cleanup, transport and reporting. An HTTP
+match leaves logical events, state, timing and native applicability unassessed.
+
 ## Retrieve only the data
 
 In an empty directory, use the full commit ID. The lock was added after acceptance and
@@ -30,7 +66,7 @@ git init -q source
 git -C source remote add origin https://github.com/appium/appium.git
 git -C source fetch --no-tags --depth=1 --filter=blob:none origin "$sha"
 test "$(git -C source rev-parse FETCH_HEAD)" = "$sha"
-git -C source archive --format=tar --output=../actions.tar "$sha:packages/driver-conformance/w3c/actions"
+git -C source -c core.autocrlf=false archive --format=tar --output=../actions.tar "$sha:packages/driver-conformance/w3c/actions"
 mkdir actions
 tar -xf actions.tar -C actions
 ```

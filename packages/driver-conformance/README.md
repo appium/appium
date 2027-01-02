@@ -6,7 +6,8 @@ its pin, requirements, schema, vectors and review record. There are no driver im
 adapters or production entry points.
 
 Use the [portable consumption contract](CONSUMING.md) and [trusted lock](w3c/actions.lock.json)
-for `actions-draft-3`. The original [Actions notes](w3c/actions/README.md) remain frozen
+for `actions-draft-3`. An optional [standalone reader](CONSUMING.md#standalone-nodejs-reader)
+retrieves a fixed export and validates cached data offline. The original [Actions notes](w3c/actions/README.md) remain frozen
 with the corpus. Their Git instructions describe the original recording workflow.
 
 ## Validation

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 
 import Ajv from 'ajv';
 
 import {checkCitation, countSteps, keyRows} from './citations.mjs';
+import {checkIntegrity, checkReview} from './consumer.mjs';
 import {checkEntry, checkLocalCases} from './dispatch.mjs';
-import {checkIntegrity} from './integrity.mjs';
-import {checkCandidate, checkHistory, checkReview} from './review.mjs';
+import {checkCandidate, checkHistory} from './review.mjs';
 
 const root = new URL('../w3c/actions/', import.meta.url);
 const args = process.argv.slice(2);
@@ -22,7 +23,10 @@ assert(
   'Unknown argument',
 );
 assert(!(candidate && history), 'choose either candidate validation or historical verification');
-const lock = candidate ? null : checkIntegrity();
+const lock = candidate ? null : JSON.parse(readFileSync(new URL('../actions.lock.json', root), 'utf8'));
+if (!candidate) {
+  checkIntegrity(fileURLToPath(root), lock);
+}
 // The projection module imports the key table from the corpus.
 const {checkProjection} = await import('./projections.mjs');
 const schema = read('schema');

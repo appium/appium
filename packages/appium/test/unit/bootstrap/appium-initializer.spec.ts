@@ -236,6 +236,15 @@ describe('bootstrap/appium-initializer', function () {
     });
   });
 
+  describe('server arguments', function () {
+    it('should reject a shutdown timeout that does not fit into a timer', async function () {
+      await assert.rejects(
+        init({appiumHome: cliHome, shutdownTimeout: 2147483648, throwInsteadOfExit: true}),
+        /shutdownTimeout must be <= 2147483647/,
+      );
+    });
+  });
+
   describe('showConfig', function () {
     it('should show config when a log filter is invalid and no number was coerced', async function (t) {
       t.mock.method(console, 'log', () => {});

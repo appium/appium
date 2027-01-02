@@ -156,8 +156,8 @@ export class DriverCore<const C extends Constraints, Settings extends StringReco
    * will cause the handler to be executed multiple times
    *
    * @param handler The code to be executed on unexpected shutdown.
-   * The function may accept one argument, which is the actual error instance, which
-   * caused the driver to shut down.
+   * The function may accept the actual error instance, which caused the driver
+   * to shut down, and a promise that resolves when the session cleanup is over.
    */
   onUnexpectedShutdown(handler: (...args: any[]) => void): void {
     this.eventEmitter.on(ON_UNEXPECTED_SHUTDOWN_EVENT, handler);

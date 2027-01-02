@@ -73,7 +73,7 @@ export class AppiumMainRunner {
     this.warnIfCorsEnabled(serverOpts);
     appiumDriver.server = server;
 
-    this.attachSignalHandlers(appiumDriver, server);
+    this.attachSignalHandlers(appiumDriver, server, parsedArgs.shutdownTimeout);
 
     driverConfig.print();
     pluginConfig.print([...pluginClasses.values()]);
@@ -111,13 +111,31 @@ export class AppiumMainRunner {
     }
   }
 
-  private attachSignalHandlers(appiumDriver: ServerInitData['appiumDriver'], server: AppiumServer): void {
+  private attachSignalHandlers(
+    appiumDriver: ServerInitData['appiumDriver'],
+    server: AppiumServer,
+    shutdownTimeout: number,
+  ): void {
     process.setMaxListeners(MAX_SERVER_PROCESS_LISTENERS);
     for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       process.once(signal, async function onSignal() {
         logger.info(`Received ${signal} - shutting down`);
+        if (shutdownTimeout > 0) {
+          setTimeout(() => {
+            logger.warn(
+              `The server has not been shut down within ${shutdownTimeout}ms. ` +
+                `This timeout might be customized by the --shutdown-timeout command line argument. Exiting anyway.`,
+            );
+            process.exit(process.exitCode ?? 0);
+          }, shutdownTimeout);
+        }
         try {
-          await appiumDriver.shutdown(`The process has received ${signal} signal`);
+          const cleanup = appiumDriver.shutdown(`The process has received ${signal} signal`);
+          if (shutdownTimeout > 0) {
+            await cleanup;
+          } else {
+            cleanup.catch((e) => logger.warn(e));
+          }
           await server.close();
           process.exit(0);
         } catch (e: unknown) {

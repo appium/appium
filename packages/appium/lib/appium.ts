@@ -1,9 +1,12 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
+
 import {
   AppiumIpc,
   BaseDriver,
   CREATE_SESSION_COMMAND,
   DELETE_SESSION_COMMAND,
   DriverCore,
+  errors,
   type ExtensionCore,
   generateDriverLogPrefix,
   getProxyReq,
@@ -40,7 +43,7 @@ import type WebSocket from 'ws';
 
 import * as bidiCommands from './bidi/commands.js';
 import {BIDI_BASE_PATH, DRIVER_TYPE, SESSION_DISCOVERY_FEATURE} from './constants.js';
-import type {DriverConfig} from './extension/driver-config.js';
+import type {DriverConfig, MatchedDriver} from './extension/driver-config.js';
 import {APPIUM_VER, getBuildInfo, updateBuildInfo} from './helpers/build.js';
 import {
   makeNonW3cCapsError,
@@ -85,6 +88,23 @@ interface SessionHandlerResult<V = unknown> {
 type SessionHandlerCreateResult = SessionHandlerResult<[string, DriverCapsWithBidiUrl, string | undefined]>;
 
 type SessionHandlerDeleteResult = SessionHandlerResult<void>;
+
+/** One new session request of a client, which plugins may pass to `createSession` more than once */
+interface NewSessionRequest {
+  /** The position of the request among all new session requests */
+  id: number;
+  /** The sessions which the umbrella driver has registered for this request */
+  sessionIds: Set<string>;
+}
+
+/** A session which the inner driver has created for a new session request */
+interface NewSession {
+  id: string;
+  driver: ExternalDriver;
+  caps: DriverCapsWithBidiUrl;
+}
+
+const newSessionRequestStorage = new AsyncLocalStorage<NewSessionRequest>();
 
 /** @internal Not part of {@link ExternalDriver}; used only when wiring session IPC. */
 type IpcAssignable = {
@@ -142,8 +162,14 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   // Sessions may start after another server has been initialized in the same process.
   private readonly getExtensionDefaults = captureExtensionDefaults();
 
-  /** Inner driver deleteSession calls that are still running, by session id */
-  private readonly pendingTeardowns = new Map<string, Promise<unknown>>();
+  /** Inner driver teardowns that are still running */
+  private readonly pendingTeardowns = new Set<Promise<unknown>>();
+
+  /** Counts new session requests in the order of their arrival */
+  private lastSessionRequestId = 0;
+
+  /** The newest `--session-override` request, which replaces the sessions of all earlier ones */
+  private lastOverrideId = 0;
 
   /**
    * @param opts - CLI/server options (address, port, security, default capabilities, etc.)
@@ -286,6 +312,60 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
    * @param rawW3cCapabilities - the new session capabilities in W3C format
    */
   async createSession(rawW3cCapabilities: W3CAppiumDriverCaps): Promise<SessionHandlerCreateResult> {
+    const parsedCaps = this.parseNewSessionCaps(rawW3cCapabilities);
+    // A direct call has no client request behind it
+    const request = newSessionRequestStorage.getStore() ?? this.startNewSessionRequest();
+    const protocol = PROTOCOLS.W3C;
+    let session: NewSession | undefined;
+    try {
+      if ('error' in parsedCaps && parsedCaps.error) {
+        throw parsedCaps.error;
+      }
+      const {desiredCaps, processedW3CCapabilities} = parsedCaps as ParsedDriverCaps<AppiumDriverConstraints>;
+      const w3cSettings = pullSettings(desiredCaps);
+      pullSettings(processedW3CCapabilities.alwaysMatch);
+
+      const match = await this.driverConfig.findMatchingDriver(desiredCaps);
+      this.printNewSessionAnnouncement(match.driver.name, match.version, match.driver.baseVersion);
+
+      const assertStillNeeded = () => this.assertSessionStillNeeded(request, session);
+      assertStillNeeded();
+      if (this.args.sessionOverride) {
+        this.lastOverrideId = request.id;
+        await this.deleteAllSessions();
+        assertStillNeeded();
+      }
+
+      const driver = this.createInnerDriver(match, w3cSettings);
+      const [id, caps] = (await driver.createSession(processedW3CCapabilities as never)) as [
+        string,
+        DriverCapsWithBidiUrl,
+      ];
+      session = {id, driver, caps};
+      this.sessions[id] = driver;
+      request.sessionIds.add(id);
+      await this.initializeSession(session, w3cSettings, assertStillNeeded);
+    } catch (error: unknown) {
+      if (session && this.sessions[session.id] === session.driver) {
+        await this.cleanupFailedSession(session.id);
+      } else if (session) {
+        // The session has been ended by someone else, but its idle timer may have started after that
+        await session.driver.clearNewCommandTimeout();
+      }
+      return markResponseEnvelope({
+        protocol,
+        error: error instanceof Error ? error : new Error(String(error)),
+      });
+    }
+
+    return markResponseEnvelope({
+      protocol,
+      value: [session.id, session.caps, protocol],
+    });
+  }
+
+  /** Merges the default and the requested settings into the capabilities, and parses them for the inner driver */
+  private parseNewSessionCaps(rawW3cCapabilities: W3CAppiumDriverCaps) {
     const defaultCapabilities = promoteAppiumOptionsForObject(structuredClone(this.args.defaultCapabilities ?? {}));
     const defaultSettings = pullSettings(defaultCapabilities as StringRecord);
     if (!isW3cCaps(rawW3cCapabilities)) {
@@ -307,130 +387,121 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       }
     }
 
-    const protocol = PROTOCOLS.W3C;
-    let innerSessionId: string;
-    let registeredSessionId: string | undefined;
-    let dCaps: DriverCapsWithBidiUrl;
-    try {
-      // Parse the caps into a format that the InnerDriver will accept
-      const parsedCaps = parseCapsForInnerDriver<AppiumDriverConstraints>(
-        w3cCapabilities,
-        this.desiredCapConstraints,
-        defaultCapabilities,
-      );
+    // Parse the caps into a format that the InnerDriver will accept
+    return parseCapsForInnerDriver<AppiumDriverConstraints>(
+      w3cCapabilities,
+      this.desiredCapConstraints,
+      defaultCapabilities,
+    );
+  }
 
-      if ('error' in parsedCaps && parsedCaps.error) {
-        throw parsedCaps.error;
-      }
-      const {desiredCaps, processedW3CCapabilities} = parsedCaps as ParsedDriverCaps<AppiumDriverConstraints>;
-      const w3cSettings = pullSettings(desiredCaps);
-      pullSettings(processedW3CCapabilities.alwaysMatch);
+  private startNewSessionRequest(): NewSessionRequest {
+    return {id: ++this.lastSessionRequestId, sessionIds: new Set()};
+  }
 
-      const {
-        driver: InnerDriver,
-        version: driverVersion,
-        driverName,
-      } = await this.driverConfig.findMatchingDriver(desiredCaps);
-      this.printNewSessionAnnouncement(InnerDriver.name, driverVersion, InnerDriver.baseVersion);
+  /** Fails a new session request which the server no longer needs, or whose session has already ended */
+  private assertSessionStillNeeded(request: NewSessionRequest, session?: NewSession): void {
+    if (this._isShuttingDown) {
+      throw new errors.SessionNotCreatedError('The server is shutting down');
+    }
+    if (this.args.sessionOverride && request.id < this.lastOverrideId) {
+      throw new errors.SessionNotCreatedError('A newer session request has overridden this one');
+    }
+    if (session && this.sessions[session.id] !== session.driver) {
+      throw new errors.SessionNotCreatedError('The session has ended while it was being initialized');
+    }
+  }
 
-      if (this.args.sessionOverride) {
-        await this.deleteAllSessions();
-      }
+  /** Creates the inner driver instance and gives it everything it needs before its `createSession` */
+  private createInnerDriver({driver: InnerDriver, driverName}: MatchedDriver, w3cSettings: StringRecord) {
+    const driverInstance = new InnerDriver(this.args, true) as unknown as ExternalDriver;
 
-      const driverInstance = new InnerDriver(this.args, true) as unknown as ExternalDriver;
+    this.configureDriverFeatures(driverInstance, driverName);
 
-      this.configureDriverFeatures(driverInstance, driverName);
-
-      // We also want to assign any new Bidi Commands that the driver has specified, including all
-      // the standard bidi commands. But add a method existence guard since some old driver class
-      // instances might not have this method
-      if (typeof driverInstance.updateBidiCommands === 'function') {
-        driverInstance.updateBidiCommands(InnerDriver.newBidiCommands ?? {});
-      }
-
-      // Likewise, any driver-specific CLI args that were passed in should be assigned directly to
-      // the driver so that they cannot be mimicked by a malicious user sending in capabilities
-      const cliArgs = this.getCliArgsForDriver(driverName);
-      if (cliArgs !== undefined) {
-        (driverInstance as ExternalDriver & {cliArgs?: StringRecord}).cliArgs = cliArgs;
-      }
-
-      // This assignment is required for correct web sockets functionality inside the driver
-      // Drivers/plugins might also want to know where they are hosted
-
-      // XXX: temporary hack to work around #16747
-      driverInstance.server = this.server;
-      driverInstance.serverHost = this.args.address;
-      driverInstance.serverPort = this.args.port;
-      driverInstance.serverPath = this.basePath;
-
-      // Some backends start acting on the app during createSession, before updateSettings can run.
-      if (!util.isEmpty(w3cSettings)) {
-        driverInstance.initialSettings = node.deepFreeze(structuredClone(w3cSettings));
-      }
-
-      [innerSessionId, dCaps] = (await driverInstance.createSession(processedW3CCapabilities as never)) as [
-        string,
-        DriverCapsWithBidiUrl,
-      ];
-      this.sessions[innerSessionId] = driverInstance;
-      registeredSessionId = innerSessionId;
-      // create an IPC channel for the driver and all plugins on this session
-      this.sessionIpcs[innerSessionId] = new AppiumIpc({
-        maxObjSize: this.args.maxIpcDataSize,
-        maxTopics: this.args.maxIpcTopics,
-        log: driverInstance.log,
-      });
-      const extDriver = driverInstance as unknown as IpcAssignable;
-      await extDriver.assignIpc(this.sessionIpcs[innerSessionId]);
-
-      this.attachUnexpectedShutdownHandler(driverInstance, innerSessionId);
-
-      this.log.info(
-        `New ${InnerDriver.name} session created successfully, session ` +
-          `${innerSessionId} added to master session list`,
-      );
-
-      // apply initial values to Appium settings (if provided)
-      if (driverInstance.isW3CProtocol() && !util.isEmpty(w3cSettings)) {
-        this.log.info(
-          `Applying the initial values to Appium settings parsed from W3C caps: ` + JSON.stringify(w3cSettings),
-        );
-        await driverInstance.updateSettings(w3cSettings);
-      }
-
-      // if the user has asked for bidi support, send our bidi url back to the user. The inner
-      // driver will need to have already saved any internal bidi urls it might want to proxy to,
-      // cause we are going to overwrite that information here!
-      if (dCaps.webSocketUrl) {
-        const {address, port} = this.args;
-        const scheme = `ws${this.server.isSecure() ? 's' : ''}`;
-        const host = bidiCommands.determineBiDiHost(address);
-        const urlHost = net.formatHostnameForUrl(host);
-        const bidiUrl = `${scheme}://${urlHost}:${port}${this.basePath}${BIDI_BASE_PATH}/${innerSessionId}`;
-        this.log.info(
-          `Upstream driver responded with webSocketUrl ${dCaps.webSocketUrl}, will rewrite to ` +
-            `${bidiUrl} for response to client`,
-        );
-        dCaps.webSocketUrl = bidiUrl;
-      }
-
-      // The session becomes idle only after all initialization has completed.
-      await driverInstance.startNewCommandTimeout();
-    } catch (error: unknown) {
-      if (registeredSessionId) {
-        await this.cleanupFailedSession(registeredSessionId);
-      }
-      return markResponseEnvelope({
-        protocol,
-        error: error instanceof Error ? error : new Error(String(error)),
-      });
+    // We also want to assign any new Bidi Commands that the driver has specified, including all
+    // the standard bidi commands. But add a method existence guard since some old driver class
+    // instances might not have this method
+    if (typeof driverInstance.updateBidiCommands === 'function') {
+      driverInstance.updateBidiCommands(InnerDriver.newBidiCommands ?? {});
     }
 
-    return markResponseEnvelope({
-      protocol,
-      value: [innerSessionId, dCaps, protocol],
+    // Likewise, any driver-specific CLI args that were passed in should be assigned directly to
+    // the driver so that they cannot be mimicked by a malicious user sending in capabilities
+    const cliArgs = this.getCliArgsForDriver(driverName);
+    if (cliArgs !== undefined) {
+      (driverInstance as ExternalDriver & {cliArgs?: StringRecord}).cliArgs = cliArgs;
+    }
+
+    // This assignment is required for correct web sockets functionality inside the driver
+    // Drivers/plugins might also want to know where they are hosted
+
+    // XXX: temporary hack to work around #16747
+    driverInstance.server = this.server;
+    driverInstance.serverHost = this.args.address;
+    driverInstance.serverPort = this.args.port;
+    driverInstance.serverPath = this.basePath;
+
+    // Some backends start acting on the app during createSession, before updateSettings can run.
+    if (!util.isEmpty(w3cSettings)) {
+      driverInstance.initialSettings = node.deepFreeze(structuredClone(w3cSettings));
+    }
+    return driverInstance;
+  }
+
+  /**
+   * Finishes the initialization of a registered session. Another request or a shutdown may end the
+   * session at any `await`, so each of them is followed by `assertStillNeeded`.
+   */
+  private async initializeSession(
+    {id, driver, caps}: NewSession,
+    w3cSettings: StringRecord,
+    assertStillNeeded: () => void,
+  ): Promise<void> {
+    this.attachUnexpectedShutdownHandler(driver, id);
+    // deleteAllSessions could not see this session while the driver was creating it
+    assertStillNeeded();
+
+    // create an IPC channel for the driver and all plugins on this session
+    this.sessionIpcs[id] = new AppiumIpc({
+      maxObjSize: this.args.maxIpcDataSize,
+      maxTopics: this.args.maxIpcTopics,
+      log: driver.log,
     });
+    await (driver as unknown as IpcAssignable).assignIpc(this.sessionIpcs[id]);
+    assertStillNeeded();
+
+    this.log.info(
+      `New ${driver.constructor.name} session created successfully, session ` + `${id} added to master session list`,
+    );
+
+    // apply initial values to Appium settings (if provided)
+    if (driver.isW3CProtocol() && !util.isEmpty(w3cSettings)) {
+      this.log.info(
+        `Applying the initial values to Appium settings parsed from W3C caps: ` + JSON.stringify(w3cSettings),
+      );
+      await driver.updateSettings(w3cSettings);
+      assertStillNeeded();
+    }
+
+    // if the user has asked for bidi support, send our bidi url back to the user. The inner
+    // driver will need to have already saved any internal bidi urls it might want to proxy to,
+    // cause we are going to overwrite that information here!
+    if (caps.webSocketUrl) {
+      const {address, port} = this.args;
+      const scheme = `ws${this.server.isSecure() ? 's' : ''}`;
+      const host = bidiCommands.determineBiDiHost(address);
+      const urlHost = net.formatHostnameForUrl(host);
+      const bidiUrl = `${scheme}://${urlHost}:${port}${this.basePath}${BIDI_BASE_PATH}/${id}`;
+      this.log.info(
+        `Upstream driver responded with webSocketUrl ${caps.webSocketUrl}, will rewrite to ` +
+          `${bidiUrl} for response to client`,
+      );
+      caps.webSocketUrl = bidiUrl;
+    }
+
+    // The session becomes idle only after all initialization has completed.
+    await driver.startNewCommandTimeout();
+    assertStillNeeded();
   }
 
   /**
@@ -438,7 +509,13 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
    * notify plugins.
    */
   attachUnexpectedShutdownHandler(driver: ExternalDriver, innerSessionId: string): void {
-    const onShutdown = async (cause: Error = new Error('Unknown error')) => {
+    const onShutdown = async (cause: Error = new Error('Unknown error'), teardown?: Promise<void>) => {
+      if (teardown) {
+        this.trackTeardown(teardown).catch((err) => this.log.warn(`Could not end the session cleanly: ${err}`));
+      }
+      // Plugin handlers may take a while, and deleteAllSessions must not end this session again meanwhile
+      delete this.sessions[innerSessionId];
+      this.cleanupBidiSockets(innerSessionId);
       this.log.warn(`Ending session, cause was '${cause.message}'`);
 
       if (this.sessionPlugins[innerSessionId]) {
@@ -458,7 +535,6 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       }
 
       this.log.info(`Removing session '${innerSessionId}' from our master session list`);
-      this.cleanupBidiSockets(innerSessionId);
       this.deleteLinkedSessionObjects(innerSessionId);
     };
 
@@ -488,12 +564,9 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       // second deleteSession call meanwhile
       delete this.sessions[sessionId];
       this.cleanupBidiSockets(sessionId);
-      const teardown = dstSession.deleteSession(sessionId);
-      this.pendingTeardowns.set(sessionId, teardown);
-
       return markResponseEnvelope({
         protocol: PROTOCOLS.W3C,
-        value: await teardown,
+        value: await this.trackTeardown(dstSession.deleteSession(sessionId)),
       });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -507,7 +580,6 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       // make the session unavailable, because who knows what state it might
       // be in otherwise
       if (dstSession) {
-        this.pendingTeardowns.delete(sessionId);
         this.log.info(`Removing session ${sessionId} from our master session list`);
         this.deleteLinkedSessionObjects(sessionId);
       }
@@ -521,7 +593,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
   async deleteAllSessions(opts: {force?: boolean; reason?: string} = {}): Promise<void> {
     const sessionsCount = Object.keys(this.sessions).length;
     // A second deleteSession or startUnexpectedShutdown call would run the driver teardown twice
-    const teardowns = [...this.pendingTeardowns.values()];
+    const teardowns = [...this.pendingTeardowns];
     if (0 === sessionsCount && 0 === teardowns.length) {
       this.log.debug('There are no active sessions for cleanup');
       return;
@@ -637,6 +709,8 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
 
     // Each createSession call gets its own plugin instances, so that concurrent calls do not share them
     const newSessionPlugins = cmd === CREATE_SESSION_COMMAND ? this.createPluginInstances() : undefined;
+    // Plugins may wait before they call the default handler, or call it again
+    const newSessionRequest = cmd === CREATE_SESSION_COMMAND ? this.startNewSessionRequest() : undefined;
     const sessionTracker = newSessionPlugins?.length ? this.createSessionTracker() : undefined;
     // get any plugins which are registered as handling this command
     const candidates = newSessionPlugins ?? this.pluginsForSession(sessionId);
@@ -708,7 +782,10 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
     });
     // clear the ambient proxy request while the plugin/default chain runs, so a plugin that
     // re-enters executeCommand for a different command doesn't inherit and misuse this one
-    const execute = () => withoutProxyReq(() => this.executeWrappedCommand(wrappedCmd));
+    const executeChain = () => withoutProxyReq(() => this.executeWrappedCommand(wrappedCmd));
+    const execute = newSessionRequest
+      ? () => newSessionRequestStorage.run(newSessionRequest, executeChain)
+      : executeChain;
     // Keep the timer suspended through the entire plugin chain, including work after next().
     // Plugins may handle a command themselves or continue processing after the driver returns.
     const res =
@@ -718,29 +795,53 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
 
     this.logPluginHandlerReport(plugins, {cmd, cmdHandledBy});
 
-    // And finally, if the command was createSession, we want to attach its plugin instances to the
-    // new sessionId, so that plugins can share state between their createSession method and other
-    // instance methods
-    if (newSessionPlugins?.length) {
-      const newSessionId =
-        !res.error && Array.isArray(res.value) && typeof res.value[0] === 'string' ? res.value[0] : undefined;
-      await sessionTracker?.settle(newSessionId);
-      if (!newSessionId) {
-        res.error ??= new Error('A createSession plugin did not return a session ID');
-        return res;
+    if (newSessionPlugins?.length && newSessionRequest) {
+      return await this.attachSessionPlugins(res, newSessionPlugins, newSessionRequest, sessionTracker);
+    }
+    return res;
+  }
+
+  /**
+   * Attaches the plugin instances of a createSession call to the new session, so that plugins can
+   * share state between their createSession method and other instance methods
+   */
+  private async attachSessionPlugins(
+    res: SessionHandlerResult<unknown>,
+    plugins: Plugin[],
+    request: NewSessionRequest,
+    sessionTracker?: ReturnType<AppiumDriver['createSessionTracker']>,
+  ): Promise<SessionHandlerResult<unknown>> {
+    const sessionId =
+      !res.error && Array.isArray(res.value) && typeof res.value[0] === 'string' ? res.value[0] : undefined;
+    await sessionTracker?.settle(sessionId);
+    if (!sessionId) {
+      res.error ??= new Error('A createSession plugin did not return a session ID');
+      return res;
+    }
+    // A session which a plugin has created on its own is never in the master session list
+    const hasEnded = () => request.sessionIds.has(sessionId) && !this.sessions[sessionId];
+    const endedSessionResult = () =>
+      markResponseEnvelope({
+        protocol: PROTOCOLS.W3C,
+        error: new errors.SessionNotCreatedError('The session has ended while it was being initialized'),
+      });
+    if (hasEnded()) {
+      return endedSessionResult();
+    }
+    this.log.info(`Attaching ${plugins.length} plugins to session ID ${sessionId}`);
+    this.sessionPlugins[sessionId] = plugins;
+    for (const p of plugins as (Plugin & ExtensionCore)[]) {
+      if (typeof p.updateLogPrefix === 'function') {
+        p.updateLogPrefix(`${generateDriverLogPrefix(p)} <${generateDriverLogPrefix(this.sessions[sessionId])}>`);
       }
-      this.log.info(`Attaching ${newSessionPlugins.length} plugins to session ID ${newSessionId}`);
-      this.sessionPlugins[newSessionId] = newSessionPlugins;
-      for (const p of newSessionPlugins as (Plugin & ExtensionCore)[]) {
-        if (typeof p.updateLogPrefix === 'function') {
-          p.updateLogPrefix(`${generateDriverLogPrefix(p)} <${generateDriverLogPrefix(this.sessions[newSessionId])}>`);
-        }
-        // we also want to assign the IPC channel for this session to the plugins
-        const extPlugin = p as unknown as IpcAssignable;
-        await extPlugin.assignIpc(this.sessionIpcs[newSessionId]);
+      // we also want to assign the IPC channel for this session to the plugins
+      const extPlugin = p as unknown as IpcAssignable;
+      await extPlugin.assignIpc(this.sessionIpcs[sessionId]);
+      if (hasEnded()) {
+        delete this.sessionPlugins[sessionId];
+        return endedSessionResult();
       }
     }
-
     return res;
   }
 
@@ -774,16 +875,19 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
       next = ((_next) => async () => {
         this.log.info(`Plugin ${plugin.name} is now handling cmd '${cmd}'`);
         cmdHandledBy[plugin.name] = true; // if we make it here, this plugin has attempted to handle cmd
+        // The plugin may call next() from a callback which runs outside of the new session request
+        const request = newSessionRequestStorage.getStore();
+        const nextHandler = request ? () => newSessionRequestStorage.run(request, _next) : _next;
         // first attempt to handle the command via a command-specific handler on the plugin
         const cmdHandler = (plugin as Plugin & Record<string, unknown>)[cmd];
         if (typeof cmdHandler === 'function') {
           // Command methods must run with plugin as `this` (detached property access drops binding).
-          return await (cmdHandler as PluginCommand).call(plugin, _next, driver as ExternalDriver, ...args);
+          return await (cmdHandler as PluginCommand).call(plugin, nextHandler, driver as ExternalDriver, ...args);
         }
         if (typeof plugin.handle !== 'function') {
           throw new Error(`Plugin ${plugin.name} cannot handle command '${cmd}'`);
         }
-        return await plugin.handle(_next, driver as ExternalDriver, cmd, ...args);
+        return await plugin.handle(nextHandler, driver as ExternalDriver, cmd, ...args);
       })(next);
     }
 
@@ -878,6 +982,16 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
     delete this.sessions[sessionId];
     delete this.sessionPlugins[sessionId];
     delete this.sessionIpcs[sessionId];
+  }
+
+  /** Lets `deleteAllSessions` wait for the given inner driver teardown */
+  private async trackTeardown<T>(teardown: Promise<T>): Promise<T> {
+    this.pendingTeardowns.add(teardown);
+    try {
+      return await teardown;
+    } finally {
+      this.pendingTeardowns.delete(teardown);
+    }
   }
 
   private createSessionTracker() {

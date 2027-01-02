@@ -99,6 +99,10 @@ describe('parser', function () {
           throwsUncolored(() => p.parseArgs(['--log-level', '-42']), /must be equal to one of the allowed values/i);
         });
 
+        it('should throw an error for a shutdown timeout that does not fit into a timer', function () {
+          throwsUncolored(() => p.parseArgs(['--shutdown-timeout', '2147483648']), /must be <= 2147483647/);
+        });
+
         it('should throw an error for incorrectly formatted arg (matching "dest")', function () {
           assert.throws(() => {
             p.parseArgs(['--loglevel', '-42']);

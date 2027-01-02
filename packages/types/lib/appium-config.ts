@@ -140,7 +140,7 @@ export type PortConfig = number;
  */
 export type RelaxedSecurityConfig = boolean;
 /**
- * For how long the server should delay its shutdown before force-closing all open connections to it. Setting its value to zero should close the server without waiting for active connections.
+ * For how long the server should wait for active sessions to be deleted and open connections to be closed before it exits anyway. Setting its value to zero should close the server without waiting for them.
  */
 export type GracefulServerShutdownTimeoutInMilliseconds = number;
 /**

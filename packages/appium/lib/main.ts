@@ -9,6 +9,7 @@ import type {
   CliCommandServer,
   CliCommandSetupSubcommand,
   CliExtensionSubcommand,
+  MainArgs,
 } from 'appium/types/index.js';
 
 import {AppiumInitializer} from './bootstrap/appium-initializer.js';
@@ -38,20 +39,26 @@ export async function init<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
 >(args?: Args<Cmd, SubCmd>): Promise<InitResult<Cmd>> {
-  return withNewSchema(() => new AppiumInitializer().init(args));
+  const {result} = await withNewSchema(() => new AppiumInitializer().init<Cmd, SubCmd>(args));
+  return result;
 }
 
 /**
  * Initializes Appium's config. Starts server if appropriate and resolves the
  * server instance if so; otherwise resolves with `undefined`.
+ * `useDrivers` accepts installed names or `{driver, packageJson}` entries
+ * pairing an imported class or module namespace with its driver manifest.
+ * A list of names selects hooks and routes while sessions can still match any
+ * installed driver. Including an imported driver limits sessions to this list.
+ * An explicit list (including an empty one) takes precedence over the config file.
  */
 export async function main<
   Cmd extends CliCommand = CliCommandServer,
   SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
->(args?: Args<Cmd, SubCmd>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
+>(args?: MainArgs<Cmd, SubCmd>): Promise<Cmd extends CliCommandServer ? AppiumServer : void> {
   return withNewSchema(async () => {
-    const initResult = await new AppiumInitializer().init(args);
-    return mainRunner.run(initResult, args);
+    const startup = await new AppiumInitializer().init<Cmd, SubCmd>(args);
+    return mainRunner.run<Cmd>(startup);
   });
 }
 

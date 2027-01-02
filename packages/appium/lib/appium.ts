@@ -41,6 +41,7 @@ import type WebSocket from 'ws';
 import * as bidiCommands from './bidi/commands.js';
 import {BIDI_BASE_PATH, DRIVER_TYPE, SESSION_DISCOVERY_FEATURE} from './constants.js';
 import type {DriverConfig} from './extension/driver-config.js';
+import {getDriverMatcher} from './extension/driver-matcher.js';
 import {APPIUM_VER, getBuildInfo, updateBuildInfo} from './helpers/build.js';
 import {
   makeNonW3cCapsError,
@@ -330,7 +331,7 @@ export class AppiumDriver extends DriverCore<AppiumDriverConstraints> {
         driver: InnerDriver,
         version: driverVersion,
         driverName,
-      } = await this.driverConfig.findMatchingDriver(desiredCaps);
+      } = await getDriverMatcher(this).findMatchingDriver(desiredCaps);
       this.printNewSessionAnnouncement(InnerDriver.name, driverVersion, InnerDriver.baseVersion);
 
       if (this.args.sessionOverride) {

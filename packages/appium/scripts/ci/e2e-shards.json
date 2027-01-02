@@ -4,6 +4,7 @@
   "misc-cli": ["args", "bin-symlink", "cli-driver-list", "cli-plugin", "npm-arguments"],
   "misc-server": [
     "driver",
+    "embedded-drivers",
     "local-npm",
     "manifest",
     "navigation-proxy",

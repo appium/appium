@@ -6,6 +6,7 @@ import type {
   CliCommandServer,
   CliCommandSetupSubcommand,
   CliExtensionSubcommand,
+  MainArgs,
   ParsedArgs,
 } from 'appium/types/index.js';
 
@@ -35,6 +36,15 @@ import {determineAppiumHomeSource, emitDeferredLogWarnings, preflightChecks} fro
 import {adjustNodePath, requireDir, showDebugInfo} from './node-helpers.js';
 import {getNonDefaultServerArgs, showConfig} from './startup-config.js';
 
+/** Internal handoff to main(). Only the result is exposed through init(). */
+export type Startup<Cmd extends CliCommand> = {
+  result: InitResult<Cmd>;
+  runner?: {
+    appiumHomeSourceName: string;
+    driverEntries: MainArgs['useDrivers'];
+  };
+};
+
 /**
  * Parses CLI/programmatic args, loads config and extensions, and returns server-ready state or runs extension/setup flows.
  */
@@ -50,7 +60,7 @@ export class AppiumInitializer {
   async init<
     Cmd extends CliCommand = CliCommandServer,
     SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void = void,
-  >(args?: Args<Cmd, SubCmd>): Promise<InitResult<Cmd>> {
+  >(args?: Args<Cmd, SubCmd> | MainArgs<Cmd, SubCmd>): Promise<Startup<Cmd>> {
     this.throwInsteadOfExit = false;
 
     const appiumHome = args?.appiumHome ?? (await resolveAppiumHome());
@@ -62,7 +72,8 @@ export class AppiumInitializer {
     const extSearchRoot = args ? this.getProgrammaticExtSearchRoot(args as PreConfigArgs) : parseExtSearchRoot();
     const {driverConfig, pluginConfig} = await loadExtensions(appiumHome, listExtensionData, extSearchRoot);
 
-    const {preConfigArgs, throwInsteadOfExit, warnings} = await this.parsePreConfigArgs(args);
+    const {initArgs, embeddedSelection} = splitUseDrivers<Cmd, SubCmd>(args);
+    const {preConfigArgs, throwInsteadOfExit, warnings} = await this.parsePreConfigArgs(initArgs);
     this.throwInsteadOfExit = throwInsteadOfExit;
     if (driverConfig.manifest.loadError) {
       throw driverConfig.manifest.loadError;
@@ -80,18 +91,19 @@ export class AppiumInitializer {
         appiumHome,
         appiumHomeSourceName,
         warnings,
+        embeddedSelection,
       );
     }
 
     if (isSetupCommandArgs(preConfigArgs)) {
       this.printValidationSummaries(driverConfig, pluginConfig);
       await runSetupCommand(preConfigArgs, driverConfig, pluginConfig);
-      return {} as InitResult<Cmd>;
+      return {result: {} as InitResult<Cmd>};
     }
 
     await requireDir(appiumHome, true, appiumHomeSourceName);
     await this.runExtensionCliIfNeeded(preConfigArgs, driverConfig, pluginConfig);
-    return {} as InitResult<Cmd>;
+    return {result: {} as InitResult<Cmd>};
   }
 
   private async parsePreConfigArgs<
@@ -157,7 +169,8 @@ export class AppiumInitializer {
     appiumHome: string,
     appiumHomeSourceName: string,
     warnings: DeferredLogMessage[],
-  ): Promise<InitResult<Cmd>> {
+    embeddedSelection?: MainArgs['useDrivers'],
+  ): Promise<Startup<Cmd>> {
     const defaults = getDefaultsForSchema(false);
     const serverArgs = defaultsDeep(
       {},
@@ -170,7 +183,7 @@ export class AppiumInitializer {
       showConfig(getNonDefaultServerArgs(preConfigArgs as Args), configResult, defaults, serverArgs);
       this.printValidationSummaries(driverConfig, pluginConfig);
       await emitDeferredLogWarnings(warnings, serverArgs.logFilters);
-      return {} as InitResult<Cmd>;
+      return {result: {} as InitResult<Cmd>};
     }
 
     if (preConfigArgs.showDebugInfo) {
@@ -181,7 +194,7 @@ export class AppiumInitializer {
       });
       this.printValidationSummaries(driverConfig, pluginConfig);
       await emitDeferredLogWarnings(warnings, serverArgs.logFilters);
-      return {} as InitResult<Cmd>;
+      return {result: {} as InitResult<Cmd>};
     }
 
     await logsinkInit(serverArgs);
@@ -200,12 +213,13 @@ export class AppiumInitializer {
     await preflightChecks(serverArgs, this.throwInsteadOfExit);
 
     return {
-      appiumDriver,
-      parsedArgs: serverArgs,
-      driverConfig,
-      pluginConfig,
-      appiumHome,
-    } as InitResult<Cmd>;
+      result: {appiumDriver, parsedArgs: serverArgs, driverConfig, pluginConfig, appiumHome} as InitResult<Cmd>,
+      runner: {
+        appiumHomeSourceName,
+        // Programmatic lists replace config-file lists as a whole, including an explicit [].
+        driverEntries: embeddedSelection ?? serverArgs.useDrivers,
+      },
+    };
   }
 
   /** Renders the messages which `loadExtensions()` left pending in the manifest and each config via the raw logger. */
@@ -261,4 +275,27 @@ export class AppiumInitializer {
       }
     }
   }
+}
+
+/** Keep imported classes out of schema validation and the serializable CLI arguments. */
+function splitUseDrivers<
+  Cmd extends CliCommand,
+  SubCmd extends CliExtensionSubcommand | CliCommandSetupSubcommand | void,
+>(
+  args?: Args<Cmd, SubCmd> | MainArgs<Cmd, SubCmd>,
+): {initArgs?: Args<Cmd, SubCmd>; embeddedSelection?: MainArgs['useDrivers']} {
+  const initArgs = args as Args<Cmd, SubCmd> | undefined;
+  if (!args || (args.subcommand && args.subcommand !== 'server')) {
+    return {initArgs};
+  }
+
+  const {useDrivers} = args as MainArgs;
+  if (useDrivers?.some((entry) => typeof entry !== 'string')) {
+    const installedDriverNames = useDrivers.filter((entry) => typeof entry === 'string');
+    return {
+      initArgs: {...args, useDrivers: installedDriverNames} as Args<Cmd, SubCmd>,
+      embeddedSelection: useDrivers,
+    };
+  }
+  return {initArgs};
 }

@@ -4,6 +4,7 @@ import type {ExtManifest, ExtName, ExtRecord} from 'appium/types/index.js';
 
 import {DRIVER_TYPE} from '../constants.js';
 import {log} from '../logger.js';
+import type {EmbeddedDriver} from './embedded-driver.js';
 import {ExtensionConfig} from './extension-config.js';
 import {manifestValidator} from './manifest/index.js';
 import type {ExtManifestProblem, Manifest} from './manifest/index.js';
@@ -13,6 +14,12 @@ export type MatchedDriver = {
   version: string;
   driverName: string;
 };
+
+/** Maps loaded driver classes to the names used for server hooks and routes. */
+export type DriverNameMap = Map<DriverClass, string>;
+
+/** Keep a class only for imported drivers. Installed entries use the normal session loader. */
+export type ActiveDriver = EmbeddedDriver | (Omit<EmbeddedDriver, 'driver'> & {mainClass: string});
 
 export class DriverConfig extends ExtensionConfig<DriverType> {
   private static readonly _instances = new WeakMap<Manifest, DriverConfig>();
@@ -37,6 +44,13 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     return DriverConfig._instances.get(manifest);
   }
 
+  /** Maps installed driver names to automation names for security scopes. */
+  get automationNames(): Record<string, string> {
+    return Object.fromEntries(
+      Object.entries(this.installedExtensions).map(([name, data]) => [name, data.automationName]),
+    );
+  }
+
   async validate(): Promise<ExtRecord<DriverType>> {
     this.knownAutomationNames.clear();
     return await super._validate(this.manifest.getExtensionData(DRIVER_TYPE));
@@ -49,7 +63,10 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     return `${String(driverName)}@${version} (automationName '${automationName}')`;
   }
 
-  async findMatchingDriver<C extends StringRecord>({automationName, platformName}: C): Promise<MatchedDriver> {
+  async findMatchingDriver<C extends StringRecord>(
+    {automationName, platformName}: C,
+    active?: ReadonlyMap<string, ActiveDriver>,
+  ): Promise<MatchedDriver> {
     if (typeof platformName !== 'string') {
       throw new Error('You must include a platformName capability');
     }
@@ -64,7 +81,27 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     );
 
     try {
-      const {driverName, mainClass, version} = this._getDriverBySupport(automationName, platformName);
+      const candidate = active ? active.get(automationName.toLowerCase()) : this.getInstalledDriver(automationName);
+      if (!candidate) {
+        throw new Error(
+          active
+            ? "No matching driver among this server's active drivers"
+            : 'Could not find installed driver to support given caps',
+        );
+      }
+      const {driverName, version, platformNames} = candidate;
+      if (!platformNames.some((name) => name.toLowerCase() === platformName.toLowerCase())) {
+        throw new Error(
+          `Driver '${driverName}' supports automationName '${candidate.automationName}', ` +
+            `but Appium could not find support for platformName '${platformName}'. ` +
+            `Supported platformNames are: ${JSON.stringify(platformNames)}`,
+        );
+      }
+      if ('driver' in candidate) {
+        log.info(`The '${driverName}' driver was active and matched caps.`);
+        return {driver: candidate.driver, version, driverName};
+      }
+      const {mainClass} = candidate;
       log.info(`The '${driverName}' driver was installed and matched caps.`);
       log.info(`Will require it at ${this.getInstallPath(driverName)}`);
       const driver = await this.requireAsync(driverName as ExtName<DriverType>);
@@ -78,8 +115,9 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
       const msg =
         `Could not find a driver for automationName ` +
         `'${automationName}' and platformName '${platformName}'. ` +
-        `Have you installed a driver that supports those ` +
-        `capabilities? Run 'appium driver list --installed' to see. ` +
+        (active
+          ? ''
+          : "Have you installed a driver that supports those capabilities? Run 'appium driver list --installed' to see. ") +
         `(Lower-level error: ${err.message})`;
       throw new errors.SessionNotCreatedError(msg, err);
     }
@@ -106,31 +144,12 @@ export class DriverConfig extends ExtensionConfig<DriverType> {
     return problems;
   }
 
-  private _getDriverBySupport(
-    matchAutomationName: string,
-    matchPlatformName: string,
-  ): ExtManifest<DriverType> & {driverName: string} {
-    const drivers = this.installedExtensions;
-    for (const [driverName, driverData] of Object.entries(drivers)) {
-      const {automationName, platformNames} = driverData;
-      const aNameMatches = automationName.toLowerCase() === matchAutomationName.toLowerCase();
-      const pNameMatches = platformNames.map((p) => p.toLowerCase()).includes(matchPlatformName.toLowerCase());
-
-      if (aNameMatches && pNameMatches) {
-        return {driverName, ...driverData};
-      }
-
-      if (aNameMatches) {
-        throw new Error(
-          `Driver '${driverName}' supports automationName ` +
-            `'${automationName}', but Appium could not find ` +
-            `support for platformName '${matchPlatformName}'. Supported ` +
-            `platformNames are: ` +
-            JSON.stringify(platformNames),
-        );
+  private getInstalledDriver(automationName: string) {
+    for (const [driverName, driverData] of Object.entries(this.installedExtensions)) {
+      if (driverData.automationName.toLowerCase() === automationName.toLowerCase()) {
+        const {mainClass, version, platformNames} = driverData;
+        return {driverName, mainClass, version, platformNames, automationName: driverData.automationName};
       }
     }
-
-    throw new Error(`Could not find installed driver to support given caps`);
   }
 }

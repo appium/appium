@@ -1261,6 +1261,42 @@ describe('AppiumDriver', function () {
         assert.deepStrictEqual(Object.keys(appium.sessionPlugins), []);
       });
 
+      it('should return a session which a plugin has created without the default handler', async function () {
+        class RelayPlugin extends BasePlugin {
+          async createSession() {
+            return ['remote-session', {...BASE_CAPS}, 'W3C'];
+          }
+        }
+        setPluginClassesForTest(appium, new Map([[RelayPlugin, 'relay']]));
+        const result = await appium.executeCommand('createSession', structuredClone(W3C_CAPS));
+        assert.strictEqual(result.error, undefined);
+        assert.strictEqual((result.value as string[])[0], 'remote-session');
+        assert.ok(appium.sessionPlugins['remote-session'][0] instanceof RelayPlugin);
+      });
+
+      it('should not let an older request override a newer session after its plugin has waited', async function () {
+        appium.args.sessionOverride = true;
+        const wait = Promise.withResolvers<void>();
+        let calls = 0;
+        class WaitingPlugin extends BasePlugin {
+          async createSession(next: () => Promise<unknown>) {
+            if (calls++ === 0) {
+              await wait.promise;
+            }
+            return await next();
+          }
+        }
+        setPluginClassesForTest(appium, new Map([[WaitingPlugin, 'waiting']]));
+        delete appium.sessions[SESSION_ID];
+        const first = appium.executeCommand('createSession', structuredClone(W3C_CAPS));
+        const second = await appium.executeCommand('createSession', structuredClone(W3C_CAPS));
+        const [sessionId] = second.value as string[];
+        wait.resolve();
+        assert.match((await first).error!.message, /overridden/);
+        assert.deepStrictEqual(Object.keys(appium.sessions), [sessionId]);
+        await appium.deleteSession(sessionId);
+      });
+
       it('should not return a session which has ended while its plugins were getting the IPC', async function () {
         class IpcPlugin extends BasePlugin {
           override async onIpcInit() {

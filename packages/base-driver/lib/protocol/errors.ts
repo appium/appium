@@ -894,11 +894,8 @@ export function errorFromW3CJsonCode(
   data?: Record<string, unknown>,
 ): ProtocolError {
   const isStringSignature = typeof signature === 'string';
-  const ErrorClass =
-    (isStringSignature ? w3cErrorCodeMap.get(signature.toLowerCase()) : undefined) ?? UnknownError;
-  w3cLog.debug(
-    `Matched W3C error code '${isStringSignature ? signature : typeof signature}' to ${ErrorClass.name}`,
-  );
+  const ErrorClass = (isStringSignature ? w3cErrorCodeMap.get(signature.toLowerCase()) : undefined) ?? UnknownError;
+  w3cLog.debug(`Matched W3C error code '${isStringSignature ? signature : typeof signature}' to ${ErrorClass.name}`);
   const resultError = new ErrorClass(message);
   resultError.stacktrace = stacktrace;
   resultError.data = data;

@@ -9,12 +9,14 @@ import sinon from 'sinon';
 import {log} from '../../../lib/logger.js';
 import {
   allowCrossDomain,
+  catch404Handler,
   catchAllHandler,
   defaultToJSONContentType,
   handleLogContext,
   parseJsonBody,
   rejectBrowserOrigin,
   tryHandleWebSocketUpgrade,
+  unknownMethodHandler,
 } from '../../../lib/middleware/index.js';
 
 /** A response double recording what the middleware sent */
@@ -283,6 +285,39 @@ describe('middleware', function () {
       sinon.assert.calledOnceWithExactly(next, err);
       sinon.assert.notCalled(res.status);
       sinon.assert.notCalled(res.json);
+    });
+  });
+
+  describe('unknownMethodHandler', function () {
+    it('should respond 405 with a W3C unknown method body', function () {
+      const res = mockResponse();
+      unknownMethodHandler('GET, POST')({method: 'DELETE', path: '/session'} as any, res, sinon.spy());
+      sinon.assert.calledOnceWithExactly(res.status, 405);
+      const {value} = res.json.firstCall.args[0];
+      assert.equal(value.error, 'unknown method');
+      assert.match(value.message, /did not match/);
+      sinon.assert.notCalled(res.end);
+    });
+
+    it('should end HEAD with an empty body and the Allow header', function () {
+      const res = mockResponse();
+      unknownMethodHandler('GET, POST')({method: 'HEAD', path: '/session'} as any, res, sinon.spy());
+      sinon.assert.calledOnceWithExactly(res.status, 405);
+      sinon.assert.calledWithExactly(res.set, 'Allow', 'GET, POST');
+      sinon.assert.calledWithExactly(res.set, 'Content-Type', 'application/json; charset=utf-8');
+      sinon.assert.calledOnceWithExactly(res.end);
+      sinon.assert.notCalled(res.json);
+    });
+  });
+
+  describe('catch404Handler', function () {
+    it('should respond 404 with a W3C unknown command body', function () {
+      const res = mockResponse();
+      catch404Handler({url: '/no/such/route'} as any, res);
+      sinon.assert.calledOnceWithExactly(res.status, 404);
+      const {value} = res.json.firstCall.args[0];
+      assert.equal(value.error, 'unknown command');
+      assert.match(value.message, /could not be found/);
     });
   });
 
